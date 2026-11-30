@@ -1,0 +1,16 @@
+[Unit]
+Description=MPVPN firewall (IPv6 drop and kill switch) at boot
+Documentation=https://mpvpn.io
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target mpvpn.service
+After=local-fs.target
+ConditionPathExists=/etc/mpvpn/firewall.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/mpvpn/firewall.nft
+
+[Install]
+WantedBy=sysinit.target

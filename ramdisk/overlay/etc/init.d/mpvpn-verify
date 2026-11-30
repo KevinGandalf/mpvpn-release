@@ -1,0 +1,198 @@
+#!/sbin/openrc-run
+# Verify the boot medium of the RAM-disk image before anything is unlocked:
+#   1. find the boot medium (iso9660, LABEL=MPVPN – ISO, USB stick, qcow2)
+#   2. check the Ed25519 signature of boot/BOOTSUMS with the release key built
+#      into mpvpn-pro (the same key that signs the releases and updates)
+#   3. sha256sum -c BOOTSUMS: kernel, initramfs, grub.cfg, mpvpn-release.txt
+#   4. compare the running kernel command line with grub.cfg
+# Result in /run/mpvpn/image-verify (console, motd, web UI):
+#   status=ok|failed|unsigned|unverifiable|off
+# Policy VERIFY_IMAGE (conf.d) or mpvpn.verify= on the kernel command line:
+#   enforce (default)  failed → mpvpn-unlock refuses the USB key (volatile mode)
+#   strict             also unsigned/unverifiable (PXE, no medium) → refused
+#   warn               only report
+#   off                skip the check
+# Limit: this check runs inside the initramfs it checks. Whoever can replace
+# the whole medium can also remove the check – real protection against that
+# needs Secure Boot (signed GRUB/kernel). It reliably catches a modified
+# grub.cfg/kernel/initramfs on an otherwise original medium, damaged media and
+# images that were not released by us.
+
+name="mpvpn-verify"
+description="Verify the signed boot files of the MPVPN image"
+
+depend() {
+	need localmount
+	after mdev hwdrivers modules
+	before mpvpn-unlock mpvpn-import networking mpvpn
+}
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+
+VERIFY_MNT=/mnt/mpvpn-boot
+
+# Low-level probe of every block device (no blkid cache: a USB stick may
+# appear only after the cache was written). GRUB booted from a medium, so it
+# is worth waiting for it a little longer than for the USB key.
+find_boot_medium() {
+	_i=0
+	_wait=$((DEVICE_WAIT * 3))
+	while :; do
+		for _d in /dev/sr* /dev/sd* /dev/vd* /dev/nvme*n* /dev/mmcblk* /dev/xvd*; do
+			[ -b "$_d" ] || continue
+			[ "$(blkid -p -o value -s TYPE "$_d" 2>/dev/null)" = iso9660 ] || continue
+			[ "$(blkid -p -o value -s LABEL "$_d" 2>/dev/null)" = MPVPN ] || continue
+			echo "$_d"
+			return 0
+		done
+		[ "$_i" -ge "$_wait" ] && return 1
+		_i=$((_i + 1))
+		mdev -s 2>/dev/null
+		sleep 1
+	done
+}
+
+# grub.cfg "linux /boot/vmlinuz ARGS" must match /proc/cmdline (BOOT_IMAGE= and
+# arguments added by hand at the GRUB prompt are reported, not refused).
+cmdline_matches() { # grub.cfg – any menu entry
+	_have=$(sed 's/BOOT_IMAGE=[^ ]* *//' /proc/cmdline)
+	_have=$(echo $_have)
+	sed -n 's/^[[:space:]]*linux[[:space:]][[:space:]]*[^[:space:]][^[:space:]]*[[:space:]]*//p' "$1" >"$MPVPN_RUN/.grub-lines" 2>/dev/null
+	while IFS= read -r _want; do
+		if [ "$(echo $_want)" = "$_have" ]; then
+			rm -f "$MPVPN_RUN/.grub-lines"
+			return 0
+		fi
+	done <"$MPVPN_RUN/.grub-lines"
+	rm -f "$MPVPN_RUN/.grub-lines"
+	return 1
+}
+
+finish_verify() { # status reason
+	_st="$1"
+	_why="$2"
+	{
+		echo "status=$_st"
+		echo "reason=$_why"
+		echo "policy=$VERIFY_IMAGE"
+		[ -n "${_ver:-}" ] && echo "version=$_ver"
+		[ -n "${_dev:-}" ] && echo "device=$_dev"
+		echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	} >"$MPVPN_RUN/image-verify.tmp" && mv "$MPVPN_RUN/image-verify.tmp" "$MPVPN_RUN/image-verify"
+	chmod 644 "$MPVPN_RUN/image-verify"
+	rm -f "$MPVPN_RUN/image-untrusted"
+	_block=""
+	case "$VERIFY_IMAGE:$_st" in
+	enforce:failed | strict:failed | strict:unsigned | strict:unverifiable) _block=1 ;;
+	esac
+	if [ -n "$_block" ]; then
+		echo "$_why" >"$MPVPN_RUN/image-untrusted"
+		chmod 644 "$MPVPN_RUN/image-untrusted"
+	fi
+	case "$_st" in
+	ok) einfo "Image verified: ${_ver:-?} ($_why)" ;;
+	off) einfo "Image verification off" ;;
+	*)
+		ewarn "IMAGE VERIFICATION: $_st – $_why"
+		console_out "mpvpn: IMAGE VERIFICATION $_st – $_why"
+		[ -n "$_block" ] && console_out "mpvpn: policy $VERIFY_IMAGE – the USB key will NOT be unlocked (volatile mode)"
+		logger -t mpvpn-verify "status=$_st reason=$_why policy=$VERIFY_IMAGE" 2>/dev/null
+		;;
+	esac
+}
+
+start() {
+	ebegin "Verifying the MPVPN boot medium"
+	load_settings
+	mkdir -p "$MPVPN_RUN"
+	chmod 700 "$MPVPN_RUN"
+	_ver=""
+	_dev=""
+	case "$VERIFY_IMAGE" in
+	enforce | strict | warn) ;;
+	off)
+		finish_verify off "disabled (VERIFY_IMAGE=off)"
+		eend 0
+		return 0
+		;;
+	*)
+		ewarn "unknown VERIFY_IMAGE='$VERIFY_IMAGE' – using enforce"
+		VERIFY_IMAGE=enforce
+		;;
+	esac
+
+	# GRUB (ISO, USB stick, qcow2) passes BOOT_IMAGE=; iPXE and a direct
+	# kernel boot (KVM -kernel) do not – there is no medium to check.
+	if ! grep -q 'BOOT_IMAGE=' /proc/cmdline 2>/dev/null; then
+		finish_verify unverifiable "no boot medium (network or direct kernel boot)"
+		eend 0
+		return 0
+	fi
+	_dev=$(find_boot_medium) || _dev=""
+	if [ -z "$_dev" ]; then
+		finish_verify unverifiable "no boot medium (LABEL=MPVPN) – network boot?"
+		eend 0
+		return 0
+	fi
+	modprobe -q isofs 2>/dev/null
+	mkdir -p "$VERIFY_MNT"
+	if ! mount -t iso9660 -o ro "$_dev" "$VERIFY_MNT" 2>/dev/null; then
+		finish_verify unverifiable "cannot mount $_dev"
+		eend 0
+		return 0
+	fi
+	_ver=$(sed -n 's/^IMAGE_VERSION=//p' "$VERIFY_MNT/mpvpn-release.txt" 2>/dev/null | head -n 1)
+	_sums="$VERIFY_MNT/boot/BOOTSUMS"
+	# The running system knows its own build: a released (signed) image whose
+	# medium lacks the signature, or a medium of another version, was altered.
+	_mine=$(sed -n 's/^IMAGE_VERSION=//p' /etc/mpvpn-ramdisk-release 2>/dev/null)
+	_signed=$(sed -n 's/^RELEASE_SIGNED=//p' /etc/mpvpn-ramdisk-release 2>/dev/null)
+	if [ -n "$_mine" ] && [ "$_mine" != "$_ver" ]; then
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify failed "medium is version '${_ver:-?}', the running system is $_mine"
+		eend 0
+		return 0
+	fi
+	if [ "$_signed" = yes ] && [ ! -f "$_sums.sig" ]; then
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify failed "release signature missing on the medium (removed?)"
+		eend 0
+		return 0
+	fi
+	if [ ! -f "$_sums" ]; then
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify unsigned "no BOOTSUMS on $_dev (image built before boot verification)"
+		eend 0
+		return 0
+	fi
+	_out=$(cd "$VERIFY_MNT" && sha256sum -c boot/BOOTSUMS 2>&1)
+	_rc=$?
+	if [ $_rc -ne 0 ]; then
+		_bad=$(echo "$_out" | grep -E ': (FAILED|.*No such file)' | cut -d: -f1 | tr '\n' ' ')
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify failed "modified boot files: ${_bad:-BOOTSUMS unreadable}"
+		eend 0
+		return 0
+	fi
+	if [ ! -f "$_sums.sig" ]; then
+		_cfgok="command line as in grub.cfg"
+		cmdline_matches "$VERIFY_MNT/boot/grub/grub.cfg" || _cfgok="command line edited at the boot prompt"
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify unsigned "hashes match, but no release signature (local build); $_cfgok"
+		eend 0
+		return 0
+	fi
+	if ! mpvpn-pro -verify-update "$_sums" -verify-sig "$_sums.sig" >/dev/null 2>&1; then
+		umount "$VERIFY_MNT" 2>/dev/null
+		finish_verify failed "BOOTSUMS signature invalid (not a released image)"
+		eend 0
+		return 0
+	fi
+	_note="signature and hashes OK"
+	cmdline_matches "$VERIFY_MNT/boot/grub/grub.cfg" || _note="$_note; kernel command line edited at the boot prompt"
+	umount "$VERIFY_MNT" 2>/dev/null
+	finish_verify ok "$_note"
+	eend 0
+	return 0
+}

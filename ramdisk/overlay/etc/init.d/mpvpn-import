@@ -1,0 +1,124 @@
+#!/sbin/openrc-run
+# Restore the MPVPN state into RAM at boot, from what mpvpn-unlock copied to
+# /run/mpvpn (the USB key is already closed again) or from the network:
+#   1. PXE: download the vault from mpvpn.vault=URL
+#   2. state.vault: decrypt with the master passphrase (conf.d or console
+#      prompt on every console) → /etc/mpvpn, /var/lib/mpvpn, network, hostname
+#   3. config.vault, vault.env, master.key (LUKS key, ramdisk model) → /etc/mpvpn
+# Without a vault MPVPN starts its first-run setup wizard (LAN:9090); save the
+# result with `mpvpn-vault-sync`.
+
+name="mpvpn-import"
+description="Restore MPVPN state from the encrypted vault"
+
+depend() {
+	need localmount
+	after mdev hwdrivers modules mpvpn-unlock
+	before networking mpvpn-netcfg mpvpn
+}
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+
+decrypt() { # vault -> 0 ok
+	_vault="$1"
+	if [ -n "${MPVPN_MASTER_KEY:-}" ]; then
+		(umask 077 && printf '%s' "$MPVPN_MASTER_KEY" >"$MPVPN_KEYFILE")
+		mpvpn-vault import -i "$_vault" --root / --key-file "$MPVPN_KEYFILE" && return 0
+		rm -f "$MPVPN_KEYFILE"
+		return 1
+	fi
+	_n=0
+	while [ $_n -lt 3 ]; do
+		_k=$(ask_secret "MPVPN master passphrase: ")
+		[ -z "$_k" ] && return 1
+		(umask 077 && printf '%s' "$_k" >"$MPVPN_KEYFILE")
+		unset _k
+		if mpvpn-vault import -i "$_vault" --root / --key-file "$MPVPN_KEYFILE" >/dev/console 2>&1; then
+			return 0
+		fi
+		console_out "Wrong passphrase."
+		_n=$((_n + 1))
+	done
+	rm -f "$MPVPN_KEYFILE"
+	return 1
+}
+
+# Raw mpvpn-full files from the LUKS key: moved (not copied) into /etc/mpvpn,
+# so /run/mpvpn holds no second copy of them.
+install_key_files() {
+	_n=0
+	for _f in $MPVPN_KEY_FILES; do
+		[ -f "$MPVPN_RUN/$_f" ] || continue
+		mv -f "$MPVPN_RUN/$_f" "/etc/mpvpn/$_f" && chmod 600 "/etc/mpvpn/$_f" && _n=$((_n + 1))
+	done
+	echo "$_n"
+}
+
+start() {
+	ebegin "Restoring MPVPN state"
+	load_settings
+	mkdir -p "$MPVPN_RUN" /etc/mpvpn /var/lib/mpvpn
+	chmod 700 "$MPVPN_RUN" /etc/mpvpn /var/lib/mpvpn
+	touch "$MPVPN_STATE"
+	# Started without mpvpn-unlock (custom runlevel): same safe defaults.
+	[ -n "$(state_get persist)" ] || persist_set volatile "mpvpn-unlock did not run"
+
+	status=$(state_get status)
+	if [ "$status" = untrusted ]; then
+		eerror "Image verification failed – no vault is imported (not even mpvpn.vault=), MPVPN starts unconfigured"
+		eend 0
+		return 0
+	fi
+	if [ "$status" = locked ]; then
+		eerror "USB key not unlocked – MPVPN starts unconfigured, the key will NOT be overwritten"
+		eend 0
+		return 0
+	fi
+
+	vault=""
+	if [ -n "${VAULT_URL:-}" ]; then
+		einfo "Fetching vault: $VAULT_URL"
+		if fetch_url "$VAULT_URL" "$MPVPN_RUN/state.vault"; then
+			vault="$MPVPN_RUN/state.vault"
+			state_set source url
+		else
+			ewarn "Could not download $VAULT_URL"
+			state_set status locked # a vault exists somewhere; never overwrite it
+			eend 0
+			return 0
+		fi
+	elif [ -f "$MPVPN_RUN/state.vault" ]; then
+		vault="$MPVPN_RUN/state.vault"
+		state_set source disk
+	fi
+
+	imported=no
+	if [ -n "$vault" ]; then
+		if decrypt "$vault"; then
+			imported=yes
+		else
+			rm -f "$MPVPN_RUN/state.vault" "$MPVPN_RUN/config.vault" "$MPVPN_RUN/vault.env" "$MPVPN_RUN/master.key"
+			state_set status locked
+			persist_set volatile "vault not decrypted"
+			eerror "Vault not decrypted – MPVPN starts unconfigured, the vault will NOT be overwritten"
+			eend 0
+			return 0
+		fi
+		rm -f "$MPVPN_RUN/state.vault"
+	fi
+	# The raw files are the newest copy of what mpvpn-full itself changes.
+	n=$(install_key_files)
+	[ "$n" -gt 0 ] && { imported=yes; state_set source disk; }
+
+	if [ "$imported" = no ]; then
+		einfo "No vault found – first run (setup wizard on port 9090, save with mpvpn-vault-sync)"
+		state_set status fresh
+		eend 0
+		return 0
+	fi
+	state_set status imported
+	[ -s /etc/hostname ] && hostname -F /etc/hostname
+	eend 0 "State restored"
+	return 0
+}

@@ -1,0 +1,26 @@
+#!/bin/sh
+# mpvpn-persist-status – is this box persistent (changes reach the USB key) or
+# volatile (changes stay in RAM, lost on reboot)?
+#   mpvpn-persist-status          "persistent" | "volatile"  (exit 0 | 1)
+#   mpvpn-persist-status --long   status, reason, USB key, last sync target
+#   mpvpn-persist-status --json   {"status":..,"reason":..} for the admin UI
+# Source of truth: /run/mpvpn/persist-status (written by mpvpn-unlock and
+# mpvpn-vault-sync).
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+s=$(cat "$MPVPN_PERSIST" 2>/dev/null || echo volatile)
+r=$(cat "$MPVPN_RUN/persist-reason" 2>/dev/null)
+case "${1:-}" in
+--long)
+	echo "status:  $s"
+	echo "reason:  $r"
+	echo "key:     $(state_get device)"
+	echo "vault:   $(state_get status)"
+	;;
+--json)
+	r=$(printf '%s' "$r" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	printf '{"status":"%s","reason":"%s"}\n' "$s" "$r"
+	;;
+*) echo "$s" ;;
+esac
+[ "$s" = persistent ]

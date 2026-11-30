@@ -1,0 +1,77 @@
+# /etc/conf.d/mpvpn-ramdisk – boot/save settings of the MPVPN ramdisk image.
+# Every value can also be set on the kernel command line (it wins):
+#   mpvpn.vault=URL  mpvpn.vault_dev=DEV  mpvpn.keyfile=PATH|URL  mpvpn.keymap=de
+#   mpvpn.timeout=SEC  mpvpn.wait=SEC  mpvpn.nosave
+#
+# This file is part of the (public) image. Do NOT put secrets in here unless
+# you build a private image for a trusted machine.
+
+# Download the vault at boot (PXE/network mode), e.g. https://srv/mpvpn/state.vault
+#VAULT_URL=""
+
+# USB key: /dev/sdb1, LABEL=MPVPN-KEY, UUID=...
+# Without it: LABEL=MPVPN-KEY, legacy LABEL=MPVPN_VAULT, then KVM /dev/vdb.
+#VAULT_DEVICE=""
+
+# Seconds to wait for the USB key to appear (USB enumeration).
+#DEVICE_WAIT=10
+
+# File name of the vault bundle on the key (in vault/ if that directory exists).
+#VAULT_FILE="state.vault"
+
+# Console keyboard layout for the passphrase prompts (de, us, fr, ...).
+#KEYMAP="us"
+
+# Seconds a passphrase prompt waits before booting without the vault.
+#PROMPT_TIMEOUT=120
+
+# mpvpn-vault-sync every 15 minutes when something changed / on shutdown.
+#AUTOSAVE="yes"
+#SAVE_ON_SHUTDOWN="yes"
+
+# Unattended unlock (only on trusted hardware):
+#USB_KEYFILE=""        # LUKS keyfile path (or http(s) URL, PXE/headless)
+#USB_PASSPHRASE=""     # LUKS passphrase
+#MPVPN_MASTER_KEY=""   # vault master passphrase (state.vault)
+
+# --- Notfall (emergency) group – everything OFF by default -----------------
+# Pull the USB key = emergency wipe + power off (watcher mpvpn-usbwatch). It
+# only arms with "yes" AND a USB key present at boot. Cmdline: mpvpn.panic_on_usb_pull=yes
+#PANIC_ON_USB_PULL="no"
+
+# Power off after an emergency wipe (panic button, USB pull, duress, dead-man).
+# "no" wipes RAM and closes LUKS but leaves the box running. Cmdline: mpvpn.panic_poweroff=no
+#PANIC_POWEROFF="yes"
+
+# Duress passphrase: store ONLY a salted hash here, never the passphrase and
+# never in a public image. Entering the matching passphrase at the LUKS prompt
+# does NOT unlock the real vault – it triggers the emergency action (wipe +
+# refuse to mount + optional power off), so the box appears to boot fresh.
+# Generate it on the appliance (it is never printed back):
+#   mpvpn-duress-hash   # prompts twice, prints the hash
+# This file lives in the image (RAM): an edit here is gone after a reboot.
+# Put the hash on the kernel command line of your boot medium
+# (mpvpn.duress_hash=SALTHEX$SHA256HEX) or build a private image with
+# MPVPN_DURESS_HASH=... ./build/build-image.sh.
+# Best effort: an offline attacker with the disk can still try the real passphrase.
+#DURESS_HASH=""
+
+# Dead-man switch: fire the emergency action if the box is not "checked in"
+# within N days. 0 = OFF (never fires). Check in from the admin UI
+# (POST /api/deadman) or with: mpvpn-deadman --checkin. Cmdline: mpvpn.deadman_days=N
+# The MPVPN config (emergency.dead_mans_switch_days, kept in the vault) arms it
+# as well; the larger setting wins.
+#DEADMAN_DAYS="0"
+
+# --- Image verification (mpvpn-verify, runs before the USB key is unlocked) --
+# At boot the signed list boot/BOOTSUMS on the boot medium is checked against
+# the release key built into mpvpn-pro, then the hashes of kernel, initramfs,
+# grub.cfg and mpvpn-release.txt. Result: /run/mpvpn/image-verify, console,
+# login and web UI dashboard. Cmdline: mpvpn.verify=enforce|strict|warn|off
+#   enforce  a modified or foreign-signed image does not get the USB key (volatile)
+#   strict   also refuse unsigned images and boots without medium (PXE)
+#   warn     only report
+#   off      no check
+# Limit: an attacker who replaces the whole medium can remove this check too;
+# against that only Secure Boot helps.
+#VERIFY_IMAGE="enforce"

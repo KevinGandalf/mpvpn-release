@@ -1,0 +1,15 @@
+[Unit]
+Description=MPVPN WAN fingerprint (random MAC, DHCP identity) before networking
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+Environment=MPVPN_STATE_DIR=/etc/mpvpn
+ExecStart=/usr/local/bin/mpvpn-pro -config /etc/mpvpn/config.vault -fingerprint-boot
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=multi-user.target

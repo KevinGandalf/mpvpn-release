@@ -1,0 +1,10 @@
+#!/bin/sh
+# Git pre-commit hook (install: make hooks): the same gofmt check as CI, so a
+# commit never fails only on formatting.
+files=$(git diff --cached --name-only --diff-filter=ACM -- '*.go')
+[ -z "$files" ] && exit 0
+bad=$(gofmt -l $files)
+if [ -n "$bad" ]; then
+	echo "gofmt: not formatted (run: gofmt -w $bad)" >&2
+	exit 1
+fi

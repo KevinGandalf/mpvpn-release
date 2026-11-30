@@ -1,0 +1,182 @@
+# Stateless MPVPN boot images (ISO/USB, qcow2/KVM, PXE) from this repository –
+# the RAM-disk appliance. Build scripts: ramdisk/.
+#
+# One build per run (MPVPN is open source, GPL-3.0 – no license check):
+#   dist/      release image. Boot tests: ISO BIOS/UEFI, USB, qcow2, iPXE,
+#              image verification, persistence (LUKS key + vault-sync, network
+#              vault, roundtrip, ISO prompt) and the Notfall tests.
+# A release is published only when every boot test passed.
+#
+# Release v<YYYY.MM.DD.N> (N = run number): the images, the mpvpn-pro binary
+# and the signed update manifest (manifest.json + .sig, changelog since the
+# previous release). Boxes fetch it straight from the latest GitHub release
+# (updater.DefaultURL: admin UI / CLI update notice, auto-update).
+#
+# Secret MPVPN_SIGNING_KEY: base64 Ed25519 release key (public part embedded as
+# internal/update.releaseKeyB64). It signs SHA256SUMS, the boot files of the
+# image (boot/BOOTSUMS.sig, checked at every boot by mpvpn-verify) and the
+# update manifest. Without it the release is unsigned and boxes refuse updates.
+name: ramdisk-images
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md", "uitest/**"]
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"   # weekly: Alpine kernel/security updates
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ramdisk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ramdisk
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0   # changelog since the previous release tag
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            ramdisk/go.sum
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            cpio xz-utils zstd xorriso mtools grub-common grub-pc-bin grub-efi-amd64-bin \
+            qemu-system-x86 qemu-utils ovmf python3-pexpect e2fsprogs fdisk shellcheck
+      - name: Unit tests + shellcheck
+        run: |
+          go vet ./... && go test ./...
+          shellcheck -x -S warning build/build-image.sh build/genapkovl-mpvpn.sh build/mkimg.mpvpn.sh scripts/*.sh
+          shellcheck -s sh -S error overlay/etc/init.d/mpvpn-* overlay/usr/local/bin/* overlay/usr/local/lib/mpvpn/common.sh \
+            overlay/etc/periodic/15min/* overlay/etc/profile.d/*.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm || echo "no KVM – tests run emulated (slow)"
+      - name: Release version
+        run: echo "IMAGE_VERSION=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+      - name: Build release images (open source, no license check)
+        env:
+          MPVPN_SIGNING_KEY: ${{ secrets.MPVPN_SIGNING_KEY }}
+          MPVPN_SIGNING_CERT: ${{ secrets.MPVPN_SIGNING_CERT }}
+        run: sudo env "PATH=$PATH" "IMAGE_VERSION=$IMAGE_VERSION" "MPVPN_SIGNING_KEY=$MPVPN_SIGNING_KEY" "MPVPN_SIGNING_CERT=$MPVPN_SIGNING_CERT" ./build/build-image.sh
+      - name: Boot tests – release image
+        run: python3 tests/qemu-boot-test.py --dist dist iso-bios usb-bios iso-uefi qcow2 pxe verify
+      - name: Boot tests – persistence (roundtrip, LUKS key + vault-sync, network vault, ISO prompt)
+        run: python3 tests/qemu-boot-test.py --dist dist roundtrip luks netvault iso-prompt
+      - name: Console logs of failed boot tests
+        if: failure()
+        run: |
+          for f in /tmp/mpvpn-qemu-*/console.log; do
+            [ -f "$f" ] || continue
+            echo "===== $f (shutdown/vault lines)"
+            grep -naE "Stopping|stopping|Syncing|vault-sync|mpvpn-export|mpvpn-save|ERROR|WARN|failed|killed|timed out" "$f" | tail -n 120
+            echo "===== $f (last 80 lines)"
+            tail -n 80 "$f"
+          done
+      - name: Boot tests – Notfall (USB pull, panic, duress, dead-man)
+        run: python3 tests/notfall-test.py dist
+      - name: Sign (Ed25519 over SHA256SUMS)
+        env:
+          MPVPN_SIGNING_KEY: ${{ secrets.MPVPN_SIGNING_KEY }}
+          MPVPN_SIGNING_CERT: ${{ secrets.MPVPN_SIGNING_CERT }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" dist   # built as root
+          ./scripts/sign-release.sh dist
+          if [ -f dist/SHA256SUMS.sig ]; then echo "signed=yes" >> "$GITHUB_ENV"; else
+            echo "::warning::secret MPVPN_SIGNING_KEY not set – release without Ed25519 signature"; echo "signed=no" >> "$GITHUB_ENV"; fi
+      - name: Version
+        id: v
+        run: |
+          v=$(sed -n 's/^IMAGE_VERSION=//p' dist/build-info.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "### MPVPN $v (signed: $signed)" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' dist/build-info.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Update release (binary, changelog, signed manifest)
+        env:
+          MPVPN_SIGNING_KEY: ${{ secrets.MPVPN_SIGNING_KEY }}
+          MPVPN_SIGNING_CERT: ${{ secrets.MPVPN_SIGNING_CERT }}
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p rel
+          make -C .. build VERSION="$V" BINARY=ramdisk/rel/mpvpn-pro-linux-amd64
+          ./rel/mpvpn-pro-linux-amd64 -version | grep -q "$V"
+          VERSION="$V" ../build/sbom.sh rel/mpvpn-pro-linux-amd64
+          (cd .. && for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "ramdisk/rel/mpvpn-knock-${t%/*}-${t#*/}" ./cmd/mpvpn-knock
+             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.version=$V" -o "ramdisk/rel/mpvpn-obfs-${t%/*}-${t#*/}" ./cmd/mpvpn-obfs; done)
+          cp dist/mpvpn-x86_64.iso rel/
+          prev=$(gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.createdAt) | reverse | .[0].tagName // ""')
+          if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
+            git log --no-merges -n 60 --format="- %s" "$prev..HEAD" > rel/changelog.txt
+          else
+            git log --no-merges --format='- %s' -n 20 > rel/changelog.txt
+          fi
+          [ -s rel/changelog.txt ] || echo "- maintenance build (Alpine/kernel updates)" > rel/changelog.txt
+          echo "previous release: ${prev:-none}"; cat rel/changelog.txt
+          ../build/release-manifest.sh rel "$V" rel/changelog.txt
+          { echo; echo "#### Changes"; cat rel/changelog.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # convenience copy only – the release carries the images. Never block the
+      # release on it (the artifact storage quota of a private repo fills up).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
+        with:
+          name: mpvpn-images-${{ steps.v.outputs.version }}
+          path: ramdisk/dist/
+          retention-days: 2
+      - name: Publish release (latest image)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          tag="v$V"
+          {
+            echo "MPVPN $V – open source (GPL-3.0): mpvpn-pro binary and the stateless boot image (runs entirely in RAM)."
+            echo
+            echo "### Changes"
+            cat rel/changelog.txt
+            echo
+            echo '| File | Use |'
+            echo '|---|---|'
+            echo '| `mpvpn-x86_64.iso` | CD/DVD, `dd` to a USB stick, KVM/QEMU/Proxmox (BIOS + UEFI) |'
+            echo '| `mpvpn-x86_64.qcow2` | KVM disk image (`virt-install --import`) |'
+            echo '| `vmlinuz-mpvpn` + `initramfs-mpvpn` | PXE/iPXE, KVM direct kernel boot |'
+            echo '| `mpvpn.ipxe` | iPXE script |'
+            echo '| `SHA256SUMS`, `SHA256SUMS.sig` | checksums, Ed25519 signature (release key) |'
+            echo '| `BOOTSUMS`, `BOOTSUMS.sig` | signed hashes of the boot files (checked at boot by `mpvpn-verify`) |'
+            echo '| `mpvpn-pro-linux-amd64` | binary for normal installs (`mpvpn-pro -update-apply` installs it) |'
+            echo '| `manifest.json`, `manifest.json.sig` | signed update manifest (boxes install updates from it) |'
+            echo '| `mpvpn-pro-linux-amd64.cdx.json` | SBOM (CycloneDX) of the binary – every linked module with version and hash |'
+            echo '| `mpvpn-knock-<os>-<arch>` | standalone knock tool for the Paranoid mode (Linux, macOS) |'
+            echo '| `mpvpn-obfs-<os>-<arch>` | WireGuard as HTTPS from a Mac/laptop to your obfuscation relay (docs/obfuscation-mac.md) |'
+            echo
+            echo "Reproducible: \`git checkout $GITHUB_SHA && make build VERSION=$V\` gives the same SHA-256 as in \`manifest.json\` (same Go version as go.mod, see docs/supply-chain.md)."
+            echo
+            echo "Signed: ${signed}"
+            echo
+            echo '```'; cat dist/build-info.txt; echo '```'
+          } > notes.md
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          files=(dist/mpvpn-x86_64.iso dist/mpvpn-x86_64.qcow2 dist/vmlinuz-mpvpn dist/initramfs-mpvpn dist/mpvpn.ipxe dist/SHA256SUMS dist/build-info.txt
+                 dist/BOOTSUMS rel/mpvpn-pro-linux-amd64 rel/manifest.json rel/mpvpn-pro-linux-amd64.cdx.json rel/mpvpn-knock-* rel/mpvpn-obfs-*)
+          for f in dist/SHA256SUMS.sig dist/BOOTSUMS.sig rel/manifest.json.sig; do [ -f "$f" ] && files+=("$f"); done
+          gh release create "$tag" --target "$GITHUB_SHA" --title "MPVPN image $V" --notes-file notes.md --latest "${files[@]}"
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^(image-|v[0-9])"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+          while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

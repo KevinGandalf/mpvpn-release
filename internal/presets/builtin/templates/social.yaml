@@ -1,0 +1,149 @@
+id: social
+name:
+    de: Social Media & Messenger
+    en: Social media & messengers
+description:
+    de: Facebook, Instagram, WhatsApp, TikTok, X, Reddit, Discord, Threads, Bluesky, Mastodon, Telegram, Signal und mehr.
+    en: Facebook, Instagram, WhatsApp, TikTok, X, Reddit, Discord, Threads, Bluesky, Mastodon, Telegram, Signal and more.
+priority: 0
+services:
+-   id: facebook-messenger
+    name: Facebook / Messenger
+    domains:
+    - '**.facebook.com'
+    - '**.fbcdn.net'
+    - '**.facebook.net'
+    - '**.messenger.com'
+-   id: instagram
+    name: Instagram
+    domains:
+    - '**.instagram.com'
+    - '**.cdninstagram.com'
+-   id: threads
+    name: Threads
+    domains:
+    - '**.threads.net'
+    - '**.threads.com'
+-   id: whatsapp
+    name: WhatsApp
+    domains:
+    - '**.whatsapp.com'
+    - '**.whatsapp.net'
+-   id: tiktok
+    name: TikTok
+    domains:
+    - '**.tiktok.com'
+    - '**.tiktokcdn.com'
+    - '**.tiktokv.com'
+    - '**.byteoversea.com'
+-   id: x-twitter
+    name: X / Twitter
+    domains:
+    - '**.x.com'
+    - '**.twitter.com'
+    - '**.twimg.com'
+    - '**.t.co'
+-   id: bluesky
+    name: Bluesky
+    domains:
+    - '**.bsky.app'
+    - '**.bsky.social'
+    - '**.bsky.network'
+-   id: mastodon
+    name: Mastodon
+    domains:
+    - '**.mastodon.social'
+    - '**.joinmastodon.org'
+-   id: truth-social
+    name: Truth Social
+    domains:
+    - '**.truthsocial.com'
+-   id: reddit
+    name: Reddit
+    domains:
+    - '**.reddit.com'
+    - '**.redditmedia.com'
+    - '**.redditstatic.com'
+    - '**.redd.it'
+-   id: discord
+    name: Discord
+    domains:
+    - '**.discord.com'
+    - '**.discord.gg'
+    - '**.discordapp.com'
+    - '**.discordapp.net'
+    - '**.discord.media'
+-   id: telegram
+    name: Telegram
+    domains:
+    - '**.telegram.org'
+    - '**.t.me'
+    - '**.telegram.me'
+-   id: signal
+    name: Signal
+    domains:
+    - '**.signal.org'
+-   id: threema
+    name: Threema
+    domains:
+    - '**.threema.ch'
+-   id: snapchat
+    name: Snapchat
+    domains:
+    - '**.snapchat.com'
+    - '**.sc-cdn.net'
+-   id: bereal
+    name: BeReal
+    domains:
+    - '**.bereal.com'
+-   id: pinterest
+    name: Pinterest
+    domains:
+    - '**.pinterest.com'
+    - '**.pinimg.com'
+-   id: tumblr
+    name: Tumblr
+    domains:
+    - '**.tumblr.com'
+-   id: linkedin
+    name: LinkedIn
+    domains:
+    - '**.linkedin.com'
+    - '**.licdn.com'
+-   id: xing
+    name: XING
+    domains:
+    - '**.xing.com'
+-   id: quora
+    name: Quora
+    domains:
+    - '**.quora.com'
+-   id: medium
+    name: Medium
+    domains:
+    - '**.medium.com'
+-   id: imgur
+    name: Imgur
+    domains:
+    - '**.imgur.com'
+-   id: flickr
+    name: Flickr
+    domains:
+    - '**.flickr.com'
+-   id: viber
+    name: Viber
+    domains:
+    - '**.viber.com'
+-   id: line
+    name: LINE
+    domains:
+    - '**.line.me'
+-   id: wechat
+    name: WeChat
+    domains:
+    - '**.wechat.com'
+    - '**.weixin.qq.com'
+-   id: vk
+    name: VK
+    domains:
+    - '**.vk.com'

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Periodic best-effort mpvpn-vault-sync (only when something changed; the USB
+# key is opened only then, for a moment).
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+load_settings
+[ "$AUTOSAVE" = yes ] || exit 0
+case "$(state_get status)" in locked | untrusted) exit 0 ;; esac
+[ -n "$(state_get device)$(state_get savetarget)" ] || exit 0
+exec /usr/local/bin/mpvpn-vault-sync --quiet </dev/null

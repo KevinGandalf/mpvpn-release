@@ -1,0 +1,7 @@
+#!/bin/sh
+# mpvpn-usb-umount – unmount and lock the vault disk (/mnt/mpvpn) so it can be unplugged.
+set -eu
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+umount_vault_device
+echo "Vault disk unmounted and locked – you can unplug it now."

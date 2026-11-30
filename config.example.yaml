@@ -1,0 +1,274 @@
+tun:
+  name: mpvpn0
+  mtu: 1420
+  address: 10.99.0.1/24
+  skip_host_config: false
+  capture_default_route: false     # true = all IPv4 (host + LAN devices using this box as gateway) via the tunnels
+  kill_switch: true                # with capture: no internet unless the tunnel is up (also after crash/stop)
+  # IPv6 is always disabled (all interfaces, stays off after stop; install.sh makes it
+  # permanent from boot). WireGuard endpoints must be IPv4; DNS answers AAAA with no records.
+
+
+# sticky | wrr | leastconn | lowest-rtt | failover | bandwidth
+strategy: sticky
+
+listen: "127.0.0.1:8080"          # Status UI + API + /metrics (loopback = no token)
+listen_token: ""                  # Required if listen is 0.0.0.0 / :port / public IP
+
+# Admin-Panel (separate port, HTTPS). Requires a valid Pro license.
+admin:
+  enabled: true
+  listen: ":8443"
+  tls: true
+  cert_file: ""
+  key_file: ""
+  db_path: "/var/lib/mpvpn/mpvpn.db"
+  master_key: "/etc/mpvpn/master.key"  # AES-256 key for uplink conf at rest
+  ramdisk: false                       # true: SQLite lives in /dev/shm, persisted on shutdown
+  # Remote access only through an own WireGuard tunnel (optional; devices are
+  # added in the admin UI → Settings → Remote access or mpvpn-pro -mgmt-add).
+  management_wg:
+    enabled: false
+    port: 51830                        # UDP – forward it on the router
+    address: 10.255.77.1/24
+    endpoint: ""                       # public name[:port] for the device files
+    lan_access: true                   # false: admin UI only through the tunnel
+
+logging:
+  level: info
+  format: text
+  no_log: false                  # privacy "No-Log mode": off by default. true forces
+                                 # dns.top_domains OFF and suppresses per-query log lines
+                                 # (error/warn logs are kept). Logs are RAM-only anyway.
+  ring_size: 500                 # in-memory log ring capacity (recent lines kept in RAM
+                                 # for the admin UI, nothing on disk). 0 = default (500).
+
+dns:
+  local: "127.0.0.1:53"          # UDP listener; queries go out through an uplink
+  tunnel_dns: "1.1.1.1:53"
+  cache_size: 1024
+  cache_ttl: 5m
+  top_domains: true              # keep the Top-Domains statistics (most asked sites).
+                                 # false stops counting; logging.no_log also forces it off.
+
+health:
+  interval: 5s
+  timeout: 3s
+  fail_threshold: 3
+  probe: "1.1.1.1:443"
+
+limits:
+  max_conns_global: 65536
+  max_conns_per_uplink: 16384
+  tcp_idle_timeout: 5m
+  udp_idle_timeout: 60s
+
+# Pro: wraps the first userspace WireGuard UDP port when target is :51820 or empty.
+obfuscation:
+  enabled: false
+  mode: websocket                 # websocket | tls
+  listen: ":443"
+  target: "127.0.0.1:51820"
+  token: "change-me"                  # shared secret; required when enabled
+  path: "/tunnel"                     # secret WebSocket path (anything but /tunnel is better)
+  domain: ""                          # ACME (Let's Encrypt) certificate for this hostname; empty = self-signed
+  cache: ""                           # ACME cache dir (default: a temp dir)
+  decoy: ""                           # directory served on every other path (a plausible website)
+
+# WAN fingerprint reduction (Netz-Fingerprint). All items are OFF by default,
+# all IPv4-only, and all reversible on stop. IPv6 stays disabled regardless -
+# nothing here can re-enable it.
+fingerprint:
+  interface: ""                       # WAN NIC (e.g. eth0); required as soon as any option below is set
+  randomize_mac: false                # random locally-administered MAC, set at boot before DHCP (service mpvpn-fingerprint)
+  neutral_hostname: ""                # neutral host name for DHCP (with send_hostname: true)
+  send_hostname: false                # true: send neutral_hostname; false: send no host name at all
+  dhcp_client_id: ""                  # DHCP option 61: "" = MAC (default), "none" = send none, a token, or 0x<hex>
+  dhcp_vendor_class: ""               # DHCP option 60: one word instead of "udhcp <version>" (e.g. MSFT_5.0)
+  # The DHCP identity is read by ifupdown-ng – see docs/netz-fingerprint.md for the two
+  # lines in /etc/network/interfaces (the RAM-disk writes them itself).
+  normalize_ttl: 0                    # 0 = off; otherwise rewrite outbound IPv4 TTL to this (typically 64 or 128)
+
+# Notfall (emergency). All OFF by default. The admin UI Panic button (Pro webui)
+# closes the kill switch and tears down uplinks right away; on the RAM-disk
+# appliance it also wipes RAM secrets and powers off. The USB-pull watcher and
+# the duress passphrase live in the RAM-disk settings (/etc/conf.d/mpvpn-ramdisk,
+# Pro ramdisk). Nothing here re-enables IPv6.
+emergency:
+  dead_mans_switch_days: 0            # 0 = off (never fires); >0 arms it: no check-in (admin UI) for N days = panic lockdown
+  # Paranoid mode: dead-man switch kept alive by "knocks" (mpvpn-pro -knock
+  # imaps://box) – failed mail logins / DNS lookups with an HMAC token. See docs/paranoid.md.
+  # paranoid:
+  #   enabled: false
+  #   interval: 6h
+  #   start_grace: 10m
+  #   protocols: [imaps, submission]
+
+# Updates: MPVPN asks the update server next to the license server (needs an
+# activated license) for a new signed release and shows it with its changelog
+# (admin UI, login, mpvpn-pro -update-check). Every file is verified against
+# the release key (Ed25519) and the SHA-256 in the signed manifest.
+# auto_apply installs it: normal install → replace the binary, the service
+# restarts; RAM-disk from USB stick/qcow2 → write the image, active after the
+# next reboot. Both switches are also in the admin UI (Settings → Updates).
+updates:
+  enabled: true        # false: never contact the update server
+  auto_apply: false
+  # url: ""            # default: <license server>/v1/update
+  # interval: 6h
+
+# Rotation (Pro, network fingerprint): switch regularly which VPN connections
+# carry the traffic. From the pool (empty = all uplinks) only `active` are on;
+# WireGuard uplinks can also change server ([Rotation] section in the profile).
+# Same in the admin UI (menu Rotation) and with mpvpn-pro -set rotation=… / -rotate.
+rotation:
+  enabled: false
+  mode: manual          # manual | auto
+  interval: 6h          # auto: ±10 % jitter, at least 5m
+  pool: []
+  active: 1             # 0 = all stay on, only servers change
+  unit: uplink          # uplink | provider (whole provider groups)
+  groups: {}            # uplink → group, default: name before the first "-"
+  order: random         # random | sequential
+  endpoints: true
+
+# Post-quantum: negotiate the extra WireGuard key automatically on uplinks
+# whose server offers it (Mullvad: tunnel address 10.64.0.0/10 / DNS 10.64.0.1).
+# OpenVPN always offers X25519MLKEM768 first. Per uplink "pq: true" requires PQ.
+pq_auto: true
+
+# VLANs (802.1Q, docs/vlan.md): MPVPN creates the interfaces on the LAN NIC
+# (switch port = trunk, VLANs tagged) and is gateway/DNS in each. Clients of a
+# VLAN use only its uplinks (empty = all, [direct] = no VPN); with all of them
+# down the traffic is dropped unless fallback is set. admin: the web interface
+# answers only admin VLANs (+ management WireGuard). isolate: internet only.
+# Same in the admin UI (Netzwerk → VLANs) and with mpvpn-pro -set vlans='[…]'.
+#vlans:
+#  - id: 10
+#    name: IoT
+#    address: 10.10.0.1/24        # parent: eth0 (default: NIC of the default route)
+#    uplinks: [nord-de, nord-fr]
+#    isolate: true
+#    dhcp: {enabled: true, range_start: 10.10.0.100, range_end: 10.10.0.199, lease_time: 12h}
+#  - id: 20
+#    name: Office
+#    address: 10.20.0.1/24
+#    uplinks: [mullvad-fra]
+#    fallback: true
+#    admin: true
+#    dhcp: {enabled: true, range_start: 10.20.0.100, range_end: 10.20.0.150}
+
+# Client discovery of the Netzwerk page (RAM only). log: first/last seen,
+# offline devices, uplinks per device – always off with logging.no_log.
+clients:
+  discovery: true
+  scan: true
+  log: true
+
+rules:
+  - match:
+      domain: "api.netflix.com"
+    uplink: wg-de
+
+# Split DNS templates (streaming, banking, shopping, …) come from the central
+# repository github.com/KevinGandalf/mpvpn-lists and are refreshed daily; the
+# binary has a built-in copy for first boot / offline.
+templates:
+  url: "https://raw.githubusercontent.com/KevinGandalf/mpvpn-lists/main/"
+  interval: 24h
+  disabled: false     # true = built-in copy only
+
+# Split DNS lists ("lists:" and "split_dns:" are the same): all domains/IPs
+# of a list take the same uplink. Single rules above win if they also match.
+# A list can refer to a whole template and/or single services by key
+# (<template>/<service>, see the repository); their domains stay up to date.
+split_dns:
+  - name: streaming
+    uplink: wg-nl
+    template: streaming            # all streaming services
+    services: [music/spotify]      # plus one service of another template
+    overrides:
+      streaming/netflix: wg-de     # one service through another uplink
+      "**.example-tv.com": wg-de   # or a single pattern
+    domains:                       # own domains
+      - "**.example-tv.com"
+    ips:
+      - "8.8.8.8/32"
+  - name: banking
+    uplink: wg-de
+    template: banking
+
+uplinks:
+  - name: wg-de
+    weight: 100
+    conf: |
+      private_key=YOUR_PRIVATE_KEY_HERE
+      public_key=PEER_PUBLIC_KEY_HERE
+      endpoint=de.example.com:51820
+      allowed_ip=0.0.0.0/0
+      persistent_keepalive_interval=25
+    local_ip: 10.10.0.2
+
+  - name: wg-nl
+    weight: 80
+    conf: |
+      private_key=YOUR_PRIVATE_KEY_HERE
+      public_key=PEER_PUBLIC_KEY_HERE
+      endpoint=nl.example.com:51820
+      allowed_ip=0.0.0.0/0
+      persistent_keepalive_interval=25
+    local_ip: 10.20.0.2
+
+  # A provider's WireGuard file (wg-quick format) can be pasted as is:
+  # local_ip comes from Address, only IPv4 is used, DNS/MTU/PostUp are ignored.
+  - name: wg-provider
+    weight: 100
+    conf: |
+      [Interface]
+      PrivateKey = YOUR_PRIVATE_KEY_HERE
+      Address = 10.64.0.2/32, fc00::2/128
+      DNS = 10.64.0.1
+
+      [Peer]
+      PublicKey = PEER_PUBLIC_KEY_HERE
+      AllowedIPs = 0.0.0.0/0, ::/0
+      Endpoint = provider.example.com:51820
+
+  # AmneziaWG (Pro): WireGuard disguised against DPI blocking. The same file
+  # as WireGuard plus the server's disguise values in [Interface] (they must
+  # match the server; all 0 = plain WireGuard). AWG 1.0, 2.0 and 3.
+  #- name: awg-home
+  #  weight: 100
+  #  conf: |
+  #    [Interface]
+  #    PrivateKey = YOUR_PRIVATE_KEY_HERE
+  #    Address = 10.8.1.2/32
+  #    Jc = 4
+  #    Jmin = 40
+  #    Jmax = 70
+  #    S1 = 15
+  #    S2 = 20
+  #    H1 = 100000-100099
+  #    H2 = 200000-200099
+  #    H3 = 300000-300099
+  #    H4 = 400000-400099
+  #
+  #    [Peer]
+  #    PublicKey = PEER_PUBLIC_KEY_HERE
+  #    AllowedIPs = 0.0.0.0/0
+  #    Endpoint = awg.example.net:51820
+
+  # IPsec/IKEv2 (Pro): router login of a provider (e.g. AdGuard VPN: account ->
+  # configure router -> IPsec/IKEv2). Runs in userspace (go-ipsec), no
+  # strongSwan; no local_ip – the server assigns the address. Optional: the
+  # provider's CA as inline PEM after the fields, or "CA = system".
+  # docs/ipsec-ikev2.md
+  # - name: adguard-fra
+  #   weight: 100
+  #   conf: |
+  #     [IKEv2]
+  #     Server   = 203.0.113.10
+  #     RemoteID = vpn.example.net
+  #     Username = YOUR_USERNAME
+  #     Password = YOUR_PASSWORD
+  #     CA = system

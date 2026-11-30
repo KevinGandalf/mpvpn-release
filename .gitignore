@@ -1,0 +1,16 @@
+/mpvpn-pro
+/mpvpn
+config.yaml
+*.vault
+*.key
+*.ed25519
+keys/license.private
+.idea/
+.vscode/
+dist/
+*.test
+uitest/node_modules/
+/mpvpn-licserver
+ramdisk/.work*/
+ramdisk/dist-dev/
+ramdisk/mpvpn-vault

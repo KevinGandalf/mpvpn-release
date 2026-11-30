@@ -1,0 +1,6 @@
+{
+  "name": "mpvpn-uitest",
+  "private": true,
+  "description": "jsdom checks for the embedded admin UI and first-run wizard (make uitest)",
+  "devDependencies": { "jsdom": "24.1.3" }
+}

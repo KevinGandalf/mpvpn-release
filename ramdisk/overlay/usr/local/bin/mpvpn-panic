@@ -1,0 +1,100 @@
+#!/bin/sh
+# mpvpn-panic – Notfall (emergency) action of the MPVPN RAM-disk appliance.
+#
+#   mpvpn-panic [--reason TEXT] [--no-poweroff] [--from-ui] [--wipe-key]
+#
+# It best-effort:
+#   1. stops MPVPN (its memory holds the decrypted configuration; the kill
+#      switch rules stay loaded),
+#   2. wipes the sensitive RAM state: /run/mpvpn (vault.pass, usb.pass,
+#      state.vault, master.key, config.vault, vault.env), the imported
+#      configuration in /etc/mpvpn and the admin database in /dev/shm/mpvpn –
+#      each file zeroed over its full size, then removed,
+#   3. closes any open LUKS mapper (cryptsetup close),
+#   3b. with --wipe-key (complete wipe, paranoid mode "wipe"): destroys the USB
+#      key – LUKS header erased (all key slots), the start of the device
+#      overwritten – only if it carries the MPVPN key label, so the encrypted
+#      configuration can never be opened again, not even with the passphrase,
+#   4. powers the device off (unless --no-poweroff / PANIC_POWEROFF=no).
+#
+# After this the box has no plaintext secrets in RAM and, on the next boot
+# without the key, comes up fresh/volatile (setup wizard). It never reads,
+# copies or prints any secret. POSIX sh / BusyBox ash, Alpine OpenRC.
+set -u
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+load_settings
+
+REASON="manual"
+WIPE_KEY=no
+POWEROFF="${PANIC_POWEROFF:-yes}"
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--reason) REASON="${2:-manual}"; shift 2 ;;
+	--no-poweroff) POWEROFF=no; shift ;;
+	--from-ui) REASON="admin panic button"; shift ;;
+	--wipe-key) WIPE_KEY=yes; shift ;;
+	-h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+	*) shift ;;
+	esac
+done
+
+# MPVPN_PANIC_QUIET=1 (duress): no console output, no syslog line.
+log() {
+	[ "${MPVPN_PANIC_QUIET:-0}" = 1 ] && return 0
+	console_out "mpvpn-panic: $*"
+	logger -t mpvpn-panic "$*" 2>/dev/null
+}
+
+log "EMERGENCY ($REASON) – wiping RAM secrets and locking down"
+
+# 1. Stop MPVPN first: the running process holds the decrypted configuration
+#    and keys in its memory. The kill switch stays closed (the nftables rules
+#    remain when the service stops).
+if [ -x /etc/init.d/mpvpn ]; then
+	rc-service mpvpn stop >/dev/null 2>&1 || true
+fi
+pkill -KILL -x mpvpn-pro 2>/dev/null || true
+
+# 2. Wipe the RAM secrets (zero then remove); leave the volatile marker.
+wipe_run_secrets
+if [ "${MPVPN_PANIC_QUIET:-0}" = 1 ]; then
+	state_set status fresh
+	persist_set volatile "no USB key at boot"
+else
+	state_set status wiped
+	persist_set volatile "emergency wipe ($REASON)"
+fi
+
+# 3. Close any open LUKS mapper so the key is no longer mapped.
+umount_vault_device 2>/dev/null || true
+[ -e "/dev/mapper/$MPVPN_MAPPER" ] && cryptsetup close "$MPVPN_MAPPER" 2>/dev/null
+
+log "RAM secrets wiped, LUKS closed"
+
+# 3b. Complete wipe: destroy the USB key so the vault can never be opened.
+if [ "$WIPE_KEY" = yes ]; then
+	DEVICE_WAIT=1
+	_kd=$(find_vault_device 2>/dev/null) || _kd=""
+	_lbl=""
+	[ -n "$_kd" ] && _lbl=$(blkid -o value -s LABEL "$_kd" 2>/dev/null)
+	if [ -n "$_kd" ] && { [ "$_lbl" = "$MPVPN_LABEL" ] || [ "$_lbl" = "$MPVPN_LABEL_LEGACY" ]; }; then
+		if cryptsetup isLuks "$_kd" 2>/dev/null; then
+			cryptsetup erase -q "$_kd" >/dev/null 2>&1 || true
+		fi
+		dd if=/dev/urandom of="$_kd" bs=1M count=32 conv=fsync 2>/dev/null || true
+		sync
+		log "USB key $_kd destroyed (header and start overwritten)"
+	else
+		log "no MPVPN USB key found to destroy"
+	fi
+fi
+
+# 4. Power off (best effort; init-agnostic fallbacks).
+if [ "$POWEROFF" = yes ]; then
+	log "powering off"
+	sync
+	poweroff 2>/dev/null || poweroff -f 2>/dev/null || halt -f 2>/dev/null || true
+fi
+exit 0

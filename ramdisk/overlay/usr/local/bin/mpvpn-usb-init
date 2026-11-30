@@ -1,0 +1,130 @@
+#!/bin/sh
+# mpvpn-usb-init – prepare a USB stick (KVM: virtio disk) as encrypted MPVPN key
+#
+#   mpvpn-usb-init DEVICE                LUKS2 key: GPT partition "MPVPN-KEY" (64 MB)
+#   mpvpn-usb-init --whole-disk DEVICE   LUKS2 on the whole device (no partition table)
+#   mpvpn-usb-init --plain DEVICE        no disk encryption (only state.vault is written)
+#   mpvpn-usb-init --size MB DEVICE      partition size (default 64)
+#
+# LUKS2 AES-256-XTS, Argon2id, label MPVPN-KEY. Contents after vault-sync:
+#   config.vault  vault.env  master.key  (mpvpn-full, copied to /run/mpvpn at boot)
+#   state.vault   whole state, XChaCha20-Poly1305 / Argon2id (master passphrase)
+#   backup/       mpvpn-full backups; *.prev = previous version (rollback)
+#
+# WARNING: destroys all data on DEVICE. Afterwards run: mpvpn-vault-sync
+set -eu
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+
+LABEL=MPVPN-KEY
+PLAIN=no
+WHOLE=no
+SIZE_MB=64
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--plain) PLAIN=yes; shift ;;
+	--whole-disk) WHOLE=yes; shift ;;
+	--size) SIZE_MB="$2"; shift 2 ;;
+	-h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+	-*) echo "unknown option: $1" >&2; exit 2 ;;
+	*) break ;;
+	esac
+done
+if [ $# -ne 1 ]; then
+	sed -n '2,15p' "$0"
+	exit 1
+fi
+DEVICE="$1"
+[ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
+[ -b "$DEVICE" ] || { echo "$DEVICE is not a block device" >&2; exit 1; }
+if grep -q "^$DEVICE" /proc/mounts; then
+	echo "$DEVICE (or a partition of it) is mounted – unmount it first" >&2
+	exit 1
+fi
+case "$SIZE_MB" in '' | *[!0-9]*) echo "--size needs megabytes" >&2; exit 2 ;; esac
+[ "$SIZE_MB" -ge 32 ] || { echo "--size: at least 32 MB (LUKS2 header + Argon2id)" >&2; exit 2; }
+# Partitions need sfdisk; fall back to the whole device without it.
+if [ "$WHOLE" = no ] && ! command -v sfdisk >/dev/null 2>&1; then
+	echo "sfdisk not found – using the whole device"
+	WHOLE=yes
+fi
+
+echo "MPVPN USB key setup"
+echo "  Device:  $DEVICE ($(lsblk -dno SIZE,MODEL "$DEVICE" 2>/dev/null | tr -s ' '))"
+if [ "$PLAIN" = yes ]; then
+	echo "  Mode:    plain ext4 (no disk encryption)"
+else
+	echo "  Mode:    LUKS2 AES-256-XTS (Argon2id) + ext4, label $LABEL"
+fi
+[ "$WHOLE" = yes ] && echo "  Layout:  whole device" || echo "  Layout:  GPT, partition '$LABEL' ${SIZE_MB} MB"
+echo "  ALL DATA ON $DEVICE WILL BE DESTROYED!"
+printf "  Continue? (type 'YES' to confirm): "
+read -r confirm
+[ "$confirm" = YES ] || { echo "Aborted."; exit 1; }
+
+modprobe -q dm-crypt 2>/dev/null || true
+modprobe -q ext4 2>/dev/null || true
+
+echo "[1/5] Wiping signatures"
+wipefs -a "$DEVICE" >/dev/null 2>&1 || true
+dd if=/dev/zero of="$DEVICE" bs=1M count=8 2>/dev/null || true
+
+if [ "$WHOLE" = yes ]; then
+	echo "[2/5] Using the whole device"
+	PART="$DEVICE"
+else
+	echo "[2/5] Partitioning (GPT, '$LABEL', ${SIZE_MB} MB)"
+	printf 'label: gpt\nsize=%sMiB, type=linux, name="%s"\n' "$SIZE_MB" "$LABEL" | sfdisk -q "$DEVICE"
+	case "$DEVICE" in
+	*[0-9]) PART="${DEVICE}p1" ;; # nvme0n1 / mmcblk0 / loop0
+	*) PART="${DEVICE}1" ;;
+	esac
+	i=0
+	while [ ! -b "$PART" ] && [ $i -lt 10 ]; do
+		blockdev --rereadpt "$DEVICE" 2>/dev/null || true
+		mdev -s 2>/dev/null || true
+		sleep 1
+		i=$((i + 1))
+	done
+	[ -b "$PART" ] || { echo "partition $PART did not appear" >&2; exit 1; }
+	wipefs -a "$PART" >/dev/null 2>&1 || true
+fi
+
+if [ "$PLAIN" = yes ]; then
+	echo "[3/5] Formatting ext4 (label $LABEL)"
+	mkfs.ext4 -q -F -L "$LABEL" "$PART"
+	TARGET="$PART"
+else
+	echo "[3/5] Creating LUKS2 volume (label $LABEL)"
+	echo "      Disk passphrase – different from the vault master passphrase!"
+	while :; do
+		printf '      Disk passphrase: '
+		stty -echo; read -r p1; stty echo; echo
+		printf '      Repeat: '
+		stty -echo; read -r p2; stty echo; echo
+		[ -n "$p1" ] && [ "$p1" = "$p2" ] && break
+		echo "      Empty or not matching, again."
+	done
+	printf '%s' "$p1" | cryptsetup luksFormat -q --type luks2 \
+		--cipher aes-xts-plain64 --key-size 512 --hash sha512 \
+		--pbkdf argon2id --pbkdf-memory 262144 --pbkdf-parallel 4 \
+		--label "$LABEL" --key-file=- "$PART"
+	printf '%s' "$p1" | cryptsetup open --key-file=- "$PART" mpvpn_vault_setup
+	unset p1 p2
+	echo "[4/5] Formatting ext4"
+	mkfs.ext4 -q -F -L MPVPN_DATA /dev/mapper/mpvpn_vault_setup
+	TARGET=/dev/mapper/mpvpn_vault_setup
+fi
+
+echo "[5/5] Creating backup/ directory"
+tmp=$(mktemp -d)
+mount -t ext4 "$TARGET" "$tmp"
+mkdir -p "$tmp/backup"
+chmod 700 "$tmp" "$tmp/backup"
+umount "$tmp"
+rmdir "$tmp"
+[ "$PLAIN" = yes ] || cryptsetup close mpvpn_vault_setup
+
+echo
+echo "USB key ready ($PART, LABEL=$LABEL)! Now save the current state onto it:  mpvpn-vault-sync"

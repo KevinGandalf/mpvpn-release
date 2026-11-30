@@ -1,0 +1,66 @@
+#!/sbin/openrc-run
+# OpenRC service for MPVPN (Alpine Linux). Install as /etc/init.d/mpvpn,
+# settings in /etc/conf.d/mpvpn. Counterpart of deploy/mpvpn.service.
+#
+# First start without a config runs the one-time setup wizard (LAN:9090); it
+# exits after saving and supervise-daemon restarts MPVPN in VPN mode, which
+# unlocks the vault from /etc/mpvpn/vault.env on its own.
+
+name="MPVPN"
+description="MPVPN Multi-Path WireGuard Load-Balancer"
+
+: ${MPVPN_CONFIG:=/etc/mpvpn/config.vault}
+: ${MPVPN_STATE_DIR:=/etc/mpvpn}
+: ${MPVPN_LOG:=/var/log/mpvpn.log}
+
+command="/usr/local/bin/mpvpn-pro"
+command_args="-config ${MPVPN_CONFIG} ${MPVPN_ARGS}"
+supervisor="supervise-daemon"
+respawn_delay="${respawn_delay:-5}"
+respawn_max="${respawn_max:-0}"
+# MPVPN_LOG=none: nothing is written to disk – the log exists only in the RAM
+# ring buffer (admin UI → Logs, GET /api/logs), lost on restart.
+if [ "${MPVPN_LOG}" = none ]; then
+	output_log=/dev/null
+	error_log=/dev/null
+else
+	output_log="${MPVPN_LOG}"
+	error_log="${MPVPN_LOG}"
+fi
+# Give MPVPN time to restore routes and IPv6 on stop.
+retry="TERM/15/KILL/5"
+
+extra_started_commands="reload"
+description_reload="Re-read rules, lists and DNS settings (SIGHUP)"
+
+depend() {
+	need net
+	use dns logger mpvpn-firewall
+	after firewall
+}
+
+start_pre() {
+	checkpath -d -m 0700 -o root:root "${MPVPN_STATE_DIR}" /var/lib/mpvpn
+	[ "${MPVPN_LOG}" = none ] || checkpath -f -m 0640 -o root:root "${MPVPN_LOG}"
+	if [ ! -c /dev/net/tun ]; then
+		modprobe tun 2>/dev/null
+		[ -c /dev/net/tun ] || { eerror "/dev/net/tun missing (load the tun module)"; return 1; }
+	fi
+	# IPv6 must be off before any tunnel comes up (MPVPN also enforces it).
+	if [ -d /proc/sys/net/ipv6 ]; then
+		sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 \
+			|| { eerror "could not disable IPv6"; return 1; }
+	fi
+	if ! ip -V 2>/dev/null | grep -q iproute2; then
+		ewarn "BusyBox ip detected: capture_default_route needs iproute2 (apk add iproute2)"
+	fi
+	command -v nft >/dev/null 2>&1 || ewarn "nft not found: the kill switch (capture mode) needs nftables (apk add nftables)"
+	export MPVPN_STATE_DIR
+	export MPVPN_LICENSE_FILE="${MPVPN_LICENSE_FILE:-${MPVPN_STATE_DIR}/license.key}"
+}
+
+reload() {
+	ebegin "Reloading ${name}"
+	supervise-daemon "${RC_SVCNAME}" --signal HUP
+	eend $?
+}

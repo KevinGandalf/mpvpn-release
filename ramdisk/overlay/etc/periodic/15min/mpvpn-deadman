@@ -1,0 +1,77 @@
+#!/bin/sh
+# mpvpn-deadman – Notfall (emergency) dead-man switch of the MPVPN RAM-disk.
+#
+# OFF by default: it does nothing unless DEADMAN_DAYS > 0 (conf.d or kernel
+# cmdline mpvpn.deadman_days=N). When armed it compares "now" against a
+# last-seen timestamp and, if more than DEADMAN_DAYS days have passed without a
+# check-in, runs the emergency action (mpvpn-panic: wipe RAM, close LUKS, power
+# off).
+#
+# Authoritative timer: the RAM timestamp $MPVPN_RUN/deadman.lastseen, owned by
+# this script. A check-in resets it. Two ways to check in:
+#   * the admin UI POST /api/deadman writes $CHECKIN (state dir, usually
+#     /etc/mpvpn/deadman.lastseen); a newer mtime there is taken as a check-in
+#     and copied into the RAM timestamp.
+#   * `mpvpn-deadman --checkin` resets it directly (for cron/SSH automation).
+#
+# Runs from /etc/periodic/15min via BusyBox crond. POSIX sh / BusyBox ash.
+# A disabled switch (0 days) NEVER fires.
+set -u
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+load_settings
+
+STAMP="$MPVPN_RUN/deadman.lastseen"
+CHECKIN="/etc/mpvpn/deadman.lastseen" # written by the admin UI (state dir)
+
+now() { date +%s; }
+
+checkin() {
+	mkdir -p "$MPVPN_RUN"
+	chmod 700 "$MPVPN_RUN"
+	now >"$STAMP.tmp" && mv "$STAMP.tmp" "$STAMP"
+	chmod 600 "$STAMP"
+}
+
+# --checkin: reset the timer and exit (manual / scripted check-in).
+if [ "${1:-}" = "--checkin" ]; then
+	checkin
+	exit 0
+fi
+
+# The MPVPN config (emergency.dead_mans_switch_days) arms it too: mpvpn-pro
+# writes the value to /etc/mpvpn/deadman.days. The larger setting wins.
+_cfg=$(cat /etc/mpvpn/deadman.days 2>/dev/null)
+case "$_cfg" in '' | *[!0-9]*) ;; *)
+	case "${DEADMAN_DAYS:-0}" in '' | *[!0-9]*) DEADMAN_DAYS=$_cfg ;; *)
+		[ "$_cfg" -gt "$DEADMAN_DAYS" ] && DEADMAN_DAYS=$_cfg ;;
+	esac ;;
+esac
+
+# Disabled switch: never fire. Also clear any stale timestamp so arming it
+# later starts from "now", not from a forgotten boot.
+case "${DEADMAN_DAYS:-0}" in
+'' | 0 | *[!0-9]*)
+	exit 0
+	;;
+esac
+
+# Seed the timer on first run (e.g. right after boot).
+[ -f "$STAMP" ] || checkin
+
+# A newer check-in from the admin UI counts as "still here".
+if [ -f "$CHECKIN" ] && [ "$CHECKIN" -nt "$STAMP" ]; then
+	checkin
+	exit 0
+fi
+
+last=$(cat "$STAMP" 2>/dev/null)
+case "$last" in '' | *[!0-9]*) checkin; exit 0 ;; esac
+
+age=$(( $(now) - last ))
+max=$(( DEADMAN_DAYS * 86400 ))
+if [ "$age" -ge "$max" ]; then
+	trigger_panic "dead-man switch: no check-in for ${DEADMAN_DAYS} day(s)"
+fi
+exit 0

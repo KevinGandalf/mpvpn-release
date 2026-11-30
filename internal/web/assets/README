@@ -1,0 +1,7 @@
+world.json: land outlines from world-atlas 2.0.2 (land-110m, Natural Earth data,
+public domain; world-atlas ISC licence, (c) 2013-2019 Michael Bostock),
+projected to Miller (lon -180..180, lat 84..-58, 1000 px wide) by topo2svg.py:
+
+  python3 topo2svg.py land-110m.json > world.json
+
+The admin UI projects pins with the same formula (spa.go: mapXY).

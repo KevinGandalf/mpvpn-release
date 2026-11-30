@@ -1,0 +1,18 @@
+# /etc/conf.d/mpvpn – settings for the OpenRC service (deploy/mpvpn.initd)
+
+# Encrypted config written by the setup wizard (a plaintext .yaml also works).
+#MPVPN_CONFIG="/etc/mpvpn/config.vault"
+
+# Directory with vault.env, license.key and master.key.
+#MPVPN_STATE_DIR="/etc/mpvpn"
+
+# Log file (stdout and stderr of MPVPN). "none" writes nothing to disk: the
+# log then lives only in the RAM ring buffer (admin UI → Logs), see
+# docs/spuren-und-speicher.md. The RAM-disk keeps /var/log in RAM anyway.
+#MPVPN_LOG="/var/log/mpvpn.log"
+
+# Extra command line arguments.
+#MPVPN_ARGS=""
+
+# Seconds to wait before supervise-daemon restarts MPVPN after it exits.
+#respawn_delay=5

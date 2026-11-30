@@ -1,0 +1,96 @@
+package config
+
+import (
+	"testing"
+	"time"
+)
+
+func TestApplySetting(t *testing.T) {
+	c := &Config{Strategy: "sticky", Health: HealthConfig{Timeout: 3 * time.Second, Interval: 5 * time.Second}}
+	good := map[string]string{
+		"strategy": "wrr", "tun_name": "mpvpn1", "tun_mtu": "1400", "tun_address": "10.98.0.1/24",
+		"dns_local": "127.0.0.1:53", "dns_tunnel": "9.9.9.9:53", "health_probe": "1.1.1.1:443", "health_interval": "10s",
+	}
+	for k, v := range good {
+		if err := ApplySetting(c, k, v); err != nil {
+			t.Errorf("%s=%s rejected: %v", k, v, err)
+		}
+		if got := SettingValue(c, k); got != v {
+			t.Errorf("%s: SettingValue = %q, want %q", k, got, v)
+		}
+	}
+	bad := map[string]string{
+		"strategy": "fastest", "tun_name": "a/b", "tun_mtu": "100", "tun_address": "10.0.0.1",
+		"dns_local": "127.0.0.1", "health_probe": "nohost", "health_interval": "2s", // <= 3s timeout
+		"listen_token": "x", // not an admin setting
+	}
+	for k, v := range bad {
+		if err := ApplySetting(c, k, v); err == nil {
+			t.Errorf("%s=%s accepted", k, v)
+		}
+	}
+	if err := ApplySetting(c, "strategy", ""); err != nil || c.Strategy != "wrr" {
+		t.Fatal("empty value must keep the current value")
+	}
+	if !SettingNeedsRestart("tun_mtu") || SettingNeedsRestart("strategy") {
+		t.Fatal("restart classification wrong")
+	}
+}
+
+// The privacy toggles (no_log, dns_top_domains) use the yes/no convention and
+// map onto Logging.NoLog / DNS.TopDomains. They take effect without a restart.
+func TestApplyPrivacySettings(t *testing.T) {
+	c := &Config{}
+	if SettingNeedsRestart("no_log") || SettingNeedsRestart("dns_top_domains") {
+		t.Fatal("privacy toggles must apply without a restart")
+	}
+	// Default effective values when nothing is stored.
+	if got := SettingValue(c, "no_log"); got != "no" {
+		t.Fatalf("default no_log = %q, want no", got)
+	}
+	if got := SettingValue(c, "dns_top_domains"); got != "yes" {
+		t.Fatalf("default dns_top_domains = %q, want yes", got)
+	}
+	// Turn No-Log on.
+	if err := ApplySetting(c, "no_log", "yes"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Logging.NoLog || SettingValue(c, "no_log") != "yes" {
+		t.Fatalf("no_log not applied: %+v", c.Logging)
+	}
+	// Turn Top-Domains off.
+	if err := ApplySetting(c, "dns_top_domains", "no"); err != nil {
+		t.Fatal(err)
+	}
+	if c.DNS.TopDomains == nil || *c.DNS.TopDomains || SettingValue(c, "dns_top_domains") != "no" {
+		t.Fatalf("dns_top_domains not applied: %+v", c.DNS.TopDomains)
+	}
+	// TopDomainsOn reflects both the explicit toggle and the master switch.
+	if c.DNS.TopDomainsOn(c.Logging.NoLog) {
+		t.Fatal("top-domains should be off (explicit no + no_log)")
+	}
+	// Bad values are rejected.
+	for _, k := range []string{"no_log", "dns_top_domains"} {
+		if err := ApplySetting(c, k, "maybe"); err == nil {
+			t.Errorf("%s accepted a non yes/no value", k)
+		}
+	}
+	// An empty stored value leaves the config untouched.
+	c.Logging.NoLog = true
+	if err := ApplySetting(c, "no_log", ""); err != nil || !c.Logging.NoLog {
+		t.Fatal("empty value must keep the current no_log")
+	}
+}
+
+func TestUpdateURLSetting(t *testing.T) {
+	c := &Config{}
+	if err := ApplySetting(c, "update_url", "https://mirror.example.org/mpvpn/"); err != nil {
+		t.Fatal(err)
+	}
+	if c.Updates.URL != "https://mirror.example.org/mpvpn" || SettingValue(c, "update_url") != c.Updates.URL {
+		t.Fatalf("url %q", c.Updates.URL)
+	}
+	if err := ApplySetting(c, "update_url", "ftp://x"); err == nil {
+		t.Fatal("ftp accepted")
+	}
+}

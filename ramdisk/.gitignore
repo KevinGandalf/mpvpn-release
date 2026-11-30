@@ -1,0 +1,8 @@
+.work/
+.work-dev/
+dist/
+dist-dev/
+mpvpn-vault
+dist-*/
+.work-*/
+__pycache__/

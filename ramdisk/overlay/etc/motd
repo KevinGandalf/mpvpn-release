@@ -1,0 +1,10 @@
+
+  MPVPN ramdisk – runs entirely in RAM, nothing is written to disk.
+
+  mpvpn-vault-sync      write the current state to the encrypted USB key
+                        (opened for a moment, then closed; old name: mpvpn-save)
+  mpvpn-usb-init DEV    prepare an encrypted USB key (LUKS2, LABEL=MPVPN-KEY)
+  mpvpn-persist-status  persistent (USB key) or volatile (RAM only)
+  rc-service mpvpn status / tail -f /var/log/mpvpn.log
+  First run: setup wizard on https://<this-ip>:9090 (self-signed certificate)
+

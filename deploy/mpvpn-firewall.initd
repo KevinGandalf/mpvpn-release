@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+# Loads MPVPN's firewall (IPv6 drop, kill switch) at boot, before the network
+# comes up, so no traffic leaves outside the tunnel before MPVPN has started.
+# mpvpn-pro writes the rules to ${MPVPN_STATE_DIR}/firewall.nft on every start.
+
+description="MPVPN firewall (IPv6 drop and kill switch) at boot"
+
+: ${MPVPN_STATE_DIR:=/etc/mpvpn}
+
+depend() {
+	need localmount
+	before net
+	after modules
+}
+
+start() {
+	local f="${MPVPN_STATE_DIR}/firewall.nft"
+	[ -f "$f" ] || { einfo "no ${f} yet (written on the first MPVPN start)"; return 0; }
+	command -v nft >/dev/null 2>&1 || { eerror "nft not found (apk add nftables)"; return 1; }
+	ebegin "Loading MPVPN firewall"
+	nft -f "$f"
+	eend $?
+}
+
+stop() {
+	# The rules stay loaded on purpose (kill switch); mpvpn-pro manages them.
+	return 0
+}

@@ -1,0 +1,17 @@
+#!/bin/sh
+# mpvpn-usb-mount [DEVICE] – unlock (LUKS) and mount the USB key at /mnt/mpvpn
+# for inspection or manual changes. Close it again with mpvpn-usb-umount –
+# in normal operation the key is only open during boot and mpvpn-vault-sync.
+# Without DEVICE: LABEL=MPVPN-KEY, legacy LABEL=MPVPN_VAULT, then KVM /dev/vdb.
+set -eu
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+load_settings
+[ -t 0 ] && ASK_TTY=$(tty) && export ASK_TTY
+[ $# -ge 1 ] && VAULT_DEVICE="$1"
+DEVICE_WAIT=0
+dev=$(find_vault_device) || { echo "No USB key found. Usage: $0 /dev/sdX" >&2; exit 1; }
+mount_vault_device "$dev" || { echo "Cannot mount $dev" >&2; exit 1; }
+state_set device "$dev"
+echo "Mounted $dev at $MPVPN_MNT – vault: $(vault_path_on_mount)"
+echo "Close it with: mpvpn-usb-umount"

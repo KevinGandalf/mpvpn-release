@@ -1,0 +1,46 @@
+#!/sbin/openrc-run
+# mpvpn-usbwatch – Notfall (emergency) USB-pull watcher of the MPVPN RAM-disk.
+#
+# OPT-IN and OFF by default: it only arms when PANIC_ON_USB_PULL=yes (conf.d or
+# kernel cmdline mpvpn.panic_on_usb_pull=yes) AND a vault device was found at
+# boot. It then polls once a second and, when that device disappears, runs the
+# emergency action (mpvpn-panic: wipe RAM secrets, close LUKS, power off).
+#
+# Unarmed it is a logged no-op. The USB key itself is only opened briefly at
+# boot (mpvpn-unlock) and during mpvpn-vault-sync; this watcher only checks for
+# the device node, it never opens or reads the key. POSIX sh / BusyBox ash.
+
+name="mpvpn-usbwatch"
+description="Emergency watcher: pull the USB key = wipe RAM + power off (opt-in)"
+command="/usr/local/bin/mpvpn-usbwatch"
+command_background=true
+pidfile="/run/mpvpn-usbwatch.pid"
+
+depend() {
+	need localmount
+	after mdev hwdrivers modules mpvpn-unlock
+	before mpvpn
+}
+
+armed() {
+	# shellcheck disable=SC1091
+	. /usr/local/lib/mpvpn/common.sh
+	load_settings
+	[ "${PANIC_ON_USB_PULL:-no}" = yes ] || { einfo "USB-pull watcher off (PANIC_ON_USB_PULL=no)"; return 1; }
+	[ -n "$(state_get device)" ] || { einfo "USB-pull watcher: no USB key at boot – nothing to watch"; return 1; }
+	return 0
+}
+
+# Unarmed is a normal state (the service is in the default runlevel and must
+# not show up as failed): it is marked started without a watcher process.
+start() {
+	if ! armed; then
+		return 0
+	fi
+	default_start
+}
+
+stop() {
+	[ -f "$pidfile" ] || return 0
+	default_stop
+}

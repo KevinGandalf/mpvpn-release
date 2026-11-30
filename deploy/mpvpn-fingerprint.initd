@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# OpenRC: WAN fingerprint settings that must come BEFORE the first DHCP
+# request – a random WAN MAC (randomize_mac) and the DHCP-client identity
+# files read by ifupdown-ng (/etc/mpvpn/dhcp/<iface>.opts|.hostname).
+# Reads the fingerprint: section of the MPVPN config; a no-op when it is off.
+# Never fails the boot.
+
+name="mpvpn-fingerprint"
+description="MPVPN WAN fingerprint (random MAC, DHCP identity) before networking"
+
+depend() {
+	need localmount
+	after mpvpn-import mpvpn-unlock
+	before net networking dhcpcd mpvpn-netcfg
+}
+
+start() {
+	# Same settings as the mpvpn service.
+	[ -f /etc/conf.d/mpvpn ] && . /etc/conf.d/mpvpn
+	: "${MPVPN_CONFIG:=/etc/mpvpn/config.vault}"
+	: "${MPVPN_STATE_DIR:=/etc/mpvpn}"
+	export MPVPN_STATE_DIR
+	export MPVPN_LICENSE_FILE="${MPVPN_LICENSE_FILE:-${MPVPN_STATE_DIR}/license.key}"
+	ebegin "Applying the MPVPN WAN fingerprint"
+	/usr/local/bin/mpvpn-pro -config "$MPVPN_CONFIG" -fingerprint-boot
+	eend 0
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# mpvpn-save – old name of mpvpn-vault-sync (same options), kept for scripts.
+exec /usr/local/bin/mpvpn-vault-sync "$@"

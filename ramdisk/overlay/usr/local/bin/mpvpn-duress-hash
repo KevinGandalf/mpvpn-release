@@ -1,0 +1,35 @@
+#!/bin/sh
+# mpvpn-duress-hash – make the salted hash of a DURESS passphrase for the
+# Notfall (emergency) group. It prompts for the passphrase twice (no echo),
+# prints ONLY the "SALTHEX$SHA256HEX" line to paste into DURESS_HASH, and never
+# prints or stores the passphrase itself.
+#
+#   mpvpn-duress-hash            # prompt interactively
+#
+# A random 16-byte salt is used. POSIX sh / BusyBox ash.
+set -u
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+
+printf 'Duress passphrase (not echoed): ' >&2
+stty -echo 2>/dev/null; read -r p1; stty echo 2>/dev/null; echo >&2
+printf 'Repeat: ' >&2
+stty -echo 2>/dev/null; read -r p2; stty echo 2>/dev/null; echo >&2
+if [ -z "$p1" ] || [ "$p1" != "$p2" ]; then
+	echo "empty or not matching" >&2
+	unset p1 p2
+	exit 1
+fi
+
+salt=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+line=$(printf '%s' "$p1" | duress_hash_make "$salt")
+unset p1 p2
+
+# /etc/conf.d on the RAM-disk is part of the image and lost on reboot, so the
+# hash has to be in the boot configuration or in a private image.
+echo "# The RAM-disk forgets /etc changes on reboot. Use ONE of (never the passphrase itself):" >&2
+echo "#  - kernel command line (GRUB/iPXE of your boot medium):  mpvpn.duress_hash=$line" >&2
+echo "#  - private image build:  MPVPN_DURESS_HASH='$line' ./build/build-image.sh" >&2
+# single quotes: the hash contains a "$" that the shell must not expand
+echo "DURESS_HASH='$line'"

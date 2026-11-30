@@ -1,0 +1,10 @@
+s1|In einer Welt, in der jede Verbindung beobachtet wird ... braucht dein Netzwerk mehr als einen Ausweg. Es braucht ... viele.
+s2|Ein einzelnes VPN ist ein einzelner Tunnel. Fällt er aus, steht alles still. Und jeder Dienst sieht dieselbe Adresse.
+s3|MPVPN sitzt als Gateway in deinem Netz. Es bündelt mehrere WireGuard-Tunnel – und verteilt jede Verbindung auf den besten Weg.
+s4|Stirbt ein Tunnel, übernehmen die anderen. In unter zwei Sekunden. Ohne einen einzigen Fehler. Und der kaputte Tunnel heilt sich selbst.
+s5|Split DNS entscheidet pro Dienst. Netflix über die USA. Die Mediathek über Deutschland. Dreihundert Dienste, zentral gepflegt.
+s6|Und dein Banking? Geht direkt raus. Am VPN vorbei. Mit verschlüsseltem DNS.
+s7|Fällt MPVPN aus, ist das Netz dicht. Kein DNS-Leck. Kein IPv6. Keine Hintertür.
+s8|Der eingebaute DHCP-Server macht jedes Gerät sofort sicher. Kein Gerät muss mehr von Hand eingerichtet werden.
+s9|Und du siehst alles. Live. Jedes Paket. Jeder Ausgang.
+s10|MPVPN. Viele Wege. Keine Lecks. Selbst gehostet.

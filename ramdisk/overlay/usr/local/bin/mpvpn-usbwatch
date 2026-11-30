@@ -1,0 +1,56 @@
+#!/bin/sh
+# mpvpn-usbwatch – poll loop behind the mpvpn-usbwatch OpenRC service.
+#
+# Armed only when PANIC_ON_USB_PULL=yes and a vault device was recorded at boot
+# (state_get device). It checks once a second whether that device (and, if a
+# LABEL/UUID was used, the resolved node) is still present. When it disappears
+# it runs mpvpn-panic. It never opens or reads the USB key; it only looks at the
+# device node, so pulling the key is detected without exposing any secret.
+# POSIX sh / BusyBox ash.
+set -u
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+load_settings
+
+[ "${PANIC_ON_USB_PULL:-no}" = yes ] || exit 0
+
+DEV=$(state_get device)
+[ -n "$DEV" ] || exit 0
+
+console_out "mpvpn-usbwatch: armed – watching $DEV (pull = emergency wipe + power off)"
+
+# present -> echo the device node if the configured key is still attached.
+# Uses find_vault_device-style resolution but without the boot wait loop.
+present() {
+	# Prefer the exact node recorded at boot.
+	if [ -b "$DEV" ]; then
+		echo "$DEV"
+		return 0
+	fi
+	# The node may have been given as LABEL=/UUID=; re-resolve it.
+	if [ -n "${VAULT_DEVICE:-}" ]; then
+		_r=$(resolve_dev "$VAULT_DEVICE")
+		[ -n "$_r" ] && { echo "$_r"; return 0; }
+	fi
+	_r=$(blkid -l -t LABEL="$MPVPN_LABEL" -o device 2>/dev/null)
+	[ -n "$_r" ] || _r=$(blkid -l -t LABEL="$MPVPN_LABEL_LEGACY" -o device 2>/dev/null)
+	[ -n "$_r" ] && { echo "$_r"; return 0; }
+	return 1
+}
+
+# Grace: require two consecutive misses so a transient re-enumeration (mdev)
+# does not trip the wipe.
+misses=0
+while :; do
+	if present >/dev/null 2>&1; then
+		misses=0
+	else
+		misses=$((misses + 1))
+		if [ "$misses" -ge 2 ]; then
+			trigger_panic "USB key $DEV pulled"
+			exit 0
+		fi
+	fi
+	sleep 1
+done

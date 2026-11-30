@@ -1,0 +1,41 @@
+#!/sbin/openrc-run
+# Shutdown hook of mpvpn-vault-sync: write the MPVPN state back to the USB key
+# on shutdown/reboot (key opened for a moment, written, closed).
+# Ordered "before mpvpn", so on stop it runs AFTER mpvpn has stopped and
+# flushed its database.
+
+name="mpvpn-export"
+description="Sync the MPVPN state to the USB key on shutdown (mpvpn-vault-sync)"
+
+depend() {
+	need localmount
+	after mpvpn-unlock mpvpn-import
+	before mpvpn
+}
+
+start() {
+	return 0
+}
+
+stop() {
+	# shellcheck disable=SC1091
+	. /usr/local/lib/mpvpn/common.sh
+	load_settings
+	if [ "$SAVE_ON_SHUTDOWN" != yes ]; then
+		einfo "Saving on shutdown disabled"
+		return 0
+	fi
+	case "$(state_get status)" in
+	locked)
+		ewarn "Vault was not unlocked at boot – not saving"
+		return 0
+		;;
+	esac
+	ebegin "Syncing MPVPN state to the USB key"
+	/usr/local/bin/mpvpn-vault-sync --quiet </dev/null
+	rc=$?
+	[ $rc -eq 0 ] || ewarn "vault-sync failed – changes since the last sync are lost ($(cat "$MPVPN_RUN/persist-reason" 2>/dev/null))"
+	umount_vault_device
+	eend $rc
+	return 0
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# mpvpn-dhcp-hostname – host name for the DHCP request of $IFACE, called by
+# ifupdown-ng from /etc/network/interfaces:
+#   dhcp-hostname $(/usr/local/bin/mpvpn-dhcp-hostname)
+# (ifupdown-ng keeps only the first word of dhcp-hostname, so the call has no
+# spaces.) With the MPVPN fingerprint DHCP identity on, it prints the neutral
+# name or nothing (= send no host name); otherwise the system host name.
+f="/etc/mpvpn/dhcp/${IFACE:-}.hostname"
+if [ -n "${IFACE:-}" ] && [ -f "$f" ]; then
+	cat "$f"
+else
+	hostname
+fi

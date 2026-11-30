@@ -1,0 +1,173 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#05080f;font-family:'Inter Display','Inter',sans-serif;color:#e6edf7}
+svg{display:block}
+.mono{font-family:'DejaVu Sans Mono',monospace}
+</style></head>
+<body>
+<svg id="v" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+<script>
+// Each scene is a function of time t (seconds) that returns SVG markup.
+// render(scene, t) is called once per frame by the recorder.
+const W=1920,H=1080;
+const C={bg:'#05080f',grid:'#0f1a2b',cyan:'#38bdf8',green:'#22e07a',mint:'#7cf5b4',red:'#ff4d5e',amber:'#ffb020',pink:'#f472b6',text:'#e6edf7',muted:'#7c8aa3',panel:'#0b1424',line:'#1e2d45'};
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>{x=clamp(x);return 1-Math.pow(1-x,3)};
+const prog=(t,a,b)=>clamp((t-a)/(b-a));
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+let WORLD=null;
+
+function defs(){return `<defs>
+ <filter id="glow" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="8000" height="8000"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="glow2" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="8000" height="8000"><feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="55%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".75"/></radialGradient>
+ <pattern id="gridp" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="${C.grid}" stroke-width="1"/></pattern>
+ <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.6" fill="${C.green}"/></pattern>
+</defs>`}
+function bg(t,drift=1){const o=(t*12*drift)%60;return `<rect width="${W}" height="${H}" fill="${C.bg}"/><g transform="translate(${-o},${-o*.5})"><rect x="-60" y="-60" width="${W+120}" height="${H+120}" fill="url(#gridp)" opacity=".9"/></g>`}
+function vignette(){return `<rect width="${W}" height="${H}" fill="url(#vig)"/>`}
+function fade(t,dur,a=.45){const o=Math.max(clamp(1-t/a),clamp(1-(dur-t)/a));return o>0?`<rect width="${W}" height="${H}" fill="#000" opacity="${o.toFixed(3)}"/>`:''}
+function title(txt,t,a,y=150,size=64,col=C.text,anchor='middle',x=W/2){const p=out(prog(t,a,a+.7));if(p<=0)return '';
+  return `<text x="${x}" y="${y+(1-p)*30}" text-anchor="${anchor}" font-size="${size}" font-weight="800" fill="${col}" opacity="${p}" letter-spacing="-1">${esc(txt)}</text>`}
+function sub(txt,t,a,y=210,size=30,col=C.muted,x=W/2,anchor='middle'){const p=out(prog(t,a,a+.6));if(p<=0)return '';
+  return `<text x="${x}" y="${y+(1-p)*16}" text-anchor="${anchor}" font-size="${size}" font-weight="500" fill="${col}" opacity="${p}">${esc(txt)}</text>`}
+function chip(x,y,txt,col,t,a,size=26){const p=out(prog(t,a,a+.5));if(p<=0)return '';const w=txt.length*size*.56+44;
+  return `<g opacity="${p}" transform="translate(${x-w/2},${y+(1-p)*20})"><rect width="${w}" height="${size*1.9}" rx="${size*.95}" fill="${col}" fill-opacity=".14" stroke="${col}" stroke-width="2"/><text x="${w/2}" y="${size*1.28}" text-anchor="middle" font-size="${size}" font-weight="700" fill="${col}">${esc(txt)}</text></g>`}
+
+// icons -------------------------------------------------------------
+function house(x,y,s=1,col=C.cyan){return `<g transform="translate(${x},${y}) scale(${s})" fill="none" stroke="${col}" stroke-width="5" stroke-linejoin="round" filter="url(#glow)"><path d="M-60,10 L0,-45 L60,10 V60 H-60 Z"/><rect x="-16" y="22" width="32" height="38"/></g>`}
+function globe(x,y,s=1,col=C.cyan){return `<g transform="translate(${x},${y}) scale(${s})" fill="none" stroke="${col}" stroke-width="4" filter="url(#glow)"><circle r="62"/><ellipse rx="28" ry="62"/><path d="M-62,0H62M-54,-30H54M-54,30H54"/></g>`}
+function device(x,y,kind,col,s=1){let p='';
+  if(kind==='laptop')p='<rect x="-44" y="-30" width="88" height="56" rx="5"/><path d="M-58,32 H58 L50,42 H-50 Z"/>';
+  else if(kind==='phone')p='<rect x="-22" y="-40" width="44" height="80" rx="9"/><path d="M-6,30 H6"/>';
+  else if(kind==='tv')p='<rect x="-56" y="-34" width="112" height="64" rx="5"/><path d="M-20,42 H20 M0,30 V42"/>';
+  else if(kind==='nas')p='<rect x="-34" y="-40" width="68" height="80" rx="6"/><path d="M-20,-20 H20 M-20,0 H20 M-20,20 H20"/>';
+  else p='<rect x="-40" y="-40" width="80" height="80" rx="10"/>';
+  return `<g transform="translate(${x},${y}) scale(${s})" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" filter="url(#glow)">${p}</g>`}
+function box(x,y,w,h,label,sublabel,col,t,a,extra=''){const p=out(prog(t,a,a+.5));if(p<=0)return '';
+  return `<g opacity="${p}" transform="translate(${x},${y}) scale(${.9+.1*p})"><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="18" fill="${C.panel}" stroke="${col}" stroke-width="3" filter="url(#glow)" ${extra}/>
+  <text y="${sublabel?-4:10}" text-anchor="middle" font-size="34" font-weight="800" fill="${C.text}">${esc(label)}</text>${sublabel?`<text y="34" text-anchor="middle" font-size="22" fill="${col}" class="mono">${esc(sublabel)}</text>`:''}</g>`}
+function lock(x,y,col,s=1){return `<g transform="translate(${x},${y}) scale(${s})" fill="none" stroke="${col}" stroke-width="5" filter="url(#glow)"><rect x="-26" y="-6" width="52" height="40" rx="6"/><path d="M-16,-6 V-20 A16,16 0 0 1 16,-20 V-6"/></g>`}
+
+// a curved lane and packets on it ----------------------------------
+function cubic(a,b){const mx=(a[0]+b[0])/2;return [a,[mx,a[1]],[mx,b[1]],b]}
+function bez(P,u){const [p0,p1,p2,p3]=P,v=1-u;return [v*v*v*p0[0]+3*v*v*u*p1[0]+3*v*u*u*p2[0]+u*u*u*p3[0],v*v*v*p0[1]+3*v*v*u*p1[1]+3*v*u*u*p2[1]+u*u*u*p3[1]]}
+function laneD(P){return `M${P[0][0]},${P[0][1]} C${P[1][0]},${P[1][1]} ${P[2][0]},${P[2][1]} ${P[3][0]},${P[3][1]}`}
+function lane(P,col,w=4,dash='',op=.55){return `<path d="${laneD(P)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${op}" ${dash?`stroke-dasharray="${dash}"`:''} filter="url(#glow)"/>`}
+function packets(P,t,n,speed,col,size=14,phase=0,stopAt=null){let h='';for(let i=0;i<n;i++){let u=((t*speed)+i/n+phase)%1;if(stopAt!==null&&u>stopAt)continue;const [x,y]=bez(P,u);
+  h+=`<rect x="${(x-size/2).toFixed(1)}" y="${(y-size/2*.65).toFixed(1)}" width="${size}" height="${(size*.65).toFixed(1)}" rx="2" fill="${col}" filter="url(#glow)"/>`}return h}
+
+// scenes ------------------------------------------------------------
+const S={};
+// 1: title – many paths fan out of one point
+S.s1=(t,d)=>{let h=bg(t,.5);const cx=W/2,cy=600,n=26;
+  for(let i=0;i<n;i++){const ang=-Math.PI*0.92+i*(Math.PI*0.84/(n-1)),len=900*out(prog(t,.4+i*.05,2.6+i*.05));
+    const x2=cx+Math.cos(ang)*len*1.25,y2=cy+Math.sin(ang)*len*.75,col=i%3===0?C.green:(i%3===1?C.cyan:C.mint);
+    h+=`<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="2.5" opacity="${(.25+.45*Math.sin(t*2+i)).toFixed(2)}" filter="url(#glow)"/>`;
+    if(len>200){const u=((t*.45+i*.137)%1);h+=`<circle cx="${(cx+(x2-cx)*u).toFixed(1)}" cy="${(cy+(y2-cy)*u).toFixed(1)}" r="5" fill="${col}" filter="url(#glow)"/>`}}
+  h+=`<circle cx="${cx}" cy="${cy}" r="${14+3*Math.sin(t*3)}" fill="${C.green}" filter="url(#glow2)"/>`;
+  const p=out(prog(t,4.4,5.4));if(p>0){const gl=t<5.8&&Math.sin(t*60)>.6?6:0;
+    h+=`<g opacity="${p}"><text x="${W/2+gl}" y="${800+(1-p)*30}" text-anchor="middle" font-size="150" font-weight="900" fill="${C.text}" letter-spacing="-4" filter="url(#glow)">MPVPN</text>
+    <text x="${W/2}" y="${870+(1-p)*20}" text-anchor="middle" font-size="38" font-weight="600" fill="${C.green}" letter-spacing="10">MULTIPATH · VPN · GATEWAY</text></g>`}
+  h+=sub('In einer Welt, in der jede Verbindung beobachtet wird …',t,.3,170,40,C.muted);
+  return h+vignette()};
+// 2: one VPN = one tunnel, it breaks
+S.s2=(t,d)=>{let h=bg(t);const A=[360,560],B=[1560,560],P=cubic([440,560],[1480,560]);const brk=t>4.2;
+  h+=house(A[0],A[1],1.2)+globe(B[0],B[1],1.2,brk?C.muted:C.cyan);
+  h+=lane(P,brk?C.red:C.cyan,10,brk?'18 14':'',brk?.8:.7);
+  h+=packets(P,t,9,.35,C.cyan,18,0,brk?.45:null);
+  if(brk){const p=out(prog(t,4.2,4.6));h+=`<g transform="translate(960,560) scale(${p})" stroke="${C.red}" stroke-width="12" stroke-linecap="round" filter="url(#glow2)"><path d="M-40,-40 L40,40 M40,-40 L-40,40"/></g>`}
+  h+=title('Ein VPN. Ein Tunnel.',t,.3,180,72);
+  h+=chip(700,800,'1 Ausfallpunkt',C.red,t,4.4,30)+chip(1220,800,'1 IP für alle Dienste',C.amber,t,5.6,30);
+  return h+vignette()};
+// layout shared by 3 & 4
+const L={dev:[[230,330,'laptop'],[230,560,'phone'],[230,790,'tv']],mp:[860,560],ups:[['mullvad-fra','Frankfurt',C.green],['ivpn-fra','Frankfurt',C.cyan],['surfshark-ber','Berlin',C.mint]],uy:[300,560,820],net:[1720,560]};
+function gateway(t,a,failIdx=-1,failT=99,healT=99){let h='';const M=L.mp;
+  L.dev.forEach((d,i)=>{const p=out(prog(t,a+i*.15,a+.5+i*.15));if(p>0)h+=`<g opacity="${p}">${device(d[0],d[1],d[2],C.cyan,1.2)}</g>`;
+    const P=cubic([310,d[1]],[M[0]-130,M[1]]);if(t>a+.4){h+=lane(P,C.cyan,3,'',.35)+packets(P,t,4,.5,C.cyan,12,i*.3)}});
+  h+=box(M[0],M[1],260,150,'MPVPN','Gateway',C.green,t,a+.6);
+  L.ups.forEach((u,i)=>{const y=L.uy[i],P=cubic([M[0]+130,M[1]],[1330,y]),P2=cubic([1590,y],[L.net[0]-70,L.net[1]]);
+    const dead=i===failIdx&&t>failT&&t<healT,col=dead?C.red:u[2],on=prog(t,a+1+i*.25,a+1.6+i*.25);if(on<=0)return;
+    h+=`<g opacity="${out(on)}">`+lane(P,col,dead?5:6,dead?'14 12':'',dead?.7:.6)+lane(P2,col,4,dead?'14 12':'',dead?.3:.45);
+    if(!dead){const rate=[.42,.37,.32][i];h+=packets(P,t,6,rate,u[2],15,i*.21)+packets(P2,t,4,rate,u[2],12,i*.21)}
+    h+=box(1460,y,300,92,u[0],'WireGuard · '+u[1],col,t,a+1+i*.25)+'</g>';
+    if(dead){const p=out(prog(t,failT,failT+.4));h+=`<g transform="translate(1460,${y}) scale(${p})" stroke="${C.red}" stroke-width="10" stroke-linecap="round" filter="url(#glow2)"><path d="M-30,-30 L30,30 M30,-30 L-30,30"/></g>`}});
+  h+=globe(L.net[0],L.net[1],1,C.cyan);return h}
+S.s3=(t,d)=>{let h=bg(t)+gateway(t,.2);h+=title('Viele Tunnel. Ein Gateway.',t,.2,120,64);h+=sub('Jede Verbindung über den besten Weg',t,1.4,175,32,C.green);return h+vignette()};
+S.s4=(t,d)=>{let h=bg(t)+gateway(t,-5,1,1.6,6.6);
+  h+=title('Ein Tunnel stirbt.',t,.2,120,64,C.red);
+  if(t>2.6)h+=chip(760,960,'Failover in 1,7 s',C.green,t,2.6,32)+chip(1180,960,'0 Fehler',C.green,t,3.4,32);
+  if(t>6.6)h+=chip(1460,190,'selbst geheilt ✓',C.green,t,6.6,26);
+  return h+vignette()};
+// 5: Split DNS – domains sort themselves into lanes
+S.s5=(t,d)=>{let h=bg(t);const lanes=[['USA','streaming-us',C.cyan,330],['Deutschland','streaming-de',C.green,560],['Alle anderen','Balancer',C.mint,790]];
+  h+=box(560,560,300,150,'Split DNS','17 Vorlagen',C.amber,t,.3);
+  lanes.forEach((l,i)=>{const P=cubic([710,560],[1380,l[3]]);h+=lane(P,l[2],5,'',.5)+box(1560,l[3],330,100,l[0],l[1],l[2],t,.6+i*.2)});
+  const doms=[['netflix.com',0],['ardmediathek.de',1],['github.com',2],['disneyplus.com',0],['zdf.de',1],['wikipedia.org',2],['max.com',0],['arte.tv',1],['spiegel.de',2]];
+  doms.forEach((dm,i)=>{const st=1.2+i*.75,u=prog(t,st,st+2.2);if(u<=0)return;
+    let x,y;if(u<.35){const v=ease(u/.35);x=80+v*330;y=180+i%5*190-(v)*(180+i%5*190-560)}else{const P=cubic([710,560],[1380,lanes[dm[1]][3]]);[x,y]=bez(P,ease((u-.35)/.65))}
+    const col=lanes[dm[1]][2],a=u>.92?1-(u-.92)/.08:1;h+=`<g opacity="${a.toFixed(2)}"><rect x="${x-95}" y="${y-22}" width="190" height="44" rx="22" fill="${C.panel}" stroke="${col}" stroke-width="2"/><text x="${x}" y="${y+8}" text-anchor="middle" font-size="22" fill="${col}" class="mono">${dm[0]}</text></g>`});
+  h+=title('Jeder Dienst nimmt seinen Weg.',t,.2,120,64);
+  h+=chip(960,980,'383 Dienste · zentral gepflegt in mpvpn-lists',C.amber,t,5.4,28);
+  return h+vignette()};
+// 6: banking goes direct
+S.s6=(t,d)=>{let h=bg(t);const M=[700,560];
+  h+=box(M[0],M[1],260,150,'MPVPN','',C.green,t,.1);
+  [300,450].forEach((y,i)=>{const P=cubic([M[0]+130,M[1]],[1380,y]);h+=lane(P,C.muted,4,'',.3)});
+  const D=cubic([M[0]+130,M[1]],[1380,780]);const p=prog(t,1,2.2);
+  h+=`<path d="${laneD(D)}" fill="none" stroke="${C.pink}" stroke-width="7" stroke-dasharray="16 12" stroke-dashoffset="${-t*40}" opacity="${.8*out(p)}" filter="url(#glow)"/>`;
+  h+=box(1560,375,320,170,'VPN-Tunnel','für alles andere',C.muted,t,.4);
+  h+=box(1560,780,320,110,'Direkt (WAN)','am VPN vorbei',C.pink,t,1.2);
+  const u=prog(t,1.8,4.2);if(u>0&&u<1){const [x,y]=bez(D,ease(u));h+=`<g transform="translate(${x},${y})"><rect x="-90" y="-26" width="180" height="52" rx="26" fill="${C.panel}" stroke="${C.pink}" stroke-width="3"/><text y="9" text-anchor="middle" font-size="24" font-weight="700" fill="${C.pink}">Banking</text></g>`}
+  h+=lock(1820,780,C.pink,.9);
+  h+=title('Banking? Direkt.',t,.2,120,64,C.pink);
+  h+=chip(960,980,'DNS verschlüsselt: DoH / DoT',C.pink,t,3.6,28);
+  return h+vignette()};
+// 7: kill switch
+S.s7=(t,d)=>{let h=bg(t);const off=t>.8;
+  h+=box(560,560,280,160,'MPVPN',off?'gestoppt':'',off?C.red:C.green,t,0);
+  const wall=out(prog(t,1.1,1.8));h+=`<g opacity="${wall}"><rect x="${1000-14}" y="${200}" width="28" height="${720*wall}" rx="8" fill="${C.green}" filter="url(#glow2)"/></g>`;
+  const tries=[['DNS-Leck',330,1.8],['IPv6',480,2.6],['DoT 853',640,3.4],['Klartext',790,4.2]];
+  tries.forEach(tr=>{const u=prog(t,tr[2],tr[2]+1.2);if(u<=0)return;const x=u<.6?720+ease(u/.6)*250:970-out((u-.6)/.4)*120;const blocked=u>=.6;
+    h+=`<g transform="translate(${x},${tr[1]})"><rect x="-90" y="-26" width="180" height="52" rx="10" fill="${C.panel}" stroke="${blocked?C.red:C.amber}" stroke-width="3"/><text y="9" text-anchor="middle" font-size="24" font-weight="700" fill="${blocked?C.red:C.amber}">${tr[0]}</text></g>`;
+    if(blocked)h+=`<text x="1080" y="${tr[1]+10}" font-size="30" font-weight="800" fill="${C.red}" opacity="${out((u-.6)/.4)}">✕ blockiert</text>`});
+  h+=globe(1600,560,1.1,C.muted);
+  h+=title('Fällt MPVPN aus, ist das Netz dicht.',t,.2,120,60);
+  return h+vignette()};
+// 8: DHCP
+S.s8=(t,d)=>{let h=bg(t);h+=box(960,300,300,140,'MPVPN','DHCP-Server',C.green,t,.1);
+  const ds=[['laptop',360,'10.0.0.100','laptop'],['phone',760,'10.0.0.101','handy'],['tv',1160,'10.0.0.102','tv'],['nas',1560,'10.0.0.20','nas']];
+  ds.forEach((dv,i)=>{const a=.8+i*.7,p=out(prog(t,a,a+.5));if(p<=0)return;h+=`<g opacity="${p}">${device(dv[1],720,dv[0],C.cyan,1.3)}</g>`;
+    const P=cubic([960,370],[dv[1],640]);const u=prog(t,a+.3,a+1.1);if(u>0&&u<1){const [x,y]=bez([[960,370],[960,520],[dv[1],520],[dv[1],640]],ease(u));h+=`<circle cx="${x}" cy="${y}" r="10" fill="${C.green}" filter="url(#glow)"/>`}
+    h+=`<path d="M960,370 C960,520 ${dv[1]},520 ${dv[1]},640" fill="none" stroke="${C.green}" stroke-width="3" opacity="${.35*p}"/>`;
+    const q=out(prog(t,a+1.1,a+1.6));if(q>0)h+=`<g opacity="${q}"><text x="${dv[1]}" y="840" text-anchor="middle" font-size="26" fill="${C.text}" class="mono">${dv[2]}</text><text x="${dv[1]}" y="878" text-anchor="middle" font-size="22" fill="${C.green}" class="mono">GW + DNS = MPVPN</text><text x="${dv[1]}" y="914" text-anchor="middle" font-size="22" fill="${C.muted}" class="mono">${dv[3]}.lan</text></g>`});
+  h+=title('Einstecken. Fertig.',t,.2,140,64);
+  return h+vignette()};
+// 9: live map (matrix style), Europe
+S.s9=(t,d)=>{let h=`<rect width="${W}" height="${H}" fill="#000"/>`;
+  if(WORLD){const sc=34+t*.7,cx=W/2-40,cy=H/2;const fx=(lon,lat)=>{const k=1000/(2*Math.PI);const Y=l=>1.25*Math.log(Math.tan(Math.PI/4+0.4*Math.max(Math.min(l,89),-89)*Math.PI/180));return [(lon+180)/360*1000,(Y(84)-Y(lat))*k]};
+    const [hx,hy]=fx(10.4,51.4);const tx=cx-hx*sc,ty=cy-hy*sc+40;
+    h+=`<defs><pattern id="mapdots" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="scale(${(1/sc).toFixed(4)})"><circle cx="3.5" cy="3.5" r="1.8" fill="${C.green}"/></pattern></defs>`;
+    h+=`<g transform="translate(${tx},${ty}) scale(${sc})"><path d="${WORLD.d}" fill="url(#mapdots)" opacity=".5"/><path d="${WORLD.d}" fill="none" stroke="${C.green}" stroke-width="${(2/sc).toFixed(4)}" opacity=".7"/></g>`;
+    const P=(lon,lat)=>{const [x,y]=fx(lon,lat);return [tx+x*sc,ty+y*sc]};const home=P(10.23,52.32);
+    const ex=[['mullvad-fra',8.68,50.11,C.green,-16],['ivpn-fra',8.68,50.11,C.cyan,16],['surfshark-ber',13.40,52.52,C.mint,0],['nord-nyc',-14,47,C.red,0]];
+    ex.slice(0,3).forEach((e,i)=>{const b=P(e[1],e[2]);b[0]+=e[4]*3;b[1]+=e[4]*1.6;const mx=(home[0]+b[0])/2+(i===2?0:-40),my=(home[1]+b[1])/2-120;const Q=[home,[mx,my],[mx,my],b];
+      const on=out(prog(t,.4+i*.4,1.2+i*.4));h+=`<path d="${laneD(Q)}" fill="none" stroke="${e[3]}" stroke-width="4" stroke-dasharray="10 6" stroke-dashoffset="${-t*60}" opacity="${.85*on}" filter="url(#glow)"/>`;
+      for(let k=0;k<5;k++){const u=(t*.4+k/5+i*.13)%1;const [x,y]=bez(Q,u);h+=`<text x="${x}" y="${y}" font-size="22" fill="#d4ffdc" text-anchor="middle" class="mono" opacity="${on}" filter="url(#glow)">${'01アイウ'[(k+i+Math.floor(t*6))%5]}</text>`}
+      h+=`<circle cx="${b[0]}" cy="${b[1]}" r="${16+i%2*4}" fill="#002b0c" stroke="${e[3]}" stroke-width="4" opacity="${on}" filter="url(#glow)"/>`});
+    const tp=out(prog(t,2.2,2.8));const fr=P(8.68,50.11);if(tp>0)h+=`<g opacity="${tp}" transform="translate(${fr[0]+60},${fr[1]-30})"><rect width="330" height="110" rx="10" fill="rgba(0,12,4,.9)" stroke="${C.green}" stroke-width="2"/><text x="18" y="34" font-size="24" font-weight="800" fill="#e6ffe9" class="mono">FRA · Frankfurt</text><text x="18" y="68" font-size="21" fill="#b6ffc4" class="mono">● mullvad-fra  32 Mbit/s</text><text x="18" y="96" font-size="21" fill="#b6ffc4" class="mono">● ivpn-fra      6 Mbit/s</text></g>`;
+    h+=`<g transform="translate(${home[0]},${home[1]})"><circle r="${20+10*((t*1.2)%1)}" fill="none" stroke="#e6ffe9" stroke-width="3" opacity="${1-((t*1.2)%1)}"/><circle r="7" fill="#e6ffe9" filter="url(#glow)"/></g>`}
+  h+=title('Live. Jeder Ausgang.',t,.2,120,64,C.green);
+  return h+vignette()};
+// 10: outro
+S.s10=(t,d)=>{let h=bg(t,.3);const p=out(prog(t,.2,1));
+  h+=`<g opacity="${p}"><text x="${W/2}" y="${470+(1-p)*30}" text-anchor="middle" font-size="170" font-weight="900" fill="${C.text}" letter-spacing="-4" filter="url(#glow)">MPVPN</text></g>`;
+  [['Viele Wege.',C.cyan,1.2],['Keine Lecks.',C.green,1.9],['Selbst gehostet.',C.mint,2.6]].forEach((x,i)=>{h+=title(x[0],t,x[2],590,54,x[1],'middle',W/2-520+i*520)});
+  h+=sub('github.com/KevinGandalf/mpvpn-full',t,3.2,760,30,C.muted);
+  return h+vignette()};
+
+function render(id,t,d){document.getElementById('v').innerHTML=defs()+S[id](t,d)+fade(t,d)}
+window.__ready=fetch('world.json').then(r=>r.json()).then(j=>{WORLD=j});
+</script></body></html>

@@ -1,0 +1,105 @@
+# Unit tests, vet and the admin UI checks on every push and pull request.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: gofmt
+        run: d="cmd internal"; [ ! -d ramdisk ] || d="$d ramdisk"; test -z "$(gofmt -l $d)" || { gofmt -l $d; exit 1; }
+      - name: vet + test
+        run: |
+          go vet ./...
+          go vet -tags obfs ./...
+          go test -race -exec sudo ./...   # uplink tests set SO_MARK (CAP_NET_ADMIN)
+          go test -race -exec sudo -tags obfs ./internal/uplink ./internal/obfuscation   # obfuscation end to end
+          if [ -d ramdisk ]; then (cd ramdisk && go vet ./... && go test ./...); fi
+      - name: build (release flags, with and without obfuscation)
+        run: |
+          make build
+          go build -tags obfs -o /dev/null ./cmd/mpvpn
+      - name: admin UI checks
+        run: make uitest
+
+  # Supply chain: module checksums, known vulnerabilities, reproducible build,
+  # SBOM (docs/supply-chain.md).
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: modules match go.sum (no tampered or unpinned dependency)
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          go mod verify
+          if [ -d ramdisk ]; then (cd ramdisk && go mod verify); fi
+          go list -m all >/dev/null
+          git diff --exit-code go.mod go.sum
+      - name: govulncheck (pinned)
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags obfs ./...
+      - name: reproducible build (two clean builds in different directories)
+        run: |
+          make build VERSION=repro-check
+          sha256sum mpvpn-pro | tee a.sum
+          mkdir -p /tmp/second && cp -a . /tmp/second/src && echo x > /tmp/second/src/untracked-build-output   # like ramdisk/dist in the release job
+          (cd /tmp/second/src && GOCACHE=/tmp/second/cache GOMODCACHE=/tmp/second/mod make build VERSION=repro-check && sha256sum mpvpn-pro) | tail -1 | tee b.sum
+          [ "$(cut -d' ' -f1 a.sum)" = "$(cut -d' ' -f1 b.sum)" ] || { echo "::error::build is not reproducible"; exit 1; }
+      - name: SBOM
+        run: VERSION=repro-check build/sbom.sh mpvpn-pro sbom.cdx.json && python3 -m json.tool sbom.cdx.json >/dev/null
+
+  # install.sh on the supported distributions (containers: package step,
+  # IPv6 sysctl file, binary starts; the service part needs a real init and is
+  # covered by the live tests on test VMs, see docs/support-matrix.md).
+  distro-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["alpine:3.22", "debian:13", "ubuntu:24.04", "almalinux:10", "rockylinux/rockylinux:9"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: make build
+      - name: install.sh in ${{ matrix.image }}
+        run: |
+          docker run --rm --privileged -v "$PWD:/src:ro" "${{ matrix.image }}" sh -c '
+            set -e
+            cp -r /src /tmp/m && cd /tmp/m
+            ./deploy/install.sh ./mpvpn-pro
+            ip -V | grep -q iproute2
+            command -v nft
+            test -f /etc/sysctl.d/90-mpvpn-disable-ipv6.conf
+            /usr/local/bin/mpvpn-pro -version
+          ' 2>&1 | tee install.log
+          grep -q "no OpenRC or systemd found" install.log   # containers have no running init

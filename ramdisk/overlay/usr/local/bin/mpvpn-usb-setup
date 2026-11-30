@@ -1,0 +1,11 @@
+#!/bin/sh
+# mpvpn-usb-setup – old name of mpvpn-usb-init, kept for scripts and habits.
+# Same options; without --partition it prepares the whole device like before.
+#   mpvpn-usb-setup [--plain] DEVICE
+#   mpvpn-usb-setup --partition [--plain] DEVICE   (= mpvpn-usb-init)
+part=no
+[ "${1:-}" = --partition ] && { part=yes; shift; }
+if [ "$part" = yes ]; then
+	exec /usr/local/bin/mpvpn-usb-init "$@"
+fi
+exec /usr/local/bin/mpvpn-usb-init --whole-disk "$@"

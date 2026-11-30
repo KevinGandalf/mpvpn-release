@@ -1,0 +1,136 @@
+#!/sbin/openrc-run
+# Open the encrypted USB key for a moment at boot (ramdisk model):
+#   1. find the key: mpvpn.vault_dev=, LABEL=MPVPN-KEY (legacy MPVPN_VAULT),
+#      KVM /dev/vdb – waits up to mpvpn.wait seconds (default 10) for USB
+#   2. unlock LUKS: keyfile (mpvpn.keyfile=PATH|URL, PXE/headless), conf.d,
+#      or passphrase prompt on every console at once (3 attempts)
+#   3. copy config.vault, vault.env, master.key and state.vault to /run/mpvpn
+#      (tmpfs, 0700)
+#   4. unmount and cryptsetup close immediately – the key is not mapped while
+#      MPVPN runs and can be pulled
+#   5. no key → volatile mode (setup wizard), nothing is ever written
+# mpvpn-import then restores the copied files; mpvpn-vault-sync writes changes back.
+
+name="mpvpn-unlock"
+description="Unlock the MPVPN USB key, copy the vault to /run, close it"
+
+depend() {
+	need localmount
+	after mdev hwdrivers modules mpvpn-verify
+	before mpvpn-import networking mpvpn-netcfg mpvpn
+}
+
+# shellcheck disable=SC1091
+. /usr/local/lib/mpvpn/common.sh
+
+copy_key_files() { # copy the vault files from the mounted key into /run/mpvpn
+	_src=$(vault_dir_on_mount)
+	_n=0
+	if [ -f "$_src/$VAULT_FILE" ]; then
+		cp "$_src/$VAULT_FILE" "$MPVPN_RUN/state.vault" && _n=$((_n + 1))
+	fi
+	# Raw mpvpn-full files are only trusted from an encrypted key.
+	if vault_is_luks; then
+		for _f in $MPVPN_KEY_FILES; do
+			[ -f "$MPVPN_MNT/$_f" ] || continue
+			cp "$MPVPN_MNT/$_f" "$MPVPN_RUN/$_f" && _n=$((_n + 1))
+		done
+	fi
+	chmod 600 "$MPVPN_RUN"/* 2>/dev/null
+	echo "$_n"
+}
+
+start() {
+	ebegin "Unlocking MPVPN USB key"
+	load_settings
+	mkdir -p "$MPVPN_RUN"
+	chmod 700 "$MPVPN_RUN"
+	: >"$MPVPN_STATE"
+	apply_keymap
+
+	# mpvpn-verify found a modified/unsigned image (policy enforce/strict):
+	# the secrets are not handed to it.
+	if [ -f "$MPVPN_RUN/image-untrusted" ]; then
+		_why=$(cat "$MPVPN_RUN/image-untrusted")
+		eerror "Image not trusted ($_why) – USB key NOT unlocked, volatile mode"
+		state_set status untrusted
+		persist_set volatile "image verification failed: $_why"
+		eend 0
+		return 0
+	fi
+
+	if [ -n "${VAULT_URL:-}" ]; then
+		einfo "Network vault ($VAULT_URL) – no USB key used, changes stay in RAM"
+		persist_set volatile "network vault (read-only), save with mpvpn-vault-sync -o FILE"
+		eend 0
+		return 0
+	fi
+
+	# Keyfile from the network (PXE / headless): mpvpn.keyfile=https://...
+	case "${USB_KEYFILE:-}" in
+	http://* | https://*)
+		_url="$USB_KEYFILE"
+		USB_KEYFILE="$MPVPN_RUN/usb.keyfile"
+		(umask 077 && fetch_url "$_url" "$USB_KEYFILE") || { ewarn "Could not download the LUKS keyfile"; USB_KEYFILE=""; }
+		;;
+	esac
+	export USB_KEYFILE
+
+	dev=$(find_vault_device) || dev=""
+	if [ -z "$dev" ]; then
+		einfo "No USB key (LABEL=$MPVPN_LABEL) – volatile mode, setup wizard on port 9090"
+		state_set status fresh
+		persist_set volatile "no USB key at boot"
+		eend 0
+		return 0
+	fi
+
+	einfo "USB key: $dev"
+	state_set device "$dev"
+	mount_vault_device "$dev" ro
+	rc=$?
+	if [ $rc -eq 2 ]; then
+		ewarn "$dev is empty – prepare it with: mpvpn-usb-init $dev"
+		state_set status fresh
+		persist_set volatile "$dev not prepared (mpvpn-usb-init $dev)"
+		umount_vault_device
+		eend 0
+		return 0
+	elif [ $rc -ne 0 ] && [ -e "$MPVPN_RUN/.duress" ]; then
+		# Duress passphrase: report exactly what a box without key reports.
+		rm -f "$MPVPN_RUN/.duress"
+		umount_vault_device
+		sed -i '/^device=/d;/^savetarget=/d;/^savesum=/d;/^path=/d' "$MPVPN_STATE" 2>/dev/null
+		einfo "No USB key (LABEL=$MPVPN_LABEL) – volatile mode, setup wizard on port 9090"
+		state_set status fresh
+		persist_set volatile "no USB key at boot"
+		eend 0
+		return 0
+	elif [ $rc -ne 0 ]; then
+		ewarn "Could not unlock/mount $dev – volatile mode, the key will NOT be overwritten"
+		state_set status locked
+		persist_set volatile "USB key $dev not unlocked"
+		umount_vault_device
+		eend 0
+		return 0
+	fi
+
+	n=$(copy_key_files)
+	state_set path "$(vault_path_on_mount)"
+	umount_vault_device
+	if [ -e "/dev/mapper/$MPVPN_MAPPER" ] || mountpoint -q "$MPVPN_MNT"; then
+		eerror "USB key still open – closing failed"
+		eend 1
+		return 1
+	fi
+	if [ "$n" -gt 0 ]; then
+		state_set status unlocked
+		einfo "Copied $n vault file(s) to $MPVPN_RUN, USB key closed"
+	else
+		state_set status fresh
+		einfo "USB key is empty – setup wizard; save with mpvpn-vault-sync"
+	fi
+	persist_set persistent "USB key $dev"
+	eend 0
+	return 0
+}
