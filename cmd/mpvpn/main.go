@@ -55,6 +55,7 @@ var liveMu sync.Mutex
 var (
 	version   = "dev"
 	buildTime = "unknown"
+	commit    = "" // -ldflags -X main.commit=<short hash>
 )
 
 func main() {
@@ -105,7 +106,11 @@ func main() {
 
 	if *showVersion {
 		brand.Print()
-		fmt.Printf("mpvpn-pro %s (%s)\n", version, buildTime)
+		if commit != "" {
+			fmt.Printf("mpvpn-pro %s (%s, %s)\n", version, commit, buildTime)
+		} else {
+			fmt.Printf("mpvpn-pro %s (%s)\n", version, buildTime)
+		}
 		os.Exit(0)
 	}
 
@@ -584,6 +589,8 @@ func main() {
 			BackupDir:    filepath.Join(statedir.Dir(), "backups"),
 			ConfigPath:   *cfgPath,
 			Version:      version,
+			BuildTime:    buildTime,
+			Commit:       commit,
 			Updater:      upd,
 			Deadman:      dm,
 			Paranoid:     guard,

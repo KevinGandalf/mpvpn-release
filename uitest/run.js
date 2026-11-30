@@ -70,7 +70,7 @@ function load(file, url, routes, lang = 'de') {
                  { id: 4, name: 'awg-test', local_ip: '10.8.1.2', weight: 100, mtu: 0, enabled: true, conf: '***', type: 'amneziawg', pq: false }];
     const upd = { enabled: true, auto: false, current: '2026.11.08.1', latest: '2026.11.08.2', available: true, changelog: '- <b>neu</b>: Updates\n- Fix', mode: 'binary', target: '/usr/local/bin/mpvpn-pro', checked_at: '2026-11-08T12:00:00Z' };
     const pmSt = { enabled: true, interval: '6h', start_grace: '10m', listening: ['imaps 0.0.0.0:993', 'submission 0.0.0.0:587'], last_beat: new Date(Date.now() - 36e5).toISOString(), last_from: 'imaps 203.0.113.9', deadline: new Date(Date.now() + 5 * 36e5).toISOString(), has_key: true };
-    const status = { paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
+    const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
       { name: 'mv-pq', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, detail: { type: 'wireguard', pq_required: true, pq: true, group: 'ML-KEM-1024' } },
       { name: 'sf-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519MLKEM768', pq: true, ip: '10.8.8.3' } },
       { name: 'old-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519', pq: false } }] };
@@ -204,6 +204,7 @@ function load(file, url, routes, lang = 'de') {
       w.showTab(tab); await tick(150);
       ok(d.querySelector('#app h2'), 'spa: tab ' + tab + ' renders');
     }
+    { const bb = d.getElementById('build-badge'); ok(bb && !bb.hidden && /MPVPN 2026\.11\.30\.2 · abc1234 · 30\.11\.2026/.test(bb.textContent) && /releases\/tag\/v2026\.11\.30\.2$/.test(bb.href) && bb.rel.includes('noopener'), 'build badge: version, commit, date, release link ' + (bb && bb.textContent)); }
     ok(/Selbstheilungen/.test((w.showTab('dashboard'), await tick(150), d.getElementById('app').textContent)), 'spa: dashboard shows self-heals');
     { const tx = d.getElementById('app').textContent; ok(/Top-Domains/.test(tx) && /netflix\.com/.test(tx) && /direct 12/.test(tx), 'spa: dashboard shows top domains with their paths'); }
     { const cards = Array.from(d.querySelectorAll('#app .card h3')); const sf = cards.find(h => /sf-ovpn/.test(h.textContent)), old = cards.find(h => /old-ovpn/.test(h.textContent)), wg = cards.find(h => /mullvad-fra/.test(h.textContent));

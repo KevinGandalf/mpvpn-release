@@ -52,6 +52,8 @@ import (
 type AdminServer struct {
 	backups      *backup.Scheduler
 	version      string
+	buildTime    string
+	commit       string
 	configPath   string
 	store        *store.Store
 	auth         *auth.Manager
@@ -161,6 +163,9 @@ type AdminConfig struct {
 	BackupDir  string
 	ConfigPath string
 	Version    string
+	// BuildTime and Commit describe the running build (bottom-right badge).
+	BuildTime string
+	Commit    string
 	// Updater checks for and installs new releases (nil: no update API).
 	Updater *updater.Updater
 }
@@ -197,6 +202,8 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		providers:      cfg.Providers,
 		logRing:        cfg.LogRing,
 		version:        cfg.Version,
+		buildTime:      cfg.BuildTime,
+		commit:         cfg.Commit,
 		configPath:     cfg.ConfigPath,
 		updater:        cfg.Updater,
 	}
@@ -917,6 +924,7 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Paranoid *paranoid.Status `json:"paranoid,omitempty"`
 		Panic    bool             `json:"panic,omitempty"`
 		Uplinks  []UplinkStatus   `json:"uplinks"`
+		Build    buildInfo        `json:"build"`
 	}
 
 	req, in, out, active := s.global.Snapshot()
@@ -934,6 +942,7 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Persist:  readPersist(),
 		Image:    readImageVerify(),
 	}
+	st.Build = s.build()
 	st.Panic = stack.Panicked()
 	if s.paranoid != nil {
 		if ps := s.paranoid.Status(); ps.Enabled {
@@ -1241,4 +1250,16 @@ func newSetupPIN() string {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
 	return string(b)
+}
+
+// build describes the running binary for the admin UI.
+func (s *AdminServer) build() buildInfo {
+	return buildInfo{Version: s.version, Commit: s.commit, Built: s.buildTime}
+}
+
+// buildInfo is shown in the admin UI (bottom right) and links to the release.
+type buildInfo struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"`
+	Built   string `json:"built,omitempty"`
 }

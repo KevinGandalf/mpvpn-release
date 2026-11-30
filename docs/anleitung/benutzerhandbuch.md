@@ -71,6 +71,8 @@ Hast du die Zwei-Faktor-Anmeldung eingerichtet (Kapitel 9.5), fragt MPVPN nach d
 
 Oben rechts wählst du die Sprache (**DE**/**EN**) und meldest dich ab.
 
+Unten rechts steht immer die installierte Version mit Commit und Build-Datum, zum Beispiel `MPVPN 2026.11.30.2 · 3c6d301 · 30.11.2026`. Ein Klick öffnet das passende Release auf GitHub (Quellcode, Prüfsummen, Änderungen).
+
 ### 2.3 Keine Aktivierung nötig
 
 MPVPN braucht keinen Lizenzschlüssel und meldet sich bei keinem Lizenzserver an. Nach der Anmeldung stehen alle Funktionen sofort bereit.

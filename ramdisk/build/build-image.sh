@@ -153,7 +153,7 @@ build_binaries() {
     log "Building mpvpn-pro ($MPVPN_VERSION, static)"
     # -tags obfs: the image includes the obfuscation relay.
     (cd "$MPVPN_SRC" && CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH go build -trimpath -tags obfs \
-        -ldflags "-s -w -X main.version=${MPVPN_VERSION} -X main.buildTime=${BUILD_TIME}" \
+        -ldflags "-s -w -X main.version=${MPVPN_VERSION} -X main.buildTime=${BUILD_TIME} -X main.commit=$(git -C "$MPVPN_SRC" rev-parse --short=7 HEAD 2>/dev/null || true)" \
         -o "$WORKDIR/mpvpn-pro" ./cmd/mpvpn)
     log "Building mpvpn-vault"
     (cd "$PROJECT_ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH go build -trimpath \

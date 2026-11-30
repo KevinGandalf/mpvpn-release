@@ -19,7 +19,8 @@ set -euo pipefail
 VERSION="${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}"
 BUILDTIME="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)"
-LDFLAGS="-s -w -buildid= -X main.version=${VERSION} -X main.buildTime=${BUILDTIME}"
+COMMIT="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
+LDFLAGS="-s -w -buildid= -X main.version=${VERSION} -X main.buildTime=${BUILDTIME} -X main.commit=${COMMIT}"
 
 echo "=== MPVPN release build ${VERSION} (${BUILDTIME}) ==="
 mkdir -p dist

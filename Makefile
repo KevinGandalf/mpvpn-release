@@ -5,7 +5,8 @@ VERSION    := $(shell git describe --tags --always --dirty 2>/dev/null || echo "
 # version give a bit-identical binary (checked in CI, docs/supply-chain.md).
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 BUILDTIME  := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
-LDFLAGS    := -s -w -buildid= -X main.version=$(VERSION) -X main.buildTime=$(BUILDTIME)
+COMMIT     := $(shell git rev-parse --short=7 HEAD 2>/dev/null)
+LDFLAGS    := -s -w -buildid= -X main.version=$(VERSION) -X main.buildTime=$(BUILDTIME) -X main.commit=$(COMMIT)
 
 # TAGS: build tags. Release binaries and the RAM-disk image include the
 # obfuscation relay (obfs).
