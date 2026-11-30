@@ -79,7 +79,15 @@ i=0
 while [ -z "$ipaddr" ] && [ $i -lt 60 ]; do
 	ipaddr=$(virsh domifaddr "$VM_NAME" --source arp 2>/dev/null | awk '/ipv4/ {sub(/\/.*/,"",$4); print $4; exit}')
 	[ -n "$ipaddr" ] || ipaddr=$(ip neigh show dev "$VM_BRIDGE" 2>/dev/null | awk -v m="$mac" 'tolower($0) ~ m {print $1; exit}')
-	[ -n "$ipaddr" ] || { ping -c1 -W1 -b 255.255.255.255 >/dev/null 2>&1 || true; sleep 2; }
+	if [ -z "$ipaddr" ]; then
+		# Linux ignores broadcast pings: fill the neighbour table with a quick
+		# sweep of the bridge's /24 so the VM's MAC shows up (every 5th round).
+		if [ $((i % 5)) -eq 4 ]; then
+			net=$(ip -4 -o addr show dev "$VM_BRIDGE" 2>/dev/null | awk '{split($4,a,"."); print a[1]"."a[2]"."a[3]; exit}')
+			[ -n "$net" ] && for h in $(seq 1 254); do ping -c1 -W1 "$net.$h" >/dev/null 2>&1 & done; wait
+		fi
+		sleep 2
+	fi
 	i=$((i + 1))
 done
 [ -n "$ipaddr" ] || fail "VM got no IPv4 address on $VM_BRIDGE (DHCP on the bridge?)"
