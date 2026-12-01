@@ -20,7 +20,6 @@ start() {
 	: "${MPVPN_CONFIG:=/etc/mpvpn/config.vault}"
 	: "${MPVPN_STATE_DIR:=/etc/mpvpn}"
 	export MPVPN_STATE_DIR
-	export MPVPN_LICENSE_FILE="${MPVPN_LICENSE_FILE:-${MPVPN_STATE_DIR}/license.key}"
 	ebegin "Applying the MPVPN WAN fingerprint"
 	/usr/local/bin/mpvpn-pro -config "$MPVPN_CONFIG" -fingerprint-boot
 	eend 0

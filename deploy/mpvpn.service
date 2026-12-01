@@ -16,7 +16,6 @@ LimitNOFILE=1048576
 
 EnvironmentFile=-/etc/mpvpn/vault.env
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-Environment=MPVPN_LICENSE_FILE=/etc/mpvpn/license.key
 Environment=MPVPN_STATE_DIR=/etc/mpvpn
 
 DeviceAllow=/dev/net/tun rw

@@ -179,43 +179,89 @@ Im Betrieb speichert die Box Änderungen alle 15 Minuten und beim Herunterfahren
 
 ## 5. Weg B: Installation auf einem Linux-System
 
-### 5.1 Alpine Linux (Referenz)
+Für Weg B brauchst du **nur das Programm** `mpvpn-pro-linux-amd64` aus dem Release. Es bringt seine Installationsdateien mit: `mpvpn-pro -install` installiert die nötigen Pakete, die Dienste (OpenRC oder systemd) und schaltet IPv6 ab. Quellcode, Go oder git sind auf der Box nicht nötig – selbst bauen: [Go-Anwendung](go-anwendung.md).
+
+### 5.1 Alpine-Box von Null aufsetzen (empfohlen)
+
+Alpine ist klein, startet schnell und ist das Referenzsystem von MPVPN. So entsteht eine eigene VPN-Box auf einem Mini-PC oder in einer VM:
+
+**1. Alpine herunterladen** von <https://alpinelinux.org/downloads/>, Architektur **x86_64**:
+
+- **Standard** – für echte Hardware (Mini-PC, alter Rechner),
+- **Virtual** – für VMs (KVM, Proxmox, VirtualBox, VMware; kleiner, passender Kernel).
+
+Prüfsumme vergleichen (`sha256sum alpine-*.iso` mit der `.sha256`-Datei daneben), dann auf einen USB-Stick schreiben wie in [4.1](#41-auf-einen-usb-stick-schreiben) oder in der VM als CD einlegen. VM-Empfehlung: 2 CPU, 1 GB RAM, 4 GB Platte, Netzwerkkarte an der LAN-Brücke.
+
+**2. Starten und anmelden:** als `root`, ohne Passwort.
+
+**3. Installieren mit `setup-alpine`** – die Fragen und passende Antworten:
+
+| Frage | Antwort |
+|---|---|
+| Keyboard layout | `de`, dann `de` (oder `de-nodeadkeys`) |
+| Hostname | z. B. `mpvpn` |
+| Interface | `eth0`, dann `dhcp` (feste IP: siehe Schritt 6) |
+| Root password | ein starkes Passwort (im Passwortmanager speichern) |
+| Timezone | `Europe/Berlin` |
+| Proxy | `none` |
+| NTP client | `chrony` (richtige Uhrzeit ist für VPN-Schlüssel wichtig) |
+| APK mirror | `f` (schnellsten suchen) oder `1` |
+| Setup a user | `no` – oder einen Benutzer für SSH anlegen |
+| SSH server | `openssh`, wenn du die Box per SSH verwalten willst, sonst `none` |
+| Disk & install | die Platte, z. B. `sda` bzw. `vda`, Modus `sys`, Löschen mit `y` bestätigen |
+
+Danach `reboot` und den USB-Stick bzw. die ISO entfernen.
+
+**4. System aktualisieren:**
 
 ```sh
-apk add curl
-curl -LO https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/mpvpn-pro-linux-amd64
-curl -LO https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing
-chmod +x mpvpn-pro-linux-amd64 && mv mpvpn-pro-linux-amd64 mpvpn-pro
-
-# Installationsskript aus dem Quellcode (gleiche Version wie das Binary)
-apk add git && git clone --depth 1 https://github.com/KevinGandalf/mpvpn-release
-./mpvpn-release/deploy/install.sh ./mpvpn-pro
-rc-service mpvpn start
-tail -f /var/log/mpvpn.log           # zeigt die Adresse des Assistenten
+apk update && apk upgrade
 ```
 
-### 5.2 Debian, Ubuntu
+**5. MPVPN installieren:**
 
 ```sh
-sudo apt install -y curl git
+cd /root
+wget https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/mpvpn-pro-linux-amd64
+wget https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS 2>/dev/null | grep mpvpn-pro    # muss "mpvpn-pro-linux-amd64: OK" zeigen
+chmod +x mpvpn-pro-linux-amd64
+./mpvpn-pro-linux-amd64 -install       # Pakete, Dienste, IPv6 aus → /usr/local/bin/mpvpn-pro
+rc-service mpvpn start
+tail -f /var/log/mpvpn.log             # zeigt die Adresse des Einrichtungsassistenten
+```
+
+Weiter mit dem [Einrichtungsassistenten](#6-einrichtungsassistent). Die heruntergeladene Datei kannst du danach löschen (`rm mpvpn-pro-linux-amd64 SHA256SUMS`).
+
+**6. Optional – feste IP-Adresse** (empfohlen, wenn die Box das Gateway deines Netzes ist), `/etc/network/interfaces`:
+
+```
+auto eth0
+iface eth0 inet static
+    address 192.168.1.2/24
+    gateway 192.168.1.1
+```
+
+Danach `rc-service networking restart`. Die Adresse muss im Netz frei sein und außerhalb des DHCP-Bereichs deines Routers liegen.
+
+### 5.2 Debian, Ubuntu, AlmaLinux, Rocky Linux
+
+Derselbe Weg auf einem bestehenden System:
+
+```sh
 curl -LO https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/mpvpn-pro-linux-amd64
 curl -LO https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
-chmod +x mpvpn-pro-linux-amd64 && mv mpvpn-pro-linux-amd64 mpvpn-pro
-git clone --depth 1 https://github.com/KevinGandalf/mpvpn-release
-sudo ./mpvpn-release/deploy/install.sh ./mpvpn-pro
+chmod +x mpvpn-pro-linux-amd64
+sudo ./mpvpn-pro-linux-amd64 -install
 sudo systemctl start mpvpn
 journalctl -u mpvpn -f               # zeigt die Adresse des Assistenten
 ```
 
-`install.sh` passt **systemd-resolved** an, damit auch die DNS-Anfragen des Rechners selbst durch den Tunnel gehen. Prüfen und zurücknehmen: `sudo mpvpn-hostcheck --leaktest` bzw. `--revert` (Administratorhandbuch 2.2.1).
+- **Debian/Ubuntu:** `-install` passt **systemd-resolved** an, damit auch die DNS-Anfragen des Rechners selbst durch den Tunnel gehen. Prüfen und zurücknehmen: `sudo mpvpn-hostcheck --leaktest` bzw. `--revert`. Unverändert lassen: `sudo MPVPN_RESOLVED=no ./mpvpn-pro-linux-amd64 -install`.
+- **Alma/Rocky:** `-install` öffnet in **firewalld** die Ports 9090 (Assistent), 8443 (Webinterface), 53 (DNS) und 67/udp (DHCP) und setzt die **SELinux**-Labels. Selbst verwalten: `MPVPN_FIREWALLD=no`.
 
-### 5.3 AlmaLinux, Rocky Linux
-
-Wie Debian, aber `sudo dnf install -y curl git`. `install.sh` öffnet in **firewalld** die Ports 9090 (Assistent), 8443 (Webinterface), 53 (DNS) und 67/udp (DHCP) und setzt die **SELinux**-Labels. Wer firewalld selbst verwaltet: `sudo MPVPN_FIREWALLD=no ./mpvpn-release/deploy/install.sh ./mpvpn-pro`.
-
-### 5.4 Was `install.sh` einrichtet
+### 5.3 Was `-install` einrichtet
 
 | Was | Wozu |
 |---|---|
@@ -224,7 +270,10 @@ Wie Debian, aber `sudo dnf install -y curl git`. `install.sh` öffnet in **firew
 | Dienst `mpvpn-firewall` (beim Boot) | Kill-Switch und IPv6-Sperre, **bevor** das Netz startet |
 | Dienst `mpvpn-fingerprint` (beim Boot) | Netz-Fingerabdruck vor dem ersten DHCP (ohne Einstellung wirkungslos) |
 | `/etc/sysctl.d/90-mpvpn-disable-ipv6.conf` | IPv6 ab dem Boot aus |
-| Pakete `iproute2`, `nftables` | Routing und Firewall |
+| Pakete `iproute2`, `nftables`, `procps`, `ca-certificates` | Routing, Firewall, Systemeinstellungen, TLS – nur wenn sie fehlen |
+| `/etc/profile.d/mpvpn-update.sh` | Hinweis auf neue Versionen bei der Anmeldung |
+
+`-install` lässt sich gefahrlos wiederholen (z. B. nach einem Update von Hand); vorhandene Einstellungen in `/etc/mpvpn` und `/etc/conf.d/mpvpn` bleiben unverändert. Wer aus dem Quellcode installiert, nimmt `deploy/install.sh` – es macht dasselbe ([Go-Anwendung, Kapitel 6](go-anwendung.md#6-bereitstellen)).
 
 ## 6. Einrichtungsassistent
 
@@ -301,7 +350,7 @@ MPVPN fragt alle 6 Stunden nach einer neuen Version – beim öffentlichen Relea
 
 ## 11. Aus dem Quellcode bauen
 
-Du brauchst Go (Version wie in `go.mod`) und `make`.
+Ausführlich – Go installieren (Alpine, Debian, Ubuntu, Alma, macOS, Windows), bauen, für andere Systeme bauen, bereitstellen, ohne Internet bauen: **[Go-Anwendung](go-anwendung.md)**. Kurzfassung mit Go (Version wie in `go.mod`, ältere Go-Versionen laden sie selbst nach) und `make`:
 
 ```sh
 git clone https://github.com/KevinGandalf/mpvpn-release && cd mpvpn-release

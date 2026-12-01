@@ -56,7 +56,6 @@ start_pre() {
 	fi
 	command -v nft >/dev/null 2>&1 || ewarn "nft not found: the kill switch (capture mode) needs nftables (apk add nftables)"
 	export MPVPN_STATE_DIR
-	export MPVPN_LICENSE_FILE="${MPVPN_LICENSE_FILE:-${MPVPN_STATE_DIR}/license.key}"
 }
 
 reload() {

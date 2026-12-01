@@ -3,7 +3,7 @@
 # Encrypted config written by the setup wizard (a plaintext .yaml also works).
 #MPVPN_CONFIG="/etc/mpvpn/config.vault"
 
-# Directory with vault.env, license.key and master.key.
+# Directory with vault.env, master.key and the TLS keys.
 #MPVPN_STATE_DIR="/etc/mpvpn"
 
 # Log file (stdout and stderr of MPVPN). "none" writes nothing to disk: the

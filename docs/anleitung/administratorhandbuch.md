@@ -42,11 +42,14 @@ Ziel- und Testplattform ist **Alpine Linux** mit OpenRC; systemd-Systeme werden 
 ### 2.1 Alpine Linux (OpenRC) – Referenz
 
 ```sh
-./deploy/install.sh ./mpvpn-pro # Release-Binary oder eigener Build (make build); installiert iproute2 + nftables
+./mpvpn-pro-linux-amd64 -install    # Release-Binary: bringt Installationsskript und Dienstdateien mit
+# oder aus dem Quellcode:  ./deploy/install.sh ./mpvpn-pro   (eigener Build: make build)
 rc-service mpvpn start
 ```
 
-`install.sh` richtet ein:
+Eine Alpine-Box von Null (setup-alpine) bis zum laufenden MPVPN: [Installationsanleitung, 5.1](installation.md#51-alpine-box-von-null-aufsetzen-empfohlen). Go installieren und selbst bauen: [Go-Anwendung](go-anwendung.md).
+
+`-install` bzw. `install.sh` installiert fehlende Pakete (iproute2, nftables, procps, ca-certificates) und richtet ein:
 
 | Was | Wozu |
 |---|---|
@@ -59,11 +62,11 @@ rc-service mpvpn start
 ### 2.2 Debian, Ubuntu, Alma/Rocky (systemd)
 
 ```sh
-sudo ./deploy/install.sh ./mpvpn-pro
+sudo ./mpvpn-pro-linux-amd64 -install      # oder: sudo ./deploy/install.sh ./mpvpn-pro
 sudo systemctl start mpvpn && journalctl -u mpvpn -f
 ```
 
-Installiert `iproute2`/`iproute` und `nftables` (apt, dnf, zypper), aktiviert `mpvpn-firewall`, `mpvpn-fingerprint` und `mpvpn` und berücksichtigt:
+Installiert `iproute2`/`iproute`, `nftables`, `procps` und `ca-certificates`, wenn sie fehlen (apt, dnf, zypper), aktiviert `mpvpn-firewall`, `mpvpn-fingerprint` und `mpvpn` und berücksichtigt:
 
 - **systemd-resolved** (Debian, Ubuntu): siehe 2.2.1 – wird automatisch angepasst.
 - **firewalld** (Alma/Rocky): öffnet 9090/tcp (Assistent), 8443/tcp (Webinterface), 53 (DNS) und 67/udp (DHCP) dauerhaft; `MPVPN_FIREWALLD=no` lässt die Firewall unangetastet.
@@ -415,7 +418,8 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | Option | Wirkung |
 |---|---|
 | `-config PFAD` | Konfiguration (`.vault` oder `.yaml`) |
-| `-version` | Version ausgeben |
+| `-version` | Version mit Commit und Build-Zeit ausgeben |
+| `-install` | dieses Programm als Dienst einrichten (Pakete, OpenRC/systemd, IPv6 aus) – wie `deploy/install.sh`, braucht root; wiederholbar |
 | `-setup`, `-reconfigure`, `-setup-addr` | Einrichtungsassistent (erneut) starten |
 | `-encrypt-config DATEI` | Klartext-YAML in den Vault `-config` verschlüsseln |
 | `-vault-password` | Vault-Passwort (sonst `MPVPN_VAULT_PASSWORD` bzw. `vault.env`) |

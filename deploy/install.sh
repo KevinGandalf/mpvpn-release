@@ -17,7 +17,10 @@ HERE=$(dirname "$0")
 
 install -d -m 0700 /etc/mpvpn /var/lib/mpvpn
 install -d "$PREFIX/bin"
-install -m 0755 "$BIN_SRC" "$PREFIX/bin/mpvpn-pro"
+# "mpvpn-pro -install" run from the target path itself: nothing to copy.
+if [ "$(readlink -f "$BIN_SRC")" != "$(readlink -f "$PREFIX/bin/mpvpn-pro" 2>/dev/null)" ]; then
+  install -m 0755 "$BIN_SRC" "$PREFIX/bin/mpvpn-pro"
+fi
 # RHEL family: sudo's secure_path has no /usr/local/bin – "sudo mpvpn-pro …"
 # must still work (the symlink follows signed updates of the real file).
 [ "$PREFIX" = /usr/local ] && [ ! -e /usr/sbin/mpvpn-pro ] && ln -s "$PREFIX/bin/mpvpn-pro" /usr/sbin/mpvpn-pro 2>/dev/null || true
@@ -35,6 +38,8 @@ need_pkgs() {
   ip -V 2>/dev/null | grep -q iproute2 || _n="$_n iproute2"
   command -v nft >/dev/null 2>&1 || _n="$_n nftables"
   command -v sysctl >/dev/null 2>&1 || _n="$_n procps"   # minimal Debian/RHEL images
+  # TLS to VPN providers and GitHub (updates) needs the CA bundle.
+  [ -s /etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/pki/tls/certs/ca-bundle.crt ] || [ -s /etc/ssl/ca-bundle.pem ] || _n="$_n ca-certificates"
   echo "$_n"
 }
 need=$(need_pkgs)

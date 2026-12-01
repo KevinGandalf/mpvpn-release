@@ -61,6 +61,7 @@ var (
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "path to config file or .vault")
 	showVersion := flag.Bool("version", false, "show version and exit")
+	doInstall := flag.Bool("install", false, "install this binary as a service on this box (packages, OpenRC/systemd, IPv6 off) and exit; needs root")
 	verifyBin := flag.String("verify-update", "", "path of a downloaded binary to verify")
 	verifySig := flag.String("verify-sig", "", "path of the Ed25519 signature (base64)")
 	vaultExport := flag.String("vault-export", "", "write encrypted config vault to this path (e.g. /dev/shm/mpvpn.vault)")
@@ -112,6 +113,9 @@ func main() {
 			fmt.Printf("mpvpn-pro %s (%s)\n", version, buildTime)
 		}
 		os.Exit(0)
+	}
+	if *doInstall {
+		os.Exit(runInstall())
 	}
 
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {

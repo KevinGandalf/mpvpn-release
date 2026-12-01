@@ -10,7 +10,6 @@ keys/license.private
 dist/
 *.test
 uitest/node_modules/
-/mpvpn-licserver
 ramdisk/.work*/
 ramdisk/dist-dev/
 ramdisk/mpvpn-vault

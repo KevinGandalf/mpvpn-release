@@ -14,7 +14,8 @@ license server. Releases (binaries and boot images) are on the
 ## Documentation
 
 - **Start here:** [Installationsanleitung](docs/anleitung/installation.md) (German, step by step:
-  RAM-disk image on USB/ISO/KVM/PXE, normal Linux install, first setup, updates, building from source)
+  RAM-disk image on USB/ISO/KVM/PXE, an Alpine box from scratch with `mpvpn-pro -install`, Debian/Ubuntu/Alma, first setup, updates)
+- **Build and deploy the Go application:** [Go-Anwendung](docs/anleitung/go-anwendung.md) (German: installing Go and tools on Alpine/Debian/Ubuntu/Alma/macOS/Windows, building, cross-compiling, deploying, offline builds)
 - [Benutzerhandbuch](docs/anleitung/benutzerhandbuch.md) and [Administratorhandbuch](docs/anleitung/administratorhandbuch.md) (German)
 - Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
 - RAM-disk image build: [ramdisk/README.md](ramdisk/README.md)
@@ -58,15 +59,20 @@ Ed25519-signed with the release key (`MPVPN_SIGNING_KEY` in CI).
 ## Installation
 
 `make build` produces a static binary (pure-Go SQLite, `CGO_ENABLED=0`) that runs on
-glibc and musl alike. `deploy/install.sh` detects OpenRC or systemd and installs the
-matching service.
+glibc and musl alike. The binary carries its own installer: `mpvpn-pro -install` (as root)
+installs the packages it needs (iproute2, nftables, procps, ca-certificates), the OpenRC or
+systemd services and the IPv6 switch-off – nothing but the binary is needed on the box.
+From a source checkout, `deploy/install.sh ./mpvpn-pro` does the same. Step by step,
+including a fresh Alpine box and installing Go: [installation guide](docs/anleitung/installation.md),
+[Go application](docs/anleitung/go-anwendung.md).
 
 ### Alpine Linux (OpenRC)
 
 ```sh
-apk add iproute2          # BusyBox ip cannot do the policy routing MPVPN needs
-make build                # or copy a release binary
-./deploy/install.sh ./mpvpn-pro
+wget https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/mpvpn-pro-linux-amd64
+wget https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS 2>/dev/null | grep mpvpn-pro    # mpvpn-pro-linux-amd64: OK
+chmod +x mpvpn-pro-linux-amd64 && ./mpvpn-pro-linux-amd64 -install
 rc-service mpvpn start && tail -f /var/log/mpvpn.log
 ```
 
@@ -80,7 +86,7 @@ most asked sites and which uplink (or direct, cache, local) answered them.
 ### systemd
 
 ```bash
-sudo ./deploy/install.sh ./mpvpn-pro
+sudo ./mpvpn-pro-linux-amd64 -install     # or, in a source checkout: sudo ./deploy/install.sh ./mpvpn-pro
 sudo systemctl start mpvpn && journalctl -u mpvpn -f
 ```
 
