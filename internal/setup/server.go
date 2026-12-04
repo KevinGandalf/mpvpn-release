@@ -248,21 +248,39 @@ func (f form) toConfig() (*config.Config, string, error) {
 			PasswordHash: adminHash,
 		},
 	}
-	for _, u := range f.Uplinks {
+	for i, u := range f.Uplinks {
+		u.Name = strings.TrimSpace(u.Name)
+		// A card left completely empty (e.g. an extra "+ Uplink") is ignored.
+		if u.Name == "" && strings.TrimSpace(u.Conf) == "" && strings.TrimSpace(u.LocalIP) == "" {
+			continue
+		}
+		label := u.Name
+		if label == "" {
+			label = fmt.Sprintf("#%d", i+1)
+		}
+		if u.Name == "" {
+			return nil, "", fmt.Errorf("uplink %s: name missing", label)
+		}
+		if strings.TrimSpace(u.Conf) == "" {
+			return nil, "", fmt.Errorf("uplink %s: WireGuard configuration missing", label)
+		}
 		if wgquick.Is(u.Conf) {
 			if _, err := wgquick.Parse(u.Conf); err != nil {
-				return nil, "", fmt.Errorf("uplink %s: %w", u.Name, err)
+				return nil, "", fmt.Errorf("uplink %s: %w", label, err)
 			}
 		}
 		ip, err := netip.ParseAddr(strings.TrimSpace(u.LocalIP))
 		if q, ok := wgquick.LocalIP(u.Conf); ok && (err != nil || strings.TrimSpace(u.LocalIP) == "") {
 			ip, err = q, nil
 		}
+		if err == nil && !ip.Unmap().Is4() {
+			err = fmt.Errorf("not IPv4")
+		}
 		if err != nil {
-			return nil, "", fmt.Errorf("uplink %s: local_ip missing or invalid (paste a wg-quick file with an IPv4 Address, or enter it)", u.Name)
+			return nil, "", fmt.Errorf("uplink %s: local_ip missing or invalid (paste a wg-quick file with an IPv4 Address, or enter it)", label)
 		}
 		c.Uplinks = append(c.Uplinks, config.UplinkConfig{
-			Name: u.Name, Weight: u.Weight, LocalIP: ip, Conf: strings.TrimSpace(u.Conf),
+			Name: u.Name, Weight: u.Weight, LocalIP: ip.Unmap(), Conf: strings.TrimSpace(u.Conf),
 		})
 	}
 	for _, r := range f.Rules {

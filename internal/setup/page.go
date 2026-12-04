@@ -316,9 +316,23 @@ document.getElementById('f').onsubmit = async (e) => {
     msg.textContent = t('ok');
   } catch (err) {
     msg.className = 'err';
-    msg.textContent = err.message;
+    msg.textContent = trErr(err.message);
   }
 };
+// German texts for the server's error messages (the server answers in English).
+const ERR_DE = [
+  [/^uplink (\S+): name missing$/, 'Uplink $1: Name fehlt.'],
+  [/^uplink (\S+): WireGuard configuration missing$/, 'Uplink $1: WireGuard-Konfiguration fehlt – Datei des Anbieters einfügen.'],
+  [/^uplink (\S+): local_ip missing or invalid.*$/, 'Uplink $1: Keine IPv4-Adresse gefunden. Die Konfiguration braucht im [Interface] eine Zeile „Address = 10.x.x.x/32“ (die Adresse, die der Anbieter zu diesem Schlüssel vergeben hat) – oder die Adresse in das Feld local_ip eintragen.'],
+  [/^passwords do not match$/, 'Die Vault-Passwörter stimmen nicht überein.'],
+  [/^admin passwords do not match$/, 'Die Admin-Passwörter stimmen nicht überein.'],
+  [/^vault password must be at least 8 characters$/, 'Das Vault-Passwort braucht mindestens 8 Zeichen.'],
+];
+function trErr(m) {
+  if (lang() !== 'de') return m;
+  for (const [re, de] of ERR_DE) if (re.test(m)) return m.replace(re, de);
+  return m;
+}
 </script>
 </body>
 </html>`

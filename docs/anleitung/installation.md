@@ -289,7 +289,7 @@ Beim allerersten Start (RAM-Disk ohne Schlüssel oder neue Installation) startet
 1. Die URL auf einem Rechner im selben Netz öffnen. Der Browser warnt vor dem selbst ausgestellten Zertifikat – **vergleiche den Fingerabdruck** im Browser (Schloss-Symbol → Zertifikat → SHA-256) mit der Zeile `Cert:` auf der Konsole, erst dann fortfahren.
 2. **Vault-Passwort**: verschlüsselt die Konfiguration. Vom Generator erzeugen lassen und im Passwortmanager speichern.
 3. **Admin-Passwort**: dein Login für das Webinterface (mindestens 8 Zeichen, anders als das Vault-Passwort).
-4. **Erster Uplink**: den Inhalt einer WireGuard-Datei deines Anbieters einfügen (`[Interface]` … `[Peer]` …). Weitere Anbieter und Protokolle kommen später bequem im Webinterface dazu ([Kapitel 7](#7-den-ersten-vpn-anbieter-einbinden)).
+4. **Erster Uplink**: einen Namen vergeben (z. B. `wg-de`) und den Inhalt einer WireGuard-Datei deines Anbieters einfügen (`[Interface]` … `[Peer]` …). Die Datei muss im `[Interface]` eine IPv4-Zeile `Address = 10.x.x.x/32` enthalten – sonst diese Adresse ins Feld `local_ip` eintragen. **Schlüssel erzeugen** nur benutzen, wenn du den neuen öffentlichen Schlüssel beim Anbieter hinterlegst: Der Anbieter vergibt zu jedem Schlüssel eine eigene Adresse, und genau diese gehört dann in `Address`. Wer eine fertige Datei aus dem Anbieter-Konto einfügt, braucht den Knopf nicht. Leere Karten von „+ Uplink“ und leere Regel- oder Listenzeilen werden ignoriert. Weitere Anbieter und Protokolle kommen später bequem im Webinterface dazu ([Kapitel 7](#7-den-ersten-vpn-anbieter-einbinden)).
 5. **Default-Route über MPVPN**: einschalten, wenn die Box als VPN-Gateway für dein Netz dienen soll (Normalfall). Eine offene SSH-Verbindung kann dabei kurz abreißen.
 6. **Verschlüsseln & speichern**. MPVPN startet im VPN-Betrieb neu. Der Assistent kommt nicht wieder.
 
@@ -397,6 +397,8 @@ Danach neu starten, damit IPv6 und die normalen Routen wieder gelten.
 | Problem | Lösung |
 |---|---|
 | Assistent nicht erreichbar | Richtige IP? (Konsole/Log). Rechner im selben Netz? Auf Alma/Rocky firewalld (Port 9090). macOS/iOS: Browser braucht die Berechtigung „Lokales Netzwerk“ (Systemeinstellungen → Datenschutz). |
+| Assistent: „Keine IPv4-Adresse gefunden“ / `local_ip missing or invalid` | In der eingefügten Datei fehlt im `[Interface]` die Zeile `Address = 10.x.x.x/32` (oder sie enthält nur eine IPv6-Adresse). Datei vollständig aus dem Anbieter-Konto kopieren oder die IPv4-Adresse ins Feld `local_ip` schreiben. Nach „Schlüssel erzeugen“: neuen öffentlichen Schlüssel beim Anbieter hinterlegen und die dort angezeigte Adresse eintragen. |
+| Assistent: „Name fehlt“ | Feld **Name** der Uplink-Karte ausfüllen (z. B. `wg-de`). |
 | Webinterface `:8443` nicht erreichbar | Der Kill-Switch lässt das LAN durch; ist der Management-Tunnel auf „nur Tunnel“ gestellt, an der Konsole `mpvpn-pro -set mgmt_wg_lan=yes`. |
 | Uplink bleibt DOWN | Datei vollständig? Endpoint muss IPv4 sein. Uhrzeit der Box korrekt? Log: Webinterface → Einstellungen → Protokoll bzw. `/var/log/mpvpn.log`. |
 | Geräte haben kein Internet | Gateway **und** DNS auf die Box? „Default-Route über MPVPN“ an? Mindestens ein Uplink UP? |

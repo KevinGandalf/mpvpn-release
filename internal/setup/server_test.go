@@ -128,3 +128,24 @@ func TestGroupHex(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// An extra, completely empty uplink card is ignored; a card with a file but
+// without a name, or an IPv6-only Address, gets a clear error.
+func TestWizardUplinkCards(t *testing.T) {
+	f := wizardForm(formUplink{Name: "mullvad", Weight: 100, Conf: wizWGQuick})
+	f.Uplinks = append(f.Uplinks, formUplink{Weight: 100})
+	cfg, _, err := f.toConfig()
+	if err != nil || len(cfg.Uplinks) != 1 {
+		t.Fatalf("empty card: %v %d", err, len(cfg.Uplinks))
+	}
+	if _, _, err := wizardForm(formUplink{Weight: 100, Conf: wizWGQuick}).toConfig(); err == nil || err.Error() != "uplink #1: name missing" {
+		t.Fatalf("no name: %v", err)
+	}
+	if _, _, err := wizardForm(formUplink{Name: "x", Weight: 100}).toConfig(); err == nil || !strings.Contains(err.Error(), "configuration missing") {
+		t.Fatalf("no conf: %v", err)
+	}
+	v6 := strings.Replace(wizWGQuick, "10.73.237.193/32,", "", 1)
+	if _, _, err := wizardForm(formUplink{Name: "x", Weight: 100, Conf: v6}).toConfig(); err == nil || !strings.Contains(err.Error(), "local_ip missing") {
+		t.Fatalf("v6 only: %v", err)
+	}
+}
