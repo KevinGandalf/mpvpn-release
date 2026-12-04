@@ -74,6 +74,14 @@ button.ghost{background:#334155;color:var(--text);margin-right:.4rem}
 .err{color:var(--bad);margin-top:.6rem}
 .ok{color:#22c55e}
 .uplink{border:1px dashed #334155;border-radius:8px;padding:.7rem;margin-top:.6rem}
+button.rm{margin-top:.5rem;font-size:.8rem}
+.u-check{margin-top:.4rem;font-size:.85rem}
+.chk-head{font-weight:600;margin:.3rem 0}
+.chk-head.good{color:#4ade80}.chk-head.bad{color:#f87171}
+ul.chk{list-style:none;padding:0;margin:.2rem 0}
+ul.chk li{margin:.2rem 0;line-height:1.35}
+ul.chk li.error{color:#fca5a5}ul.chk li.warn{color:#fcd34d}ul.chk li.fixed{color:#93c5fd}ul.chk li.info{color:#94a3b8}
+ul.chk small{color:#cbd5e1}
 .pin{font-size:1.4rem;letter-spacing:.2em;font-weight:700;color:var(--acc)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem}
 .brand{display:flex;align-items:center;gap:.85rem}
@@ -168,8 +176,8 @@ button.ghost{background:#334155;color:var(--text);margin-right:.4rem}
 function lang(){return localStorage.getItem('mpvpn-lang')||((navigator.language||'').toLowerCase().startsWith('de')?'de':'en')}
 function setLang(l){localStorage.setItem('mpvpn-lang',l);location.reload()}
 const I18N={
- de:{h:'MPVPN Ersteinrichtung',intro:'Läuft nur einmal. Nach Speichern startet der Dienst neu; der Wizard kommt nicht wieder (auch nicht nach Reboot).',vault:'Vault-Passwort',vaultp:'Generator (A–Z a–z 0–9), damit systemd vault.env beim Boot lesen kann. Zusätzlich im Passwortmanager sichern. Danach öffnet der Dienst den Vault allein über /etc/mpvpn/vault.env.',len:'Länge:',gen:'Neu erzeugen',copy:'Kopieren',copied:'Kopiert',pw:'Passwort',pw2:'Wiederholen',tun:'TUN & Strategie',cap:'Default-Route über MPVPN (Kernel sieht nur mpvpn0). WG-Endpunkte bleiben auf dem WAN. IPv6 wird komplett blockiert (kein Leak). SSH kann kurz reißen.',save:'Verschlüsseln & speichern',keys:'Schlüssel erzeugen',opt:'optional',ipAuto:'leer = aus Address der .conf',wgconf:'WireGuard-Konfiguration (Datei des Anbieters im wg-quick-Format oder UAPI-Text; nur IPv4)',keysDone:'Privatkey gesetzt – our_public_key dem Peer geben, public_key + endpoint eintragen',ok:'Fertig. Vault gespeichert – Dienst startet neu, Wizard ist aus.',admin:'Admin-UI Passwort',adminp:'Login für https://<host>:8443. Getrennt vom Vault-Passwort. Wird als Hash in den Vault geschrieben.',apw:'Admin-Passwort',apw2:'Wiederholen',addr:'Adresse',strat:'Strategie',listen:'Status-Listen',dnslocal:'Lokal',dnstun:'Tunnel',dnsp:'Lokal = DNS-Server von MPVPN; Anfragen gehen durch den Tunnel. Damit Domain-Regeln und Listen greifen, muss /etc/resolv.conf auf diese Adresse zeigen (Port 53).',rules:'Regeln (optional)',addrule:'+ Regel',lists:'Listen',listsp:'Eine Liste = ein Tunnel. Domains und IPs, eine pro Zeile. Regeln gewinnen vor Listen.',addlist:'+ Liste',ldom:'Domains (eine pro Zeile)',lip:'IPs / CIDR (eine pro Zeile)'},
- en:{h:'MPVPN first-run setup',intro:'Runs once. After save the service restarts and this wizard will not return (including after reboot).',vault:'Vault password',vaultp:'Generator (A–Z a–z 0–9) so systemd can read vault.env on boot. Also store it in a password manager. After this the service unlocks the vault from /etc/mpvpn/vault.env alone.',len:'Length:',gen:'Generate',copy:'Copy',copied:'Copied',pw:'Password',pw2:'Repeat',tun:'TUN & strategy',cap:'Send default route into MPVPN (kernel sees only mpvpn0). WG endpoints stay on the WAN. IPv6 is blocked entirely (no leak). SSH may drop briefly.',save:'Encrypt & save',keys:'Generate keys',opt:'optional',ipAuto:'empty = from the .conf Address',wgconf:'WireGuard configuration (provider file in wg-quick format or UAPI text; IPv4 only)',keysDone:'Private key set – give our_public_key to the peer, fill public_key + endpoint',ok:'Done. Vault saved – service restarts, wizard stays off.',admin:'Admin UI password',adminp:'Login for https://<host>:8443. Separate from the vault password. Stored as a hash in the vault.',apw:'Admin password',apw2:'Repeat',addr:'Address',strat:'Strategy',listen:'Status listen',dnslocal:'Local',dnstun:'Tunnel',dnsp:'Local = MPVPN\'s DNS server; queries go through the tunnel. For domain rules and lists to match, /etc/resolv.conf must point to this address (port 53).',rules:'Rules (optional)',addrule:'+ Rule',lists:'Lists',listsp:'One list = one tunnel. Domains and IPs, one per line. Rules win over lists.',addlist:'+ List',ldom:'Domains (one per line)',lip:'IPs / CIDR (one per line)'}
+ de:{h:'MPVPN Ersteinrichtung',intro:'Läuft nur einmal. Nach Speichern startet der Dienst neu; der Wizard kommt nicht wieder (auch nicht nach Reboot).',vault:'Vault-Passwort',vaultp:'Generator (A–Z a–z 0–9), damit systemd vault.env beim Boot lesen kann. Zusätzlich im Passwortmanager sichern. Danach öffnet der Dienst den Vault allein über /etc/mpvpn/vault.env.',len:'Länge:',gen:'Neu erzeugen',copy:'Kopieren',copied:'Kopiert',pw:'Passwort',pw2:'Wiederholen',tun:'TUN & Strategie',cap:'Default-Route über MPVPN (Kernel sieht nur mpvpn0). WG-Endpunkte bleiben auf dem WAN. IPv6 wird komplett blockiert (kein Leak). SSH kann kurz reißen.',save:'Verschlüsseln & speichern',keys:'Schlüssel erzeugen',opt:'optional',ipAuto:'leer = aus Address der .conf',wgconf:'WireGuard-Konfiguration (Datei des Anbieters im wg-quick-Format oder UAPI-Text; nur IPv4)',keysDone:'Privatkey gesetzt – our_public_key dem Peer geben, public_key + endpoint eintragen',ok:'Fertig. Vault gespeichert – Dienst startet neu, Wizard ist aus.',admin:'Admin-UI Passwort',adminp:'Login für https://<host>:8443. Getrennt vom Vault-Passwort. Wird als Hash in den Vault geschrieben.',apw:'Admin-Passwort',apw2:'Wiederholen',addr:'Adresse',strat:'Strategie',listen:'Status-Listen',dnslocal:'Lokal',dnstun:'Tunnel',dnsp:'Lokal = DNS-Server von MPVPN; Anfragen gehen durch den Tunnel. Damit Domain-Regeln und Listen greifen, muss /etc/resolv.conf auf diese Adresse zeigen (Port 53).',rules:'Regeln (optional)',addrule:'+ Regel',lists:'Listen',listsp:'Eine Liste = ein Tunnel. Domains und IPs, eine pro Zeile. Regeln gewinnen vor Listen.',addlist:'+ Liste',ldom:'Domains (eine pro Zeile)',remove:'✕ Entfernen',applyClean:'Bereinigte Fassung übernehmen',lip:'IPs / CIDR (eine pro Zeile)'},
+ en:{h:'MPVPN first-run setup',intro:'Runs once. After save the service restarts and this wizard will not return (including after reboot).',vault:'Vault password',vaultp:'Generator (A–Z a–z 0–9) so systemd can read vault.env on boot. Also store it in a password manager. After this the service unlocks the vault from /etc/mpvpn/vault.env alone.',len:'Length:',gen:'Generate',copy:'Copy',copied:'Copied',pw:'Password',pw2:'Repeat',tun:'TUN & strategy',cap:'Send default route into MPVPN (kernel sees only mpvpn0). WG endpoints stay on the WAN. IPv6 is blocked entirely (no leak). SSH may drop briefly.',save:'Encrypt & save',keys:'Generate keys',opt:'optional',ipAuto:'empty = from the .conf Address',wgconf:'WireGuard configuration (provider file in wg-quick format or UAPI text; IPv4 only)',keysDone:'Private key set – give our_public_key to the peer, fill public_key + endpoint',ok:'Done. Vault saved – service restarts, wizard stays off.',admin:'Admin UI password',adminp:'Login for https://<host>:8443. Separate from the vault password. Stored as a hash in the vault.',apw:'Admin password',apw2:'Repeat',addr:'Address',strat:'Strategy',listen:'Status listen',dnslocal:'Local',dnstun:'Tunnel',dnsp:'Local = MPVPN\'s DNS server; queries go through the tunnel. For domain rules and lists to match, /etc/resolv.conf must point to this address (port 53).',rules:'Rules (optional)',addrule:'+ Rule',lists:'Lists',listsp:'One list = one tunnel. Domains and IPs, one per line. Rules win over lists.',addlist:'+ List',ldom:'Domains (one per line)',remove:'✕ Remove',applyClean:'Use the cleaned-up version',lip:'IPs / CIDR (one per line)'}
 };
 function t(k){return (I18N[lang()]||I18N.en)[k]}
 document.documentElement.lang=lang();
@@ -196,6 +204,55 @@ document.getElementById('t-save').textContent=t('save');
 ['addr','strat','listen','dnsp','dnslocal','rules','addrule','lists','listsp','addlist'].forEach(k=>{document.getElementById('t-'+k).textContent=t(k)});
 const PIN = '{{PIN}}';
 const q = '?pin=' + encodeURIComponent(PIN);
+// Checks a pasted configuration on the box and shows problems with hints.
+async function checkConf(el) {
+  const box = el.querySelector('.u-check');
+  const ta = el.querySelector('.u-conf');
+  if (!ta.value.trim()) { box.innerHTML = ''; return null; }
+  let rep;
+  try {
+    const r = await fetch('/api/checkconf'+q, {method:'POST', headers:{'Content-Type':'application/json','X-Setup-Pin':PIN}, body: JSON.stringify({conf: ta.value})});
+    rep = await r.json();
+    if (!r.ok) throw new Error(rep.error || r.statusText);
+  } catch (e) { box.textContent = e.message; return null; }
+  const de = lang() === 'de';
+  const esc = x => String(x).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const icon = {fixed:'🔧', error:'✗', warn:'⚠', info:'ℹ'};
+  const errs = rep.issues.filter(i => i.level === 'error').length;
+  let h = '<div class="chk-head '+(errs ? 'bad' : 'good')+'">';
+  if (errs) h += esc(de ? errs+' Problem'+(errs>1?'e':'')+' in der Konfiguration' : errs+' problem'+(errs>1?'s':'')+' in the configuration');
+  else {
+    const parts = [];
+    if (rep.local_ip) parts.push((de?'Adresse ':'address ')+rep.local_ip);
+    if (rep.endpoint) parts.push('Server '+rep.endpoint);
+    if (rep.dns && rep.dns.length) parts.push('DNS '+rep.dns.join(', '));
+    if (rep.amneziawg) parts.push('AmneziaWG');
+    h += '✓ '+esc((de?'Konfiguration in Ordnung':'Configuration OK')+(parts.length?' – '+parts.join(' · '):''));
+  }
+  h += '</div><ul class="chk">';
+  for (const i of rep.issues) {
+    const txt = de ? i.de : i.en, hint = de ? i.hint_de : i.hint_en;
+    h += '<li class="'+i.level+'"><span>'+icon[i.level]+'</span> '+esc(txt)+(hint ? '<br><small>→ '+esc(hint)+'</small>' : '')+'</li>';
+  }
+  h += '</ul>';
+  if (rep.changed && rep.clean) h += '<button type="button" class="ghost chk-apply">'+esc(t('applyClean'))+'</button>';
+  box.innerHTML = h;
+  const ap = box.querySelector('.chk-apply');
+  if (ap) ap.onclick = () => { ta.value = rep.clean; checkConf(el); };
+  const ip = el.querySelector('.u-ip');
+  ip.placeholder = rep.local_ip ? (de ? 'aus Datei: ' : 'from file: ')+rep.local_ip : t('ipAuto');
+  return rep;
+}
+// Every card (uplink, rule, list) gets a remove button.
+function removable(el) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ghost rm';
+  b.textContent = t('remove');
+  b.onclick = () => el.remove();
+  el.appendChild(b);
+  return el;
+}
 function addUplink(d={}) {
   const el = document.createElement('div');
   el.className = 'uplink';
@@ -204,7 +261,11 @@ function addUplink(d={}) {
     '<div><label>Weight</label><input class="u-weight" type="number" value="'+(d.weight||100)+'"></div>'+
     '<div><label>local_ip <span class="muted">('+t('opt')+')</span></label><input class="u-ip" value="'+(d.ip||'')+'" placeholder="'+t('ipAuto')+'" spellcheck="false"></div></div>'+
     '<label>'+t('wgconf')+'</label><textarea class="u-conf" rows="10" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.64.0.2/32&#10;&#10;[Peer]&#10;PublicKey = …&#10;AllowedIPs = 0.0.0.0/0&#10;Endpoint = 1.2.3.4:51820">'+(d.conf||'')+'</textarea>'+
+    '<div class="u-check" aria-live="polite"></div>'+
     '<p style="margin-top:.4rem"><button type="button" class="ghost gen">'+t('keys')+'</button></p>';
+  const ta0 = el.querySelector('.u-conf');
+  let tmr;
+  ta0.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => checkConf(el), 400); });
   el.querySelector('.gen').onclick = async () => {
     const r = await fetch('/api/wgkey'+q);
     const k = await r.json();
@@ -217,6 +278,7 @@ function addUplink(d={}) {
       else txt = txt.replace(/^\s*\[Interface\]\s*$/im, '[Interface]\nPrivateKey = '+k.private_key);
       ta.value = '# our public key: '+k.public_key+' (give this to the peer)\n'+txt;
       el.querySelector('.gen').textContent = t('keysDone');
+      checkConf(el);
       return;
     }
     let lines = (ta.value||'').split('\n').filter(l => !l.startsWith('# our_public_key='));
@@ -230,7 +292,7 @@ function addUplink(d={}) {
     ta.value = lines.join('\n');
     el.querySelector('.gen').textContent = t('keysDone');
   };
-  document.getElementById('uplinks').appendChild(el);
+  document.getElementById('uplinks').appendChild(removable(el));
 }
 function addRule() {
   const el = document.createElement('div');
@@ -240,7 +302,7 @@ function addRule() {
     '<div><label>dst_ip</label><input class="r-ip" placeholder="8.8.8.8"></div>'+
     '<div><label>Port</label><input class="r-port" type="number" value="0"></div>'+
     '<div><label>Uplink</label><input class="r-up" placeholder="wg-de"></div></div>';
-  document.getElementById('rules').appendChild(el);
+  document.getElementById('rules').appendChild(removable(el));
 }
 function addList() {
   const el = document.createElement('div');
@@ -250,7 +312,7 @@ function addList() {
     '<div><label>Uplink</label><input class="l-up" placeholder="wg-nl"></div></div>'+
     '<label>'+t('ldom')+'</label><textarea class="l-dom" placeholder="*.netflix.com"></textarea>'+
     '<label>'+t('lip')+'</label><textarea class="l-ip" placeholder="8.8.8.8"></textarea>';
-  document.getElementById('lists').appendChild(el);
+  document.getElementById('lists').appendChild(removable(el));
 }
 addUplink();
 addList();
@@ -317,6 +379,7 @@ document.getElementById('f').onsubmit = async (e) => {
   } catch (err) {
     msg.className = 'err';
     msg.textContent = trErr(err.message);
+    document.querySelectorAll('#uplinks .uplink').forEach(el => checkConf(el));
   }
 };
 // German texts for the server's error messages (the server answers in English).
@@ -331,6 +394,8 @@ const ERR_DE = [
 function trErr(m) {
   if (lang() !== 'de') return m;
   for (const [re, de] of ERR_DE) if (re.test(m)) return m.replace(re, de);
+  const u = m.match(/^uplink (\S+): /);
+  if (u) return 'Uplink '+u[1]+': Konfiguration fehlerhaft – siehe Hinweise unter der Konfiguration.';
   return m;
 }
 </script>

@@ -1399,6 +1399,9 @@ async function impCheck(commit){if(!IMP.files.length)return;const el=document.ge
     if(n&&currentTab==='connection'&&!left.length){cnDone(n===1?t('cnCreated')+' '+IMP.res.filter(x=>x.created)[0].uplink:n+' '+t('cnCreatedN'));return}
     if(n){IMP.files=IMP.files.filter((f,i)=>!IMP.res[i].created);IMP.res=left;try{localStorage.setItem('mpvpn-newup','1')}catch(e){}await render();const m=document.getElementById('imp-msg');if(m){m.className='okmsg';m.textContent=n+' '+t('impDone')}return}}
   if(el)el.innerHTML=impPrevHTML()}
+// Findings of the config check (wgquick.Check) with suggestions.
+function chkHTML(c){if(!c||!(c.issues||[]).length)return '';const de=lang()==='de',ic={fixed:'🔧',error:'✗',warn:'⚠',info:'ℹ'};
+  return '<ul class="chk">'+c.issues.map(i=>{const h=de?i.hint_de:i.hint_en;return '<li class="'+esc(i.level)+'">'+(ic[i.level]||'')+' '+esc(de?i.de:i.en)+(h?'<br><small>→ '+esc(h)+'</small>':'')+'</li>'}).join('')+'</ul>'}
 function impPrevHTML(){if(!IMP.files.length)return impCAHTML();const rs=IMP.res;let h=impCAHTML()+'<div class="table-wrap"><table class="imp-tbl"><thead><tr><th></th><th>'+t('impFile')+'</th><th>'+t('impType')+'</th><th>'+t('upName')+'</th><th>'+t('impServer')+'</th><th>'+t('status')+'</th></tr></thead><tbody>';
   let auth=false,ok=0;
   IMP.files.forEach((f,i)=>{const x=rs[i]||{};if(x.needs_auth)auth=true;const good=!x.error;if(good&&!f.skip)ok++;
@@ -1406,7 +1409,7 @@ function impPrevHTML(){if(!IMP.files.length)return impCAHTML();const rs=IMP.res;
     h+='<td>'+(x.type?typeBadge(x.type)+(x.ca?'<br><span class="muted small">'+t('impCA')+': '+t(x.ca==='file'?'impCAFile':x.ca==='inline'?'impCAInline':'impCASys')+'</span>':''):'–')+'</td>';
     h+='<td><input id="imp-n-'+i+'" value="'+esc(f.uplink||x.uplink||'')+'" spellcheck="false" autocomplete="off" aria-label="'+t('upName')+'"></td>';
     h+='<td class="imp-srv">'+esc(x.server||'–')+(x.local_ip?'<br><span class="muted">'+esc(x.local_ip)+'</span>':'')+'</td>';
-    h+='<td>'+(x.error?'<span class="err">'+esc(trErr(x.error))+'</span>':'<span class="okmsg">'+t('impOK')+'</span>')+((x.warnings||[]).length?'<br><span class="muted small">'+t('impIgnored')+': '+esc(x.warnings.join(', '))+'</span>':'')+'</td></tr>'});
+    h+='<td>'+(x.error?'<span class="err">'+esc(trErr(x.error))+'</span>':'<span class="okmsg">'+t('impOK')+'</span>')+((x.warnings||[]).length?'<br><span class="muted small">'+t('impIgnored')+': '+esc(x.warnings.join(', '))+'</span>':'')+chkHTML(x.check)+'</td></tr>'});
   h+='</tbody></table></div>';
   if(auth)h+='<div class="form-grid three imp-auth"><p class="hint full">'+t('impAuthHint')+'</p><label>'+t('impUser')+'<input id="imp-user" autocomplete="off" spellcheck="false" value="'+esc(IMP.user)+'"></label><label>'+t('impPass')+'<input id="imp-pass" type="password" autocomplete="new-password" value="'+esc(IMP.pass)+'"></label><div class="form-actions"><button type="button" class="btn-sm" onclick="impCheck(false)">'+t('impCheck')+'</button></div></div>';
   h+='<div class="form-actions"><button type="button" class="btn-sm btn-ghost" onclick="impClear()">'+t('cancel')+'</button><button type="button" class="btn" id="imp-go" onclick="impCheck(true)"'+(ok?'':' disabled')+'>'+t('impGo').replace('{n}',ok)+'</button></div>';
@@ -1738,6 +1741,9 @@ th{color:var(--muted);font-weight:500;font-size:.8rem;text-transform:uppercase}
 .form-grid input,.form-grid select,.form-grid textarea{min-width:0;width:100%;box-sizing:border-box}
 .form-grid.three{max-width:none;grid-template-columns:2fr 1fr 2fr}
 .form-grid .full{grid-column:1/-1}
+ul.chk{list-style:none;padding:0;margin:.35rem 0 0;font-size:.82rem;text-align:left}
+ul.chk li{margin:.15rem 0;line-height:1.35}
+ul.chk li.error{color:var(--danger,#f87171)}ul.chk li.warn{color:#d97706}ul.chk li.fixed{color:var(--accent)}ul.chk li.info{color:var(--muted,#94a3b8)}
 .form-grid textarea.conf{min-height:220px;line-height:1.5;white-space:pre;overflow-x:auto;tab-size:4}
 .form-grid textarea:focus,.form-grid select:focus{outline:none;border-color:var(--accent)}
 .form-actions{display:flex;align-items:center;justify-content:flex-end;gap:1rem;margin-top:1rem}

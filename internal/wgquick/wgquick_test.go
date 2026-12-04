@@ -150,3 +150,49 @@ func TestParseAmneziaWG(t *testing.T) {
 		t.Fatalf("plain: %v %v", f, err)
 	}
 }
+
+// A provider file copied from iOS Notes, mail or chat apps: lines separated by
+// U+2028 or \r, non-breaking spaces, a BOM, zero-width characters.
+func TestPastedFromPhone(t *testing.T) {
+	lines := []string{
+		"[Interface]",
+		"Address = 10.72.53.87/32,fc00:bbbb:bbbb:bb01::9:3556/128",
+		"PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"DNS = 193.138.219.228",
+		"MTU = 1380",
+		"",
+		"[Peer]",
+		"AllowedIPs = 0.0.0.0/0, ::/0",
+		"Endpoint = 185.213.155.74:3054",
+		"PersistentKeepalive = 25",
+		"PublicKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+	}
+	for name, conf := range map[string]string{
+		"lf":       strings.Join(lines, "\n"),
+		"crlf":     strings.Join(lines, "\r\n"),
+		"cr":       strings.Join(lines, "\r"),
+		"u2028":    strings.Join(lines, "\u2028"),
+		"u2029":    strings.Join(lines, "\u2029"),
+		"nbsp+bom": string(rune(0xFEFF)) + strings.ReplaceAll(strings.Join(lines, "\n"), " = ", "\u00a0=\u00a0"),
+		"zwsp":     strings.Join(lines, "\u200b\n"),
+	} {
+		if !Is(conf) {
+			t.Errorf("%s: not recognised as wg-quick", name)
+			continue
+		}
+		f, err := Parse(conf)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if f.LocalIP.String() != "10.72.53.87" {
+			t.Errorf("%s: local ip %s", name, f.LocalIP)
+		}
+		if ip, ok := LocalIP(conf); !ok || ip.String() != "10.72.53.87" {
+			t.Errorf("%s: LocalIP %v %v", name, ip, ok)
+		}
+	}
+	if s := "[Interface]\nPrivateKey = x\n"; Normalize(s) != s {
+		t.Error("clean text changed")
+	}
+}

@@ -1167,6 +1167,7 @@ func typeLabel(t string) string {
 }
 
 func checkUplinkRow(u *store.UplinkRow) error {
+	u.Conf = wgquick.Repair(u.Conf)
 	if strings.TrimSpace(u.Name) == "" || strings.TrimSpace(u.Conf) == "" {
 		return fmt.Errorf("name and conf are required")
 	}
@@ -1211,6 +1212,17 @@ func checkUplinkRow(u *store.UplinkRow) error {
 		return nil
 	}
 	if wgquick.Is(u.Conf) {
+		if rep := wgquick.Check(u.Conf); !rep.OK {
+			for _, is := range rep.Issues {
+				// a missing IPv4 Address is fine with a local_ip (checked below)
+				if is.Level == wgquick.LevelError && !(strings.HasPrefix(is.EN, "Address") && strings.TrimSpace(u.LocalIP) != "") {
+					if is.HintEN != "" {
+						return fmt.Errorf("wg-quick: %s – %s", is.EN, is.HintEN)
+					}
+					return fmt.Errorf("wg-quick: %s", is.EN)
+				}
+			}
+		}
 		f, err := wgquick.Parse(u.Conf)
 		if err != nil {
 			return err

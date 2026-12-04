@@ -54,9 +54,11 @@ type importResult struct {
 	NeedsAuth bool     `json:"needs_auth,omitempty"`
 	CA        string   `json:"ca,omitempty"` // IKEv2: "file" (from the import), "inline", "system"
 	Warnings  []string `json:"warnings,omitempty"`
-	Error     string   `json:"error,omitempty"`
-	Created   bool     `json:"created,omitempty"`
-	Skipped   bool     `json:"skipped,omitempty"`
+	// Check: findings and suggestions for a WireGuard/AmneziaWG file
+	Check   *wgquick.Report `json:"check,omitempty"`
+	Error   string          `json:"error,omitempty"`
+	Created bool            `json:"created,omitempty"`
+	Skipped bool            `json:"skipped,omitempty"`
 }
 
 const maxImportFiles = 100
@@ -170,7 +172,7 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 	rows := make([]*store.UplinkRow, len(req.Files))
 	for i, f := range req.Files {
 		res := importResult{File: path.Base(f.Name)}
-		conf := strings.ReplaceAll(f.Content, "\r\n", "\n")
+		conf := wgquick.Repair(f.Content)
 		switch {
 		case ikev2conf.IsProfile(conf):
 			res.Type = "ipsec"
@@ -233,6 +235,18 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 			}
 		case wgquick.Is(conf):
 			res.Type = "wireguard"
+			rep := wgquick.Check(f.Content)
+			rep.Clean = "" // the text stays on the box; the preview needs only the findings
+			res.Check = &rep
+			if !rep.OK {
+				for _, is := range rep.Issues {
+					if is.Level == wgquick.LevelError {
+						res.Error = is.EN
+						break
+					}
+				}
+				break
+			}
 			wf, err := wgquick.Parse(conf)
 			if err != nil {
 				res.Error = err.Error()

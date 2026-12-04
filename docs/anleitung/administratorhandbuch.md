@@ -104,6 +104,19 @@ Ohne Konfiguration startet MPVPN den einmaligen Einrichtungsassistenten auf `htt
 
 und startet MPVPN im VPN-Betrieb neu. **`config.vault` und `vault.env` gehören zusammen gesichert**; das Vault-Passwort zusätzlich in einen Passwortmanager. Den Assistenten erneut erzwingen: `mpvpn-pro -setup -reconfigure`.
 
+### 2.3a Prüfung eingefügter WireGuard-Dateien
+
+Der Einrichtungsassistent prüft jede eingefügte Konfiguration sofort beim Einfügen (Uplink-Karte, unter dem Textfeld); der Import im Webinterface (**Verbindung** → Datei) zeigt dieselben Hinweise in der Vorschau. Die Prüfung läuft auf der Box (`wgquick.Check`), nichts verlässt das Gerät.
+
+| Zeichen | Bedeutung | Beispiele |
+|---|---|---|
+| 🔧 | automatisch korrigiert – **Bereinigte Fassung übernehmen** setzt den korrigierten Text ein; gespeichert wird ohnehin die korrigierte Fassung | Zeilenumbrüche aus iPhone/iPad/Mac-Notizen (U+2028) oder Windows, geschützte Leerzeichen, unsichtbare Zeichen (BOM, Zero-Width), beim Kopieren umbrochene Zeilen (`Address =` ⏎ `10.x.x.x/32`) |
+| ✗ | Fehler, Speichern geht nicht – mit Vorschlag | leerer `PrivateKey`/`PublicKey` (beim Teilen oft entfernt), abgeschnittener Schlüssel, keine IPv4-`Address`, `Endpoint` fehlt oder ohne Port bzw. IPv6, Eintrag im falschen Abschnitt, fehlendes `[Interface]`/`[Peer]` |
+| ⚠ | Warnung, Speichern geht | doppelte Einträge, unbekannte Einstellungen, `AllowedIPs` ohne `0.0.0.0/0` |
+| ℹ | Hinweis | `MTU`, `Table`, `PostUp` … werden ignoriert; IPv6-Adressen werden verworfen |
+
+Ist `local_ip` ausgefüllt, darf die IPv4-`Address` in der Datei fehlen. Uplink-, Regel- und Listen-Karten lassen sich mit **✕ Entfernen** wieder löschen; komplett leere Karten werden beim Speichern ignoriert.
+
 ### 2.4 Keine Aktivierung
 
 Es gibt nur ein Programm mit allen Funktionen – kein Lizenzschlüssel, keine Aktivierung, kein Kontakt zu einem Lizenzserver. Neue Versionen kommen über den eingebauten Updater (Kapitel 7).

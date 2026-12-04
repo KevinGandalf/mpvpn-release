@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
+	"io"
 
 	"context"
 	"encoding/json"
@@ -93,6 +94,21 @@ func Run(opt Options) error {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"private_key": priv, "public_key": pub})
+	}))
+	mux.HandleFunc("/api/checkconf", gate(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			Conf string `json:"conf"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&req); err != nil {
+			jsonErr(w, err.Error(), 400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wgquick.Check(req.Conf))
 	}))
 	mux.HandleFunc("/api/password", gate(func(w http.ResponseWriter, r *http.Request) {
 		n := 64
@@ -250,6 +266,8 @@ func (f form) toConfig() (*config.Config, string, error) {
 	}
 	for i, u := range f.Uplinks {
 		u.Name = strings.TrimSpace(u.Name)
+		u.Conf = wgquick.Repair(u.Conf)
+		u.LocalIP = wgquick.Normalize(u.LocalIP)
 		// A card left completely empty (e.g. an extra "+ Uplink") is ignored.
 		if u.Name == "" && strings.TrimSpace(u.Conf) == "" && strings.TrimSpace(u.LocalIP) == "" {
 			continue
@@ -265,6 +283,14 @@ func (f form) toConfig() (*config.Config, string, error) {
 			return nil, "", fmt.Errorf("uplink %s: WireGuard configuration missing", label)
 		}
 		if wgquick.Is(u.Conf) {
+			if rep := wgquick.Check(u.Conf); !rep.OK {
+				for _, is := range rep.Issues {
+					// a missing IPv4 Address is fine when local_ip is entered (checked below)
+					if is.Level == wgquick.LevelError && !strings.HasPrefix(is.EN, "Address") {
+						return nil, "", fmt.Errorf("uplink %s: %s", label, is.EN)
+					}
+				}
+			}
 			if _, err := wgquick.Parse(u.Conf); err != nil {
 				return nil, "", fmt.Errorf("uplink %s: %w", label, err)
 			}

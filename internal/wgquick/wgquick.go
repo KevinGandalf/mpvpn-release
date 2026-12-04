@@ -25,8 +25,51 @@ import (
 	"strings"
 )
 
+// Normalize cleans text pasted from phones, notes apps, mail or chat
+// programs: \r\n, \r and the Unicode line/paragraph separators (iOS Notes
+// copies lines with U+2028) become \n; non-breaking and other Unicode spaces
+// become ' '; invisible characters (BOM, zero-width space/joiner, soft
+// hyphen) are removed. A clean file is returned unchanged.
+func Normalize(conf string) string {
+	clean := true
+	for _, r := range conf {
+		if r == '\r' || r > 0x7e {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return conf
+	}
+	var b strings.Builder
+	b.Grow(len(conf))
+	rs := []rune(conf)
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		switch {
+		case r == '\r':
+			if i+1 < len(rs) && rs[i+1] == '\n' {
+				continue
+			}
+			b.WriteByte('\n')
+		case r == 0x2028 || r == 0x2029 || r == 0x85:
+			b.WriteByte('\n')
+		case r == 0xA0 || r == 0x1680 || (r >= 0x2000 && r <= 0x200A) || r == 0x202F || r == 0x205F || r == 0x3000:
+			b.WriteByte(' ')
+		case r == 0xFEFF || r == 0x200B || r == 0x200C || r == 0x200D || r == 0x2060 || r == 0xAD:
+			// invisible: drop
+		case r == 0xFF1D: // fullwidth '='
+			b.WriteByte('=')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // Is reports whether conf is in wg-quick format.
 func Is(conf string) bool {
+	conf = Normalize(conf)
 	for _, line := range strings.Split(conf, "\n") {
 		t := strings.ToLower(strings.TrimSpace(line))
 		if t == "[interface]" || t == "[peer]" {
@@ -83,6 +126,7 @@ func awgSet(v string) bool {
 // (other than 0) in its [Interface] section. It only looks at the keys; a
 // broken file is reported by Parse. All values 0 = plain WireGuard.
 func IsAmneziaWG(conf string) bool {
+	conf = Normalize(conf)
 	section := ""
 	for _, line := range strings.Split(conf, "\n") {
 		line = strings.TrimSpace(line)
@@ -124,7 +168,7 @@ func Parse(conf string) (*File, error) {
 		}
 		return nil
 	}
-	sc := bufio.NewScanner(strings.NewReader(conf))
+	sc := bufio.NewScanner(strings.NewReader(Normalize(conf)))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if i := strings.IndexByte(line, '#'); i >= 0 {
