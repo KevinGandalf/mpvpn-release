@@ -152,3 +152,33 @@ func TestImportIKEv2WithCertificate(t *testing.T) {
 		t.Fatalf("junk certificate: %d", rr.Code)
 	}
 }
+
+// A file copied from iPad notes (U+2028 line breaks) is repaired and stored
+// clean; a file with an empty PrivateKey is refused with a check hint.
+func TestImportPastedFromPhone(t *testing.T) {
+	s := testAdmin(t)
+	call1 := func(req importReq) []importResult {
+		b, _ := json.Marshal(req)
+		rr := call(t, s.handleUplinkImport, http.MethodPost, "/api/uplinks/import", string(b))
+		if rr.Code != 200 {
+			t.Fatalf("%d %s", rr.Code, rr.Body)
+		}
+		var out struct{ Results []importResult }
+		json.Unmarshal(rr.Body.Bytes(), &out)
+		return out.Results
+	}
+	phone := strings.ReplaceAll(strings.TrimSpace(testWGQuick), "\n", " ")
+	r := call1(importReq{Files: []importFile{{Name: "ipad.conf", Content: phone}}, Commit: true})
+	if !r[0].Created || r[0].LocalIP != "10.250.0.2" || r[0].Check == nil || r[0].Check.Issues[0].Level != "fixed" {
+		t.Fatalf("%+v", r[0])
+	}
+	ups, _ := s.store.ListUplinks()
+	if len(ups) != 1 || strings.ContainsRune(ups[0].Conf, ' ') {
+		t.Fatalf("stored %+v", ups)
+	}
+	bad := strings.Replace(testWGQuick, "PrivateKey = ", "PrivateKey = \n#", 1)
+	r = call1(importReq{Files: []importFile{{Name: "shared.conf", Content: bad}}})
+	if r[0].Error == "" || !strings.Contains(r[0].Error, "PrivateKey") || r[0].Check == nil || r[0].Check.OK {
+		t.Fatalf("%+v", r[0])
+	}
+}
