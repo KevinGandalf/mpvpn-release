@@ -47,13 +47,13 @@ Build-Rechner und Zielsystem können derselbe Rechner sein. Gebaut werden kann a
 
 | Werkzeug | Version | Wofür | Pflicht |
 |---|---|---|---|
-| **Go** | 1.26 (`go.mod`: `go 1.26.3`, `toolchain go1.26.10`) | Compiler | ja |
+| **Go** | 1.26 (`go.mod`: `go 1.26.3`, `toolchain go1.26.12`) | Compiler | ja |
 | **git** | beliebig | Quellcode holen; Version und Commit im Programm | ja |
 | **make** | GNU make | Build-Befehle (`make build`, `make test`) | empfohlen (ohne: [4.4](#44-ohne-make)) |
 | Node.js + npm | ≥ 20 | Tests des Webinterfaces (`make uitest`) | nein |
 | shellcheck, golangci-lint | aktuell | Prüfungen vor Beiträgen | nein |
 
-**Zur Go-Version:** Jedes Go ab 1.21 reicht als Startpunkt. Ist das installierte Go älter als `go.mod` verlangt, lädt Go die passende Version (1.26.10) beim ersten Bauen **automatisch** herunter (`GOTOOLCHAIN=auto`, Standard) und prüft sie gegen die Prüfsummendatenbank von Go. Dafür braucht der Build-Rechner Zugang zu `proxy.golang.org` und `sum.golang.org` – ohne Internet: [Kapitel 11](#11-ohne-internet-bauen).
+**Zur Go-Version:** Jedes Go ab 1.21 reicht als Startpunkt. Ist das installierte Go älter als `go.mod` verlangt, lädt Go die passende Version (1.26.12) beim ersten Bauen **automatisch** herunter (`GOTOOLCHAIN=auto`, Standard) und prüft sie gegen die Prüfsummendatenbank von Go. Dafür braucht der Build-Rechner Zugang zu `proxy.golang.org` und `sum.golang.org` – ohne Internet: [Kapitel 11](#11-ohne-internet-bauen).
 
 ### 2.1 Alpine Linux
 
@@ -74,11 +74,11 @@ go version
 Oder das offizielle Go direkt installieren (empfohlen auf Build-Servern, dann ohne automatischen Toolchain-Download):
 
 ```sh
-curl -LO https://go.dev/dl/go1.26.10.linux-amd64.tar.gz
-sha256sum go1.26.10.linux-amd64.tar.gz      # mit dem Wert auf https://go.dev/dl/ vergleichen
-sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.10.linux-amd64.tar.gz
+curl -LO https://go.dev/dl/go1.26.12.linux-amd64.tar.gz
+sha256sum go1.26.12.linux-amd64.tar.gz      # mit dem Wert auf https://go.dev/dl/ vergleichen
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.26.12.linux-amd64.tar.gz
 echo 'export PATH=$PATH:/usr/local/go/bin' | sudo tee /etc/profile.d/go.sh
-. /etc/profile.d/go.sh && go version         # go version go1.26.10 linux/amd64
+. /etc/profile.d/go.sh && go version         # go version go1.26.12 linux/amd64
 ```
 
 Auf arm64-Rechnern `linux-arm64` statt `linux-amd64`.
@@ -363,8 +363,8 @@ Auf einem Rechner **mit** Internet alles Nötige einsammeln:
 ```sh
 git clone https://github.com/KevinGandalf/mpvpn-release && cd mpvpn-release
 go mod vendor                                    # Abhängigkeiten nach ./vendor
-curl -LO https://go.dev/dl/go1.26.10.linux-amd64.tar.gz
-cd .. && tar czf mpvpn-offline.tgz mpvpn-release go1.26.10.linux-amd64.tar.gz
+curl -LO https://go.dev/dl/go1.26.12.linux-amd64.tar.gz
+cd .. && tar czf mpvpn-offline.tgz mpvpn-release go1.26.12.linux-amd64.tar.gz
 ```
 
 Auf dem Rechner **ohne** Internet Go wie in [2.2](#22-debian-ubuntu) aus dem Archiv installieren und bauen:
@@ -380,7 +380,7 @@ make build VERSION=2026.11.30.2
 |---|---|---|
 | `go: command not found` | Go fehlt oder nicht im `PATH` | [Kapitel 2](#2-voraussetzungen-zum-bauen); nach Tarball-Installation neu anmelden oder `. /etc/profile.d/go.sh` |
 | `go.mod requires go >= 1.26.3 (running go 1.2x; GOTOOLCHAIN=local)` | Go zu alt, automatischer Download aus | `export GOTOOLCHAIN=auto` oder Go 1.26 installieren |
-| `go: downloading go1.26.10 … dial tcp … timeout` | kein Zugang zu proxy.golang.org | Proxy setzen (`HTTPS_PROXY`) oder [Kapitel 11](#11-ohne-internet-bauen) |
+| `go: downloading go1.26.12 … dial tcp … timeout` | kein Zugang zu proxy.golang.org | Proxy setzen (`HTTPS_PROXY`) oder [Kapitel 11](#11-ohne-internet-bauen) |
 | `verifying …: checksum mismatch` | Abhängigkeit verändert oder Cache defekt | `go clean -modcache`, erneut `go mod download`; bleibt es, nicht bauen und melden |
 | `date: illegal option -- d` (macOS, ältere Makefiles) | BSD-`date` | aktuelles Makefile verwenden (nutzt `date -r` als Ersatz) |
 | `exec format error` beim Start | für falsches System gebaut (z. B. Mac-Programm auf Linux) | `GOOS=linux GOARCH=amd64 make build` (bzw. `arm64`) |
