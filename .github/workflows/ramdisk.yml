@@ -121,8 +121,10 @@ jobs:
              CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "ramdisk/rel/mpvpn-knock-${t%/*}-${t#*/}" ./cmd/mpvpn-knock
              CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.version=$V" -o "ramdisk/rel/mpvpn-obfs-${t%/*}-${t#*/}" ./cmd/mpvpn-obfs; done)
           cp dist/mpvpn-x86_64.iso rel/
-          prev=$(gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.createdAt) | reverse | .[0].tagName // ""')
+          # publishedAt, not createdAt: createdAt is the date of the target
+          # commit, so several releases of the same commit tie.
+          prev=$(gh release list --limit 100 --json tagName,publishedAt,isDraft \
+            --jq '[.[] | select(.isDraft | not) | select(.tagName | test("^v[0-9]"))] | sort_by(.publishedAt) | reverse | .[0].tagName // ""')
           if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
             git log --no-merges -n 60 --format="- %s" "$prev..HEAD" > rel/changelog.txt
           else
@@ -177,6 +179,10 @@ jobs:
                  dist/BOOTSUMS rel/mpvpn-pro-linux-amd64 rel/manifest.json rel/mpvpn-pro-linux-amd64.cdx.json rel/mpvpn-knock-* rel/mpvpn-obfs-*)
           for f in dist/SHA256SUMS.sig dist/BOOTSUMS.sig rel/manifest.json.sig; do [ -f "$f" ] && files+=("$f"); done
           gh release create "$tag" --target "$GITHUB_SHA" --title "MPVPN image $V" --notes-file notes.md --latest "${files[@]}"
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | test("^(image-|v[0-9])"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
-          while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          # Keep the 10 newest. A release whose tag is already gone makes
+          # --cleanup-tag fail (HTTP 422), so delete it without the tag then.
+          gh release list --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^(image-|v[0-9])"))] | sort_by(.publishedAt // "") | reverse | .[10:] | .[].tagName' |
+          while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag || gh release delete "$old" --yes
+          done
