@@ -66,6 +66,11 @@ var settingNeedsRestart = map[string]bool{
 	"rw_wg_dns":          false,
 	"rw_wg_keepalive":    false,
 	"rw_wg_lan":          false,
+	"rw_h3":              false,
+	"rw_h3_port":         false,
+	"rw_h3_domain":       false,
+	"rw_h3_masquerade":   false,
+	"rw_h3_https":        false,
 	"mgmt_wg_endpoint":   false,
 	"mgmt_wg_lan":        false,
 	"update_auto":        false,
@@ -83,8 +88,10 @@ var settingNeedsRestart = map[string]bool{
 	"clients_notify_url": false,
 }
 
+var hostnameRE = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -326,6 +333,41 @@ func ApplySetting(c *Config, key, val string) error {
 		} else {
 			c.RoadWarrior.LANAccess = val == "yes"
 		}
+	case "rw_h3", "rw_h3_https":
+		if val != "yes" && val != "no" {
+			return fmt.Errorf("%s: yes or no", key)
+		}
+		if key == "rw_h3" {
+			c.RoadWarrior.HTTP3.Enabled = val == "yes"
+		} else {
+			on := val == "yes"
+			c.RoadWarrior.HTTP3.HTTPS = &on
+		}
+	case "rw_h3_port":
+		n, err := strconv.Atoi(val)
+		if err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("rw_h3_port: 1 to 65535")
+		}
+		c.RoadWarrior.HTTP3.Port = n
+	case "rw_h3_domain":
+		if val == "none" {
+			val = ""
+		}
+		if val != "" && !hostnameRE.MatchString(val) {
+			return fmt.Errorf("rw_h3_domain: a DNS name such as home.example.org (none = self-signed)")
+		}
+		c.RoadWarrior.HTTP3.Domain = strings.ToLower(val)
+	case "rw_h3_masquerade":
+		if val == "builtin" {
+			val = ""
+		}
+		if val != "" && !strings.HasPrefix(val, "https://") && !strings.HasPrefix(val, "http://") && !strings.HasPrefix(val, "/") {
+			return fmt.Errorf("rw_h3_masquerade: an https:// URL, a directory (/…) or builtin")
+		}
+		if strings.ContainsAny(val, " \t\n") {
+			return fmt.Errorf("rw_h3_masquerade: no spaces")
+		}
+		c.RoadWarrior.HTTP3.Masquerade = val
 	case "rw_wg_port":
 		n, err := strconv.Atoi(val)
 		if err != nil || n < 1 || n > 65535 {
@@ -624,6 +666,22 @@ func SettingValue(c *Config, key string) string {
 			return "yes"
 		}
 		return "no"
+	case "rw_h3":
+		if c.RoadWarrior.HTTP3.Enabled {
+			return "yes"
+		}
+		return "no"
+	case "rw_h3_https":
+		if c.RoadWarrior.HTTP3.HTTPSOn() {
+			return "yes"
+		}
+		return "no"
+	case "rw_h3_port":
+		return strconv.Itoa(c.RoadWarrior.HTTP3.WithDefaults().Port)
+	case "rw_h3_domain":
+		return c.RoadWarrior.HTTP3.Domain
+	case "rw_h3_masquerade":
+		return c.RoadWarrior.HTTP3.Masquerade
 	case "rw_wg_port":
 		return strconv.Itoa(c.RoadWarrior.WithDefaults().Port)
 	case "rw_wg_address":

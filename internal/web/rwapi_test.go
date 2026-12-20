@@ -55,3 +55,45 @@ func TestRoadWarriorAPI(t *testing.T) {
 		t.Fatalf("delete: %d %s", rr.Code, rr.Body)
 	}
 }
+
+type fakeH3 struct{}
+
+func (fakeH3) Status() map[string]any { return map[string]any{"running": true, "fingerprint": "ab12"} }
+func (fakeH3) Fingerprint() string    { return "ab12" }
+
+func TestRoadWarriorHTTP3API(t *testing.T) {
+	s := testAdmin(t)
+	s.rw = mgmtwg.NewOn(mgmtwg.RWInterface)
+	s.h3 = fakeH3{}
+	if rr := call(t, s.handleRW, "PUT", "/api/roadwarrior", `{"rw_h3_masquerade":"ftp://x"}`); rr.Code != 400 {
+		t.Fatalf("bad masquerade: %d", rr.Code)
+	}
+	if rr := call(t, s.handleRW, "PUT", "/api/roadwarrior", `{"rw_wg":"yes","rw_wg_endpoint":"home.example.org:51831","rw_h3":"yes","rw_h3_domain":"none","rw_h3_masquerade":"https://www.example.org"}`); rr.Code != 200 {
+		t.Fatalf("save: %d %s", rr.Code, rr.Body)
+	}
+	rr := call(t, s.handleRWDevices, "POST", "/api/roadwarrior/devices", `{"name":"Pixel"}`)
+	body := rr.Body.String()
+	for _, want := range []string{`"h3_link":"hysteria2://`, "@home.example.org:443/?insecure=1\\u0026pinSHA256=ab12#Pixel", `"h3_qr":"data:image/png`} {
+		if rr.Code != 200 || !strings.Contains(body, want) {
+			t.Fatalf("device lacks %q: %s", want, body)
+		}
+	}
+	old := mgmtwg.RWH3Hashes(s.store)["Pixel"]
+	rr = call(t, s.handleRWH3Link, "POST", "/api/roadwarrior/h3link", `{"name":"Pixel"}`)
+	if rr.Code != 200 || mgmtwg.RWH3Hashes(s.store)["Pixel"] == old {
+		t.Fatalf("new link: %d %s", rr.Code, rr.Body)
+	}
+	if rr := call(t, s.handleRWH3Link, "POST", "/api/roadwarrior/h3link", `{"name":"nobody"}`); rr.Code != 404 {
+		t.Fatalf("unknown device: %d", rr.Code)
+	}
+	// with a domain: real certificate, no pin
+	call(t, s.handleRW, "PUT", "/api/roadwarrior", `{"rw_h3_domain":"vpn.example.org"}`)
+	rr = call(t, s.handleRWH3Link, "POST", "/api/roadwarrior/h3link", `{"name":"Pixel"}`)
+	if !strings.Contains(rr.Body.String(), "@vpn.example.org:443/?sni=vpn.example.org#Pixel") || strings.Contains(rr.Body.String(), "pinSHA256") {
+		t.Fatalf("domain link: %s", rr.Body)
+	}
+	rr = call(t, s.handleRW, "GET", "/api/roadwarrior", "")
+	if !strings.Contains(rr.Body.String(), `"with_password":["Pixel"]`) || !strings.Contains(rr.Body.String(), `"rw_h3_masquerade":"https://www.example.org"`) {
+		t.Fatalf("get: %s", rr.Body)
+	}
+}

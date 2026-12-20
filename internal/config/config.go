@@ -147,7 +147,36 @@ type RoadWarriorConfig struct {
 	// LANAccess: devices may also reach the LAN (default false: only the
 	// tunnel and DNS on the box).
 	LANAccess bool `yaml:"lan_access,omitempty"`
+	// HTTP3: the same devices hidden as HTTPS (QUIC on UDP 443, Hysteria-2
+	// compatible) with a real certificate and a masquerade website.
+	HTTP3 HTTP3Config `yaml:"http3,omitempty"`
 }
+
+// HTTP3Config is the road-warrior access hidden as HTTP/3 (internal/hy2).
+type HTTP3Config struct {
+	Enabled bool `yaml:"enabled"`
+	Port    int  `yaml:"port,omitempty"` // UDP (QUIC) and TCP (HTTPS), default 443
+	// Domain for the Let's Encrypt certificate (DynDNS name pointing at the
+	// box; TCP 443 must reach the box for the ACME check). Empty: self-signed,
+	// the links then carry the certificate pin.
+	Domain string `yaml:"domain,omitempty"`
+	// Masquerade: website for everyone without a login – empty (built-in
+	// page), a directory, or an https:// URL that is reverse-proxied.
+	Masquerade string `yaml:"masquerade,omitempty"`
+	// HTTPS: also serve the website over TCP (default true; ACME needs it).
+	HTTPS *bool `yaml:"https,omitempty"`
+}
+
+// WithDefaults fills the port.
+func (h HTTP3Config) WithDefaults() HTTP3Config {
+	if h.Port == 0 {
+		h.Port = 443
+	}
+	return h
+}
+
+// HTTPSOn: the website is also served over TCP (default true).
+func (h HTTP3Config) HTTPSOn() bool { return h.HTTPS == nil || *h.HTTPS }
 
 // WithDefaults fills port, address, MTU and keepalive.
 func (r RoadWarriorConfig) WithDefaults() RoadWarriorConfig {

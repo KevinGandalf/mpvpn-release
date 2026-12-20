@@ -157,14 +157,16 @@ func TestGuardVLANs(t *testing.T) {
 }
 
 func TestGuardRoadWarrior(t *testing.T) {
-	g := InputGuard{TCP: []int{8443, 22}, UDP: []int{53}, AdminPort: 8443, RoadWarrior: "mpvpn-rw", InboundUDP: []int{51831, 51830}}
+	g := InputGuard{TCP: []int{8443, 22}, UDP: []int{53}, AdminPort: 8443, RoadWarrior: "mpvpn-rw", InboundUDP: []int{51831, 51830, 443}, InboundTCP: []int{443}}
 	r := guardRuleset("mpvpn0", g)
 	for _, want := range []string{
 		`iifname "mpvpn-rw" udp dport 53 accept`,
 		`iifname "mpvpn-rw" drop`,
 		`iifname "mpvpn-rw" oifname != "mpvpn0" drop`,
 		`oifname "mpvpn-rw" iifname != "mpvpn0" drop`,
-		`fib daddr type local udp dport { 51830, 51831 } meta mark set 0x6d7076`,
+		`fib daddr type local udp dport { 443, 51830, 51831 } meta mark set 0x6d7076`,
+		`fib daddr type local tcp dport { 443 } meta mark set 0x6d7076`,
+		`meta mark 0 ct mark 0x6d7076 meta mark set ct mark`,
 	} {
 		if !strings.Contains(r, want) {
 			t.Errorf("ruleset lacks %q:\n%s", want, r)

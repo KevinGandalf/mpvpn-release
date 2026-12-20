@@ -152,3 +152,30 @@ func TestRWTunnelEndToEnd(t *testing.T) {
 		t.Fatal("interface still there after disable")
 	}
 }
+
+func TestH3PasswordAndLink(t *testing.T) {
+	db := newMem()
+	c, _ := RWFromSettings(db, RWOptions{Enabled: true, Port: RWPort, Address: RWAddress})
+	if _, err := RWNewH3Password(db, "ghost"); err == nil {
+		t.Fatal("password for an unknown device")
+	}
+	RWAddPeer(db, c, "Pixel 9")
+	pw, err := RWNewH3Password(db, "Pixel 9")
+	if err != nil || len(pw) < 20 {
+		t.Fatal(pw, err)
+	}
+	if h := RWH3Hashes(db)["Pixel 9"]; h != H3Hash(pw) || strings.Contains(db.sec[h3Secret], pw) {
+		t.Fatal("only the hash may be stored")
+	}
+	l := H3Link("Pixel 9", pw, "home.example.org", 443, "home.example.org", "")
+	if l != "hysteria2://"+pw+"@home.example.org:443/?sni=home.example.org#Pixel%209" {
+		t.Fatal(l)
+	}
+	if l := H3Link("x", pw, "1.2.3.4", 8443, "", "ab12"); !strings.Contains(l, "insecure=1") || !strings.Contains(l, "pinSHA256=ab12") {
+		t.Fatal(l)
+	}
+	RWRemovePeer(db, "Pixel 9")
+	if len(RWH3Hashes(db)) != 0 {
+		t.Fatal("hash kept after remove")
+	}
+}

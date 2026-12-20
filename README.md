@@ -48,7 +48,7 @@ license server. Releases (binaries and boot images) are on the
 | Supply chain | reproducible builds, govulncheck, pinned actions and modules, CycloneDX SBOM, offline root signing key – [docs/supply-chain.md](docs/supply-chain.md) |
 | Mac client | `mpvpn-obfs`: WireGuard app on a Mac/laptop → HTTPS to your obfuscation relay – [docs/obfuscation-mac.md](docs/obfuscation-mac.md) |
 | Remote access | optional management WireGuard: admin UI/SSH from outside only through an own tunnel, per-device keys + QR, optional LAN lock – [docs/management-wireguard.md](docs/management-wireguard.md) |
-| Road warrior | WireGuard access for own phones/laptops on the move (4G/5G): full tunnel through the box and its uplinks, preshared key per device, MTU 1280, QR code/file download, `-rw-add` – [docs/roadwarrior.md](docs/roadwarrior.md) |
+| Road warrior | WireGuard access for own phones/laptops on the move (4G/5G): full tunnel through the box and its uplinks, preshared key per device, MTU 1280, QR code/file download, `-rw-add`; optionally hidden as HTTPS: HTTP/3 on 443 with a real certificate and a masquerade website, Hysteria-2-compatible (sing-box, Shadowrocket, Stash, Hiddify) – [docs/roadwarrior.md](docs/roadwarrior.md) |
 | Rotation | switch active uplinks from a pool and WireGuard servers, manual or automatic with jitter – [docs/rotation.md](docs/rotation.md) |
 | Paranoid mode | short-interval dead-man switch kept alive by knocks on IMAP/IMAPS/SMTP/DNS that look like failed logins, see [docs/paranoid.md](docs/paranoid.md) |
 | Signed updates | signed releases fetched from GitHub (no account, no machine ID), signed manifest + changelog, notice in admin UI/CLI/login, optional `updates.auto_apply` (binary or RAM-disk image), see [docs/updates.md](docs/updates.md) |

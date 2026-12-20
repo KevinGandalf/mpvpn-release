@@ -81,6 +81,7 @@ func main() {
 	rwAdd := flag.String("rw-add", "", "road-warrior access: add a device (phone, laptop) and print its WireGuard file")
 	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
 	rwList := flag.Bool("rw-list", false, "road-warrior access: show the server and its devices")
+	rwLink := flag.String("rw-link", "", "road-warrior access: new HTTP/3 password for a device, print its hysteria2:// link")
 	updWatch := flag.String("update-watch", "", "internal: rollback watchdog after a binary update (run from the previous binary)")
 	ipsecAdd := flag.String("ipsec-add", "", "IPsec/IKEv2: add or replace the uplink NAME from an [IKEv2] profile on stdin (docs/ipsec-ikev2.md)")
 	provLocations := flag.String("provider-locations", "", "provider assistant: list countries and cities (nordvpn, pia, mullvad, ivpn, azirevpn, surfshark) – docs/anbieter-assistent.md")
@@ -126,8 +127,8 @@ func main() {
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {
 		os.Exit(runMgmtCLI(*cfgPath, *mgmtAdd, *mgmtRemove, *mgmtList))
 	}
-	if *rwAdd != "" || *rwRemove != "" || *rwList {
-		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwList))
+	if *rwAdd != "" || *rwRemove != "" || *rwLink != "" || *rwList {
+		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwLink, *rwList))
 	}
 	if *updWatch != "" {
 		os.Exit(runUpdateWatch(*updWatch))
@@ -456,12 +457,16 @@ func main() {
 	// Road-warrior access: own devices on the move (4G/5G) send all their
 	// traffic through the box and its uplinks; same server, own interface.
 	var mgmt, rw *mgmtwg.Server
+	var h3 *h3Access
 	if db != nil {
 		mgmt = mgmtwg.New()
 		applyMgmt(mgmt, cfg, db)
 		rw = mgmtwg.NewOn(mgmtwg.RWInterface)
 		applyRW(rw, cfg, db)
+		h3 = &h3Access{}
+		h3.apply(cfg, db)
 		_ = stack.SetInputGuard(inputGuard(cfg, dnsCfg.Local))
+		defer h3.Close()
 		defer mgmt.Close()
 		defer rw.Close()
 	}
@@ -623,6 +628,7 @@ func main() {
 			Rotation:     rotator,
 			Mgmt:         mgmt,
 			RoadWarrior:  rw,
+			HTTP3:        h3Iface(h3),
 			ObfsBuiltIn:  obfsBuiltIn,
 			ObfsPin:      func() string { return obfsPin() },
 			OnPanic: func() error {
@@ -683,6 +689,7 @@ func main() {
 				}
 				applyMgmt(mgmt, &live, db)
 				applyRW(rw, &live, db)
+				h3.apply(&live, db)
 				netRT.Apply(&live)
 				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())

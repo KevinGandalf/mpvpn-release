@@ -128,10 +128,12 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/mgmtwg': (b) => b.mgmt_wg_lan === 'no' && b.mgmt_wg === 'no' ? [400, { error: 'the admin UI can only be locked to the management tunnel when it is on and has at least one device' }] : [200, { status: 'saved' }],
       'POST /api/mgmtwg/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.77.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.77.3/32\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
       'DELETE /api/mgmtwg/devices': () => [200, { status: 'removed' }],
-      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no' },
-        status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] } }],
+      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes' },
+        status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] },
+        h3: { running: true, fingerprint: 'ab12cd', devices: { 'Pixel <b>': { last_seen: new Date().toISOString(), active: 1 } }, with_password: ['Pixel <b>'] } }],
+      'POST /api/roadwarrior/h3link': (b) => [200, { h3_link: 'hysteria2://pw@home.example.org:443/?insecure=1&pinSHA256=ab12cd#' + b.name, h3_qr: 'data:image/png;base64,AAAA' }],
       'PUT /api/roadwarrior': (b) => b.rw_wg_mtu === '900' ? [400, { error: 'rw_wg_mtu: 1280 to 1420' }] : [200, { status: 'saved' }],
-      'POST /api/roadwarrior/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.78.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.78.3/32\nMTU = 1280\n[Peer]\nPresharedKey = cHNr\nAllowedIPs = 0.0.0.0/0, ::/0\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
+      'POST /api/roadwarrior/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.78.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.78.3/32\nMTU = 1280\n[Peer]\nPresharedKey = cHNr\nAllowedIPs = 0.0.0.0/0, ::/0\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false, h3_link: 'hysteria2://pw@home.example.org:443/#' + b.name, h3_qr: 'data:image/png;base64,AAAA' }],
       'DELETE /api/roadwarrior/devices': () => [200, { status: 'removed' }],
       'GET /api/rotation': () => [200, { state: { enabled: true, auto: false, pool: ['mullvad-fra', 'ivpn-fra', 'surfshark-ovpn'], active: ['mullvad-fra'], count: 1, order: 'random', unit: 'uplink',
         groups: { 'mullvad-fra': 'mullvad', 'ivpn-fra': 'ivpn', 'surfshark-ovpn-ber': 'surfshark' },
@@ -533,9 +535,14 @@ function load(file, url, routes, lang = 'de') {
       d.getElementById('rw-mtu').value = '1280'; d.getElementById('rw-dns').value = ''; d.getElementById('rw-save').click(); await tick(60);
       const rp = sent.filter(x => x.p === '/api/roadwarrior' && x.m === 'PUT').pop();
       ok(rp && rp.body.rw_wg === 'yes' && rp.body.rw_wg_dns === 'box' && rp.body.rw_wg_lan === 'no' && rp.body.rw_wg_endpoint === 'home.example.org', 'road warrior: settings saved, empty DNS = box');
+      ok(rp && rp.body.rw_h3 === 'yes' && rp.body.rw_h3_domain === 'none' && rp.body.rw_h3_masquerade === 'builtin' && rp.body.rw_h3_port === '443', 'road warrior: HTTP/3 settings saved, empty = self-signed/built-in');
+      ok(/ab12cd/.test(d.getElementById('rw-body').textContent) && d.querySelector('.rw-h3'), 'road warrior: HTTP/3 pin and link button shown');
       d.getElementById('rw-name').value = 'iPhone'; d.getElementById('rw-add').click(); await tick(150);
       const nb = d.getElementById('rw-new');
       ok(nb && nb.querySelector('img.rw-qr') && /PresharedKey/.test(nb.querySelector('textarea').value) && d.getElementById('rw-dl'), 'road warrior: file with PSK, QR and download shown once');
+      ok(nb.querySelector('img.h3-qr') && /hysteria2:\/\//.test(nb.textContent + [...nb.querySelectorAll('textarea')].map(x => x.value).join()), 'road warrior: new device also gets the HTTP/3 link + QR');
+      d.querySelector('.rw-h3').click(); await tick(150);
+      ok(/pinSHA256=ab12cd/.test([...d.getElementById('rw-h3new').querySelectorAll('textarea')].map(x => x.value).join()), 'road warrior: new HTTP/3 link per device');
       d.querySelector('.rw-del').click(); await tick(60);
       ok(sent.some(x => x.m === 'DELETE' && x.p === '/api/roadwarrior/devices'), 'road warrior: device removable'); }
     // --- Settings grouped (collapsible) + strategy info

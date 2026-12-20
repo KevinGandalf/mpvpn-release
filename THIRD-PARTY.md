@@ -12,6 +12,7 @@ module list with versions is in the CycloneDX SBOM of every release
 | [golang.zx2c4.com/wireguard](https://git.zx2c4.com/wireguard-go) | MIT | WireGuard uplinks, userspace network stack |
 | [github.com/amnezia-vpn/amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) v3 | MIT | AmneziaWG uplinks (patched copy in third_party/amneziawg-go, see MPVPN-PATCH.md) |
 | [github.com/shadowsocks/go-shadowsocks2](https://github.com/shadowsocks/go-shadowsocks2) | Apache-2.0 | tests only (Shadowsocks interop); MPVPN's Shadowsocks is its own code |
+| [github.com/quic-go/quic-go](https://github.com/quic-go/quic-go) | MIT | QUIC and HTTP/3 of the HTTP/3 road-warrior access (Hysteria-2-compatible server is MPVPN's own code) |
 | [gvisor.dev/gvisor](https://github.com/google/gvisor) | Apache-2.0 | userspace network stack (ingress and uplinks) |
 
 ## Data

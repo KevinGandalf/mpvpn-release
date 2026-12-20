@@ -448,7 +448,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
 | `-mgmt-add NAME`, `-mgmt-list`, `-mgmt-remove NAME` | Management-WireGuard: Gerät anlegen (gibt die WireGuard-Datei aus), auflisten, entfernen – [docs/management-wireguard.md](../management-wireguard.md) |
-| `-rw-add NAME`, `-rw-list`, `-rw-remove NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen – [docs/roadwarrior.md](../roadwarrior.md) |
+| `-rw-add NAME`, `-rw-list`, `-rw-remove NAME`, `-rw-link NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen; neuer HTTP/3-Link (hysteria2://) für die Tarnung als HTTPS – [docs/roadwarrior.md](../roadwarrior.md) |
 | `-set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` | VLANs setzen (JSON, ersetzt die Liste der Datei; leer = Datei) – [docs/vlan.md](../vlan.md) |
 | `-set clients_log=no` | Verlauf der Geräteerkennung aus (`clients_discovery`, `clients_scan` ebenso) |
 | `-provider-locations ID`, `-provider-servers ID/LAND[/STADT] [-provider-proto P]` | Anbieter-Assistent: Länder/Städte bzw. Server anzeigen (`nordvpn`, `pia`, `mullvad`, `ivpn`, `azirevpn`, `surfshark`) |

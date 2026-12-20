@@ -2,8 +2,13 @@ package mgmtwg
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -68,7 +73,12 @@ func RWAddPeer(db Store, c Config, name string) (Peer, string, error) {
 }
 
 // RWRemovePeer deletes a road-warrior device; it is locked out at the next apply.
-func RWRemovePeer(db Store, name string) error { return rwSpace.removePeer(db, name) }
+func RWRemovePeer(db Store, name string) error {
+	if err := rwSpace.removePeer(db, name); err != nil {
+		return err
+	}
+	return rwDropH3(db, name)
+}
 
 // RWClientConfig is the wg-quick file for a road-warrior device: everything
 // goes through the tunnel. ::/0 is routed into the tunnel as well although
@@ -99,4 +109,83 @@ func RWClientConfig(c Config, p Peer, priv string) string {
 		fmt.Fprintf(&b, "PersistentKeepalive = %d\n", c.Keepalive)
 	}
 	return b.String()
+}
+
+// HTTP/3 access (internal/hy2): every road-warrior device also has a password
+// for the Hysteria-2-compatible login. The box keeps only its SHA-256 (the
+// password is 128 random bits), so the link is shown once, like the file.
+const h3Secret = "rw_h3_pw"
+
+func h3Hashes(db Store) map[string]string {
+	m := map[string]string{}
+	if v, _ := db.GetSecret(h3Secret); v != "" {
+		_ = json.Unmarshal([]byte(v), &m)
+	}
+	return m
+}
+
+func saveH3(db Store, m map[string]string) error {
+	if len(m) == 0 {
+		return db.SetSecret(h3Secret, "")
+	}
+	b, _ := json.Marshal(m)
+	return db.SetSecret(h3Secret, string(b))
+}
+
+// H3Hash is the stored form of an HTTP/3 password.
+func H3Hash(pw string) string {
+	s := sha256.Sum256([]byte(pw))
+	return hex.EncodeToString(s[:])
+}
+
+// RWNewH3Password gives a device a new HTTP/3 password (the old one stops
+// working at the next apply) and returns it.
+func RWNewH3Password(db Store, name string) (string, error) {
+	found := false
+	for _, p := range RWPeers(db) {
+		found = found || p.Name == name
+	}
+	if !found {
+		return "", fmt.Errorf("device %q not found", name)
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	pw := base64.RawURLEncoding.EncodeToString(b)
+	m := h3Hashes(db)
+	m[name] = H3Hash(pw)
+	return pw, saveH3(db, m)
+}
+
+// RWH3Hashes returns device name → password hash.
+func RWH3Hashes(db Store) map[string]string { return h3Hashes(db) }
+
+func rwDropH3(db Store, name string) error {
+	m := h3Hashes(db)
+	if _, ok := m[name]; !ok {
+		return nil
+	}
+	delete(m, name)
+	return saveH3(db, m)
+}
+
+// H3Link is the share link (hysteria2://) for a device: the apps sing-box,
+// Shadowrocket, Stash, Hiddify, v2rayNG and the Hysteria app import it as text
+// or QR code. host is the public name, sni the certificate name; pin is the
+// SHA-256 of a self-signed certificate ("" with a real one).
+func H3Link(name, pw, host string, port int, sni, pin string) string {
+	if host == "" {
+		host = "YOUR-PUBLIC-ADDRESS"
+	}
+	q := url.Values{}
+	if sni != "" {
+		q.Set("sni", sni)
+	}
+	if pin != "" {
+		q.Set("insecure", "1")
+		q.Set("pinSHA256", pin)
+	}
+	u := url.URL{Scheme: "hysteria2", User: url.User(pw), Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/", RawQuery: q.Encode(), Fragment: name}
+	return u.String()
 }

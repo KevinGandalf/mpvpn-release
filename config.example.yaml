@@ -46,6 +46,12 @@ roadwarrior:
   dns: ""                              # empty: the box (MPVPN's resolver)
   keepalive: 25                        # seconds, -1 = off
   lan_access: false                    # true: devices may reach the LAN too
+  http3:                               # the same devices hidden as HTTPS (HTTP/3, Hysteria-2-compatible)
+    enabled: false
+    port: 443                          # UDP (QUIC) + TCP (HTTPS) – forward both
+    domain: ""                         # Let's Encrypt name; empty: self-signed (links carry the pin)
+    masquerade: ""                     # empty: built-in page, https://… proxied, /dir static files
+    https: true                        # website over TCP too (needed for Let's Encrypt)
 
 logging:
   level: info

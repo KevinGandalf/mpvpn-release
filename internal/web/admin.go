@@ -91,6 +91,7 @@ type AdminServer struct {
 	rotator     *rotation.Rotator
 	mgmt        *mgmtwg.Server
 	rw          *mgmtwg.Server
+	h3          HTTP3Access
 	obfsBuiltIn bool
 	obfsPin     func() string
 	dhcp        *dhcp.Manager
@@ -148,6 +149,8 @@ type AdminConfig struct {
 	Mgmt *mgmtwg.Server
 	// RoadWarrior is the road-warrior WireGuard access (nil: no admin database).
 	RoadWarrior *mgmtwg.Server
+	// HTTP3 is the road-warrior access hidden as HTTP/3 (nil: none).
+	HTTP3 HTTP3Access
 	// ObfsBuiltIn: this binary contains obfuscation (-tags obfs).
 	ObfsBuiltIn bool
 	// ObfsPin: certificate fingerprint of the running relay ("" = none/ACME).
@@ -199,6 +202,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		rotator:        cfg.Rotation,
 		mgmt:           cfg.Mgmt,
 		rw:             cfg.RoadWarrior,
+		h3:             cfg.HTTP3,
 		obfsBuiltIn:    cfg.ObfsBuiltIn,
 		obfsPin:        cfg.ObfsPin,
 		dhcp:           cfg.DHCP,
@@ -310,6 +314,7 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/mgmtwg/devices", s.handleMgmtDevices)
 	mux.HandleFunc("/api/roadwarrior", s.handleRW)
 	mux.HandleFunc("/api/roadwarrior/devices", s.handleRWDevices)
+	mux.HandleFunc("/api/roadwarrior/h3link", s.handleRWH3Link)
 	mux.HandleFunc("/api/rotation/now", s.handleRotationNow)
 	mux.HandleFunc("/api/rotation/peers", s.handleRotationPeers)
 	mux.HandleFunc("/api/obfuscation", s.handleObfuscation)

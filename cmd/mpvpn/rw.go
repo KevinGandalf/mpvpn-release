@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"syscall"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	mpvcrypto "github.com/KevinGandalf/mpvpn-Full/internal/crypto"
+	"github.com/KevinGandalf/mpvpn-Full/internal/hy2"
 	"github.com/KevinGandalf/mpvpn-Full/internal/mgmtwg"
 	"github.com/KevinGandalf/mpvpn-Full/internal/stack"
 	"github.com/KevinGandalf/mpvpn-Full/internal/store"
@@ -62,10 +64,16 @@ func guardRW(g *stack.InputGuard, c *config.Config) {
 		g.RoadWarrior, g.RoadWarriorLAN = mgmtwg.RWInterface, r.LANAccess
 		g.InboundUDP = append(g.InboundUDP, r.Port)
 	}
+	if h, on := c.RoadWarrior.HTTP3.WithDefaults(), c.RoadWarrior.Enabled && c.RoadWarrior.HTTP3.Enabled; on {
+		g.InboundUDP = append(g.InboundUDP, h.Port)
+		if h.HTTPSOn() {
+			g.InboundTCP = append(g.InboundTCP, h.Port)
+		}
+	}
 }
 
-// runRWCLI: mpvpn-pro -rw-add NAME | -rw-list | -rw-remove NAME
-func runRWCLI(cfgPath, add, remove string, list bool) int {
+// runRWCLI: mpvpn-pro -rw-add NAME | -rw-list | -rw-remove NAME | -rw-link NAME
+func runRWCLI(cfgPath, add, remove, link string, list bool) int {
 	cfg, err := config.LoadWithPassword(cfgPath, config.PasswordFromEnv(cfgPath))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)
@@ -109,6 +117,23 @@ func runRWCLI(cfgPath, add, remove string, list bool) int {
 		if cfg.RoadWarrior.Endpoint == "" {
 			fmt.Fprintln(os.Stderr, "note: no public name set – mpvpn-pro -set rw_wg_endpoint=home.example.org, or edit Endpoint in the file")
 		}
+		if cfg.RoadWarrior.HTTP3.Enabled {
+			if l, err := h3CLILink(cfg, db, p.Name); err == nil {
+				fmt.Fprintln(os.Stderr, "HTTP/3 (Hysteria 2) link, shown once:\n"+l)
+			}
+		}
+		changed = true
+	case link != "":
+		l, err := h3CLILink(cfg, db, link)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		_ = db.LogAudit("create", "rw_h3", link, "HTTP/3 password issued from the shell")
+		fmt.Println(l)
+		if !cfg.RoadWarrior.HTTP3.Enabled {
+			fmt.Fprintln(os.Stderr, "note: the HTTP/3 access is off – mpvpn-pro -set rw_h3=yes")
+		}
 		changed = true
 	case remove != "":
 		if err := mgmtwg.RWRemovePeer(db, remove); err != nil {
@@ -123,13 +148,19 @@ func runRWCLI(cfgPath, add, remove string, list bool) int {
 		pub, _ := mgmtwg.PublicKey(rc.PrivateKey)
 		fmt.Printf("road-warrior access: %v, UDP %d, %s, MTU %d, LAN access: %v\nbox key: %s\n", r.Enabled, r.Port, r.Address, r.MTU, r.LANAccess, pub)
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "DEVICE\tADDRESS\tPSK\tADDED")
+		h := cfg.RoadWarrior.HTTP3.WithDefaults()
+		fmt.Printf("http3 access: %v, UDP/TCP %d, domain %q, masquerade %q\n", h.Enabled, h.Port, h.Domain, h.Masquerade)
+		hs := mgmtwg.RWH3Hashes(db)
+		fmt.Fprintln(tw, "DEVICE\tADDRESS\tPSK\tHTTP/3\tADDED")
 		for _, p := range mgmtwg.RWPeers(db) {
-			psk := "no"
+			psk, h3 := "no", "no"
 			if p.PSK != "" {
 				psk = "yes"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.Name, p.IP, psk, p.Created.Format(time.DateOnly))
+			if hs[p.Name] != "" {
+				h3 = "yes"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.Name, p.IP, psk, h3, p.Created.Format(time.DateOnly))
 		}
 		tw.Flush()
 	}
@@ -139,4 +170,25 @@ func runRWCLI(cfgPath, add, remove string, list bool) int {
 		}
 	}
 	return 0
+}
+
+// h3CLILink issues a new HTTP/3 password for a device and returns its link.
+func h3CLILink(cfg *config.Config, db *store.Store, name string) (string, error) {
+	pw, err := mgmtwg.RWNewH3Password(db, name)
+	if err != nil {
+		return "", err
+	}
+	h := cfg.RoadWarrior.HTTP3.WithDefaults()
+	host, pin := h.Domain, ""
+	if host == "" {
+		host = cfg.RoadWarrior.Endpoint
+		if hh, _, err := net.SplitHostPort(host); err == nil {
+			host = hh
+		}
+		o, _ := h3Options(cfg)
+		if pin = hy2.PinFromCache(o.CacheDir); pin == "" {
+			fmt.Fprintln(os.Stderr, "note: no certificate yet (start the HTTP/3 access first) – the link lacks the pin")
+		}
+	}
+	return mgmtwg.H3Link(name, pw, host, h.Port, h.Domain, pin), nil
 }

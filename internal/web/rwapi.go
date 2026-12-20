@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -19,8 +20,16 @@ import (
 //	PUT    /api/roadwarrior                 settings (rw_wg, _port, _address, _endpoint, _mtu, _dns, _keepalive, _lan) – live
 //	POST   /api/roadwarrior/devices         {"name"} → new device: WireGuard file + QR code (shown once)
 //	DELETE /api/roadwarrior/devices?name=…  remove a device
+//	POST   /api/roadwarrior/h3link          {"name"} → new HTTP/3 password: hysteria2:// link + QR (shown once)
 
-var rwKeys = []string{"rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan"}
+var rwKeys = []string{"rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan",
+	"rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https"}
+
+// HTTP3Access is the running HTTP/3 access (cmd/mpvpn).
+type HTTP3Access interface {
+	Status() map[string]any
+	Fingerprint() string
+}
 
 func (s *AdminServer) rwReady(w http.ResponseWriter) bool {
 	if s.rw == nil {
@@ -68,7 +77,18 @@ func (s *AdminServer) handleRW(w http.ResponseWriter, r *http.Request) {
 			ps.PSK = "" // never sent to the browser
 			st.Peers = append(st.Peers, ps)
 		}
-		jsonOK(w, map[string]any{"settings": set, "status": st, "capture": cur.TUN.CaptureDefault})
+		out := map[string]any{"settings": set, "status": st, "capture": cur.TUN.CaptureDefault}
+		if s.h3 != nil {
+			h3 := s.h3.Status()
+			hs := mgmtwg.RWH3Hashes(s.store)
+			names := []string{}
+			for n := range hs {
+				names = append(names, n)
+			}
+			h3["with_password"] = names
+			out["h3"] = h3
+		}
+		jsonOK(w, out)
 	case http.MethodPut:
 		var req map[string]string
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
@@ -147,7 +167,15 @@ func (s *AdminServer) handleRWDevices(w http.ResponseWriter, r *http.Request) {
 		if s.OnConfigChange != nil {
 			s.OnConfigChange()
 		}
-		jsonOK(w, map[string]any{"device": p, "config": file, "qr": qr, "endpoint_missing": o.Endpoint == ""})
+		out := map[string]any{"device": p, "config": file, "qr": qr, "endpoint_missing": o.Endpoint == ""}
+		if cur.RoadWarrior.HTTP3.Enabled {
+			if l, err := s.newH3Link(cur, p.Name); err == nil {
+				for k, v := range l {
+					out[k] = v
+				}
+			}
+		}
+		jsonOK(w, out)
 	case http.MethodDelete:
 		name := r.URL.Query().Get("name")
 		if err := mgmtwg.RWRemovePeer(s.store, name); err != nil {
@@ -169,4 +197,58 @@ func overlap(a, b string) bool {
 	pa, err1 := netip.ParsePrefix(a)
 	pb, err2 := netip.ParsePrefix(b)
 	return err1 == nil && err2 == nil && pa.Masked().Overlaps(pb.Masked())
+}
+
+// newH3Link gives a device a new HTTP/3 password and returns its link + QR.
+func (s *AdminServer) newH3Link(cur *config.Config, name string) (map[string]any, error) {
+	pw, err := mgmtwg.RWNewH3Password(s.store, name)
+	if err != nil {
+		return nil, err
+	}
+	h := cur.RoadWarrior.HTTP3.WithDefaults()
+	host := h.Domain
+	if host == "" {
+		host = cur.RoadWarrior.Endpoint
+		if hh, _, err := net.SplitHostPort(host); err == nil {
+			host = hh
+		}
+	}
+	pin := ""
+	if h.Domain == "" && s.h3 != nil {
+		pin = s.h3.Fingerprint()
+	}
+	link := mgmtwg.H3Link(name, pw, host, h.Port, h.Domain, pin)
+	qr := ""
+	if png, err := qrcode.Encode(link, qrcode.Medium, 300); err == nil {
+		qr = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	}
+	_ = s.store.LogAudit("create", "rw_h3", name, "HTTP/3 password issued")
+	if s.OnConfigChange != nil {
+		s.OnConfigChange()
+	}
+	return map[string]any{"h3_link": link, "h3_qr": qr, "h3_pin_missing": h.Domain == "" && pin == "", "h3_host_missing": host == ""}, nil
+}
+
+func (s *AdminServer) handleRWH3Link(w http.ResponseWriter, r *http.Request) {
+	if !s.rwReady(w) {
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	_, cur := s.rwSettings()
+	out, err := s.newH3Link(cur, strings.TrimSpace(req.Name))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	jsonOK(w, out)
 }

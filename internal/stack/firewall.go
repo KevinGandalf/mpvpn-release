@@ -69,6 +69,11 @@ type InputGuard struct {
 	// a strict rp_filter in capture mode does not drop handshakes that come
 	// from the internet (their source would route into the tunnel).
 	InboundUDP []int
+	// InboundTCP are TCP ports of services on the box that answer the
+	// internet (the HTTPS side of the HTTP/3 access). Like InboundUDP their
+	// connections are marked, and the box's replies get the mark back in
+	// output, so they leave over the WAN instead of into the tunnel.
+	InboundTCP []int
 }
 
 // ifset is an nftables anonymous set of interface names.
@@ -190,10 +195,16 @@ func guardRuleset(tunName string, g InputGuard) string {
 	if g.BlockDoH {
 		fmt.Fprintf(&b, "\tset doh4 { type ipv4_addr; flags interval; elements = { %s } }\n", strings.Join(DoHAddrs, ", "))
 	}
-	if u := portSet(g.InboundUDP); u != "" {
+	if u, tc := portSet(g.InboundUDP), portSet(g.InboundTCP); u != "" || tc != "" {
 		b.WriteString("\tchain premangle {\n\t\ttype filter hook prerouting priority mangle; policy accept;\n")
-		fmt.Fprintf(&b, "\t\tfib daddr type local udp dport { %s } meta mark set 0x%x ct mark set 0x%x comment \"own WireGuard servers: pass rp_filter in capture mode\"\n", u, PolicyMark, PolicyMark)
+		if u != "" {
+			fmt.Fprintf(&b, "\t\tfib daddr type local udp dport { %s } meta mark set 0x%x ct mark set 0x%x comment \"own servers (WireGuard, HTTP/3): pass rp_filter in capture mode\"\n", u, PolicyMark, PolicyMark)
+		}
+		if tc != "" {
+			fmt.Fprintf(&b, "\t\tfib daddr type local tcp dport { %s } meta mark set 0x%x ct mark set 0x%x comment \"own servers (HTTPS): pass rp_filter in capture mode\"\n", tc, PolicyMark, PolicyMark)
+		}
 		b.WriteString("\t}\n")
+		fmt.Fprintf(&b, "\tchain outmark {\n\t\ttype route hook output priority mangle; policy accept;\n\t\tmeta mark 0 ct mark 0x%x meta mark set ct mark comment \"replies of the own servers leave over the WAN\"\n\t}\n", PolicyMark)
 	}
 	if g.BlockDoT || g.BlockDoH || len(g.Isolated) > 0 || g.RoadWarrior != "" {
 		b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority -5; policy accept;\n")
