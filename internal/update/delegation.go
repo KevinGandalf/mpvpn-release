@@ -37,7 +37,8 @@ type Delegation struct {
 }
 
 // revokedSubkeys: certificate ids that must no longer be accepted.
-var revokedSubkeys = []string{}
+// ci-2026: private key exposed on 2026-12-20, replaced by ci-2026b.
+var revokedSubkeys = []string{"ci-2026"}
 
 // now is replaced in tests.
 var now = time.Now

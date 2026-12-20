@@ -13,7 +13,7 @@ import (
 // releaseKeyB64 verifies release binaries and the RAM-disk SHA256SUMS.sig.
 // The private half is the CI secret MPVPN_SIGNING_KEY (or a certified
 // subkey, see delegation.go).
-var releaseKeyB64 = "a7PFf9oOYSdC9I0J4I/7B5fAxgTd6kKQ/LMtJ2hS3Gk="
+var releaseKeyB64 = "Yb+o1jQWJ2KyMpVLMfliIluGVWWPWef3bPuAhYibLBM="
 
 // ReleaseKey returns the embedded release verification key.
 func ReleaseKey() (ed25519.PublicKey, error) {
