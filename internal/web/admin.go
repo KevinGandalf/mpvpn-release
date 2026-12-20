@@ -277,6 +277,8 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/network/scan", s.handleNetworkScan)
 	mux.HandleFunc("/api/network/history", s.handleNetworkHistory)
 	mux.HandleFunc("/api/network/settings", s.handleNetworkSettings)
+	mux.HandleFunc("/api/network/device-uplink", s.handleDeviceUplink)
+	mux.HandleFunc("/api/network/known", s.handleNetworkKnown)
 	mux.HandleFunc("/api/vlans", s.handleVLANs)
 	mux.HandleFunc("/api/providers", s.handleProviders)
 	mux.HandleFunc("/api/providers/account", s.handleProviderAccount)
@@ -925,6 +927,8 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Panic    bool             `json:"panic,omitempty"`
 		Uplinks  []UplinkStatus   `json:"uplinks"`
 		Build    buildInfo        `json:"build"`
+		// NewDevices: devices reported as new and not yet marked known.
+		NewDevices int `json:"new_devices,omitempty"`
 	}
 
 	req, in, out, active := s.global.Snapshot()
@@ -944,6 +948,9 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Build = s.build()
 	st.Panic = stack.Panicked()
+	if s.network != nil && s.network.Tracker() != nil {
+		st.NewDevices = s.network.Tracker().NewCount()
+	}
 	if s.paranoid != nil {
 		if ps := s.paranoid.Status(); ps.Enabled {
 			st.Paranoid = &ps

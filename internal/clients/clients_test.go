@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"testing"
@@ -218,7 +221,7 @@ func TestStatusJSON(t *testing.T) {
 	defer func() { readNeighbours = ipNeigh; probeNetworks = probe }()
 	tr.Configure(Options{Discovery: true, Scan: true, Log: false})
 	b, _ := json.Marshal(tr.Status())
-	for _, want := range []string{`"options":{"discovery":true,"scan":true,"log":false}`, `"clients":[]`, `"networks":[`} {
+	for _, want := range []string{`"options":{"discovery":true,"scan":true,"log":false,"notify":false}`, `"new":[]`, `"clients":[]`, `"networks":[`} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("missing %s in %s", want, b)
 		}
@@ -284,5 +287,105 @@ func TestChecksum(t *testing.T) {
 	h := []byte{0x45, 0x00, 0x00, 0x73, 0x00, 0x00, 0x40, 0x00, 0x40, 0x11, 0, 0, 0xc0, 0xa8, 0x00, 0x01, 0xc0, 0xa8, 0x00, 0xc7}
 	if c := checksum(h); c != 0xb861 {
 		t.Fatalf("checksum %#x", c)
+	}
+}
+
+// New-device notification: switched on without a list it learns what is
+// there, then reports each unknown MAC once until it is marked known.
+func TestNotifyNewDevices(t *testing.T) {
+	clock := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return clock }
+	defer func() { now = time.Now; readNeighbours = ipNeigh; probeNetworks = probe }()
+	neigh := []Neighbour{{IP: netip.MustParseAddr("192.168.1.50"), MAC: "F0:D5:BF:00:00:01", Iface: "eth0", State: "REACHABLE"}}
+	var leases []Lease
+	tr := testTracker(&neigh, &leases)
+	var learned []string
+	var got []Alert
+	tr.OnLearn(func(l []string) { learned = l })
+	tr.OnNewDevice(func(a Alert) { got = append(got, a) })
+
+	// notify needs the history
+	tr.Configure(Options{Discovery: true, Notify: true})
+	if tr.Options().Notify {
+		t.Fatal("notify without history")
+	}
+	tr.Configure(Options{Discovery: true, Log: true, Notify: true})
+	tr.Refresh(context.Background(), false)
+	if len(learned) != 1 || learned[0] != "f0:d5:bf:00:00:01" || len(got) != 0 {
+		t.Fatalf("learn: %v %v", learned, got)
+	}
+
+	// a new device: reported once
+	neigh = append(neigh, Neighbour{IP: netip.MustParseAddr("10.10.0.23"), MAC: "18:b4:30:00:00:02", Iface: "eth0.10", State: "REACHABLE"})
+	tr.Refresh(context.Background(), false)
+	tr.Refresh(context.Background(), false)
+	if len(got) != 1 || got[0].MAC != "18:b4:30:00:00:02" || got[0].Network != "IoT" || got[0].VLAN != 10 {
+		t.Fatalf("alerts: %+v", got)
+	}
+	st := tr.Status()
+	if len(st.New) != 1 || st.Known != 1 {
+		t.Fatalf("status: %+v", st)
+	}
+	for _, c := range st.Clients {
+		if c.Unknown != (c.MAC == "18:b4:30:00:00:02") {
+			t.Fatalf("unknown flag: %+v", c)
+		}
+	}
+
+	// marked known: gone, not reported again
+	if k := tr.SetDeviceKnown("18:B4:30:00:00:02", true); len(k) != 2 {
+		t.Fatalf("known %v", k)
+	}
+	tr.Refresh(context.Background(), false)
+	if st := tr.Status(); len(st.New) != 0 || len(got) != 1 {
+		t.Fatalf("after ack: %+v %v", st.New, got)
+	}
+
+	// a configured list is not re-learned when switched off and on
+	tr.Configure(Options{Discovery: true, Log: true})
+	tr.SetKnown([]string{"f0:d5:bf:00:00:01"})
+	learned = nil
+	tr.Configure(Options{Discovery: true, Log: true, Notify: true})
+	tr.Refresh(context.Background(), false)
+	if learned != nil || len(got) != 2 {
+		t.Fatalf("relearned %v / alerts %v", learned, got)
+	}
+	if k := tr.AcknowledgeAll(); len(k) != 2 || len(tr.Status().New) != 0 {
+		t.Fatalf("ack all: %v", k)
+	}
+}
+
+func TestNotifierPost(t *testing.T) {
+	got := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		select {
+		case got <- r.Header.Get("Title") + "|" + string(b):
+		default:
+		}
+	}))
+	defer srv.Close()
+	n := NewNotifier()
+	a := Alert{MAC: "18:b4:30:00:00:02", IP: "10.10.0.23", Vendor: "Nest Labs", Network: "IoT", VLAN: 10}
+	if n.Send(a) {
+		t.Fatal("sent without URL")
+	}
+	n.SetURL(srv.URL)
+	if !n.Send(a) {
+		t.Fatal("not sent")
+	}
+	select {
+	case s := <-got:
+		if !strings.Contains(s, "neues Gerät") || !strings.Contains(s, "10.10.0.23") || !strings.Contains(s, "IoT (VLAN 10)") {
+			t.Fatalf("message %q", s)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no request")
+	}
+	for i := 1; i < notifyPerHour; i++ {
+		n.Send(a)
+	}
+	if n.Send(a) {
+		t.Fatal("hourly cap")
 	}
 }

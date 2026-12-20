@@ -43,6 +43,18 @@ type Options struct {
 	Discovery bool `json:"discovery"` // anything at all
 	Scan      bool `json:"scan"`      // active probing of every address
 	Log       bool `json:"log"`       // history: first/last seen, offline devices, uplinks used
+	Notify    bool `json:"notify"`    // report devices whose MAC is not known (needs Log)
+}
+
+// Alert is a device that appeared with a MAC address not in the known list.
+type Alert struct {
+	MAC      string    `json:"mac"`
+	IP       string    `json:"ip"`
+	Hostname string    `json:"hostname,omitempty"`
+	Vendor   string    `json:"vendor,omitempty"`
+	Network  string    `json:"network,omitempty"`
+	VLAN     int       `json:"vlan,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 // Client is one device.
@@ -61,6 +73,8 @@ type Client struct {
 	Sources   []string `json:"sources"`
 	Static    bool     `json:"static,omitempty"`
 	Online    bool     `json:"online"`
+	// Unknown: new-device notification is on and the MAC is not known.
+	Unknown bool `json:"unknown,omitempty"`
 	// Gateway the device uses: "mpvpn", "router" or "" (unknown – it does
 	// not answer pings and sent nothing through the tunnels). GatewayBy is
 	// how it was found: "traffic" or "ping". IsRouter: the device is the
@@ -89,6 +103,10 @@ type Status struct {
 	Clients  []Client   `json:"clients"`
 	LastScan *time.Time `json:"last_scan,omitempty"`
 	Scanning bool       `json:"scanning"`
+	// New lists the devices reported as new and not yet marked known.
+	New []Alert `json:"new"`
+	// Known is the number of known MAC addresses.
+	Known int `json:"known"`
 }
 
 // Neighbour is an entry of the host's neighbour (ARP) table.
@@ -113,6 +131,7 @@ const (
 	onlineFor    = 10 * time.Minute // STALE neighbours count as online this long
 	forgetAfter  = 30 * 24 * time.Hour
 	maxClients   = 4096
+	maxAlerts    = 256
 )
 
 // Tracker collects the clients.
@@ -128,6 +147,89 @@ type Tracker struct {
 	scanning  bool
 	wake      chan struct{}
 	offlink   netip.Addr // MPVPN's tunnel address (source of the gateway probe)
+
+	known   map[string]bool   // MAC addresses expected in the networks
+	learn   bool              // next refresh: take the devices present as known
+	alerts  map[string]*Alert // MAC → reported, not yet acknowledged
+	onNew   func(Alert)       // called (without the lock) per new device
+	onLearn func([]string)    // called with the known list after learning
+}
+
+// OnNewDevice sets the function told about every new unknown device.
+func (t *Tracker) OnNewDevice(f func(Alert)) { t.mu.Lock(); t.onNew = f; t.mu.Unlock() }
+
+// OnLearn sets the function that stores the known list after the tracker
+// learned the devices present when the notification was switched on.
+func (t *Tracker) OnLearn(f func([]string)) { t.mu.Lock(); t.onLearn = f; t.mu.Unlock() }
+
+// SetKnown replaces the list of known MAC addresses. Alerts for devices
+// that are known now are dropped.
+func (t *Tracker) SetKnown(macs []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.known = map[string]bool{}
+	for _, m := range macs {
+		t.known[strings.ToLower(m)] = true
+	}
+	for m := range t.alerts {
+		if t.known[m] {
+			delete(t.alerts, m)
+		}
+	}
+	if len(t.known) > 0 {
+		t.learn = false
+	}
+}
+
+// NewCount is the number of reported devices not yet marked known.
+func (t *Tracker) NewCount() int { t.mu.Lock(); defer t.mu.Unlock(); return len(t.alerts) }
+
+// Known returns the known MAC addresses, sorted.
+func (t *Tracker) Known() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.knownLocked()
+}
+
+func (t *Tracker) knownLocked() []string {
+	out := make([]string, 0, len(t.known))
+	for m := range t.known {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SetDeviceKnown marks mac as known (or, known false, as not known any
+// more) and returns the new list for the caller to store.
+func (t *Tracker) SetDeviceKnown(mac string, known bool) []string {
+	mac = strings.ToLower(mac)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.known == nil {
+		t.known = map[string]bool{}
+	}
+	if known {
+		t.known[mac] = true
+		delete(t.alerts, mac)
+	} else {
+		delete(t.known, mac)
+	}
+	return t.knownLocked()
+}
+
+// AcknowledgeAll marks every reported device as known and returns the new list.
+func (t *Tracker) AcknowledgeAll() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.known == nil {
+		t.known = map[string]bool{}
+	}
+	for m := range t.alerts {
+		t.known[m] = true
+	}
+	t.alerts = nil
+	return t.knownLocked()
 }
 
 // SetOffLink sets the address the gateway probe sends from: one that is in
@@ -145,9 +247,18 @@ func (t *Tracker) Configure(o Options) {
 	if !o.Discovery {
 		o.Scan, o.Log = false, false
 	}
+	if !o.Log {
+		o.Notify = false // "new" needs a memory of what was there
+	}
 	t.mu.Lock()
 	was := t.opt
 	t.opt = o
+	switch {
+	case !o.Notify:
+		t.alerts, t.learn = nil, false
+	case !was.Notify && len(t.known) == 0:
+		t.learn = true // switched on without a list: what is here now is known
+	}
 	switch {
 	case !o.Discovery:
 		t.clients, t.byIP = map[string]*Client{}, map[netip.Addr]string{}
@@ -390,11 +501,27 @@ func (t *Tracker) clientLocked(mac string, ip netip.Addr) *Client {
 }
 
 func (t *Tracker) update(nets []Network, neigh []Neighbour, leases []Lease) {
+	fresh, learned, onNew, onLearn := t.updateLocked(nets, neigh, leases)
+	if learned != nil && onLearn != nil {
+		onLearn(learned)
+	}
+	if onNew != nil {
+		for _, a := range fresh {
+			onNew(a)
+		}
+	}
+}
+
+func (t *Tracker) updateLocked(nets []Network, neigh []Neighbour, leases []Lease) (fresh []Alert, learned []string, onNew func(Alert), onLearn func([]string)) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.opt.Discovery {
 		return
 	}
+	defer func() {
+		fresh, learned = t.checkNewLocked()
+		onNew, onLearn = t.onNew, t.onLearn
+	}()
 	n := now()
 	selfs := map[netip.Addr]bool{}
 	for _, nw := range nets {
@@ -471,6 +598,52 @@ func (t *Tracker) update(nets []Network, neigh []Neighbour, leases []Lease) {
 		finish(c)
 		finishGateway(c, nets, n)
 	}
+	return
+}
+
+// checkNewLocked reports the online devices whose MAC is not known, once
+// each, or – right after the notification was switched on without a list –
+// takes them all as known.
+func (t *Tracker) checkNewLocked() (fresh []Alert, learned []string) {
+	if !t.opt.Notify {
+		for _, c := range t.clients {
+			c.Unknown = false
+		}
+		return nil, nil
+	}
+	if t.known == nil {
+		t.known = map[string]bool{}
+	}
+	if t.learn {
+		for _, c := range t.clients {
+			if c.Online && c.MAC != "" {
+				t.known[c.MAC] = true
+			}
+		}
+		t.learn = false
+		learned = t.knownLocked()
+	}
+	if t.alerts == nil {
+		t.alerts = map[string]*Alert{}
+	}
+	n := now()
+	for _, c := range t.clients {
+		c.Unknown = c.MAC != "" && !t.known[c.MAC]
+		if !c.Unknown {
+			continue
+		}
+		if a := t.alerts[c.MAC]; a != nil {
+			a.IP, a.Hostname, a.Network, a.VLAN = c.IP, c.Hostname, c.Network, c.VLAN // keep it current
+			continue
+		}
+		if !c.Online || len(t.alerts) >= maxAlerts {
+			continue
+		}
+		a := &Alert{MAC: c.MAC, IP: c.IP, Hostname: c.Hostname, Vendor: c.Vendor, Network: c.Network, VLAN: c.VLAN, At: n}
+		t.alerts[c.MAC] = a
+		fresh = append(fresh, *a)
+	}
+	return fresh, learned
 }
 
 // finishGateway decides which gateway the device uses (see gateway.go).
@@ -549,7 +722,11 @@ func (t *Tracker) Status() Status {
 	nets := t.networks()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	st := Status{Options: t.opt, Networks: nets, Clients: []Client{}, Scanning: t.scanning}
+	st := Status{Options: t.opt, Networks: nets, Clients: []Client{}, Scanning: t.scanning, New: []Alert{}, Known: len(t.known)}
+	for _, a := range t.alerts {
+		st.New = append(st.New, *a)
+	}
+	sort.Slice(st.New, func(i, j int) bool { return st.New[i].At.After(st.New[j].At) })
 	if st.Networks == nil {
 		st.Networks = []Network{}
 	}

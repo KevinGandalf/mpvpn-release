@@ -396,7 +396,7 @@ const ERR_DE=[
 ];
 function trErr(m){m=String(m||'');if(lang()!=='de')return m;for(const [re,de] of ERR_DE){if(re.test(m))return m.replace(re,de)}return m}
 function msg(id,text,ok){const e=document.getElementById(id);if(!e)return;e.textContent=ok?(text||''):trErr(text);e.className=ok?'okmsg':'err'}
-async function buildBadge(){const el=document.getElementById('build-badge');if(!el)return;const r=await send('GET','/api/status');if(!r.ok||!r.data||!r.data.build)return;const b=r.data.build,v=String(b.version||'dev');
+async function buildBadge(){const el=document.getElementById('build-badge');if(!el)return;const r=await send('GET','/api/status');if(r.ok&&r.data&&typeof nwNavCount==='function')nwNavCount(r.data.new_devices||0);if(!r.ok||!r.data||!r.data.build)return;const b=r.data.build,v=String(b.version||'dev');
   let txt='MPVPN '+v;if(b.commit)txt+=' · '+b.commit;const d=b.built&&b.built!=='unknown'?new Date(b.built):null;if(d&&!isNaN(d))txt+=' · '+fmt24(d,false).split(' ')[0];
   el.textContent=txt;el.title=t('buildTip');
   el.href=/^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$/.test(v)?'https://github.com/KevinGandalf/mpvpn-release/releases/tag/v'+encodeURIComponent(v):(b.commit?'https://github.com/KevinGandalf/mpvpn-release/commit/'+encodeURIComponent(b.commit):'https://github.com/KevinGandalf/mpvpn-release');
@@ -738,6 +738,8 @@ async function renderDashboard(el){
   h+='</h2>';
   if(d.update)h+=updBanner(d.update);
   if(d.panic)h+='<div class="em-banner">'+t('emPanicked')+'</div>';
+  if(typeof nwNavCount==='function')nwNavCount(d.new_devices||0);
+  if(d.new_devices)h+='<div class="em-banner" style="background:#7c4a03;cursor:pointer" onclick="showTab(\'network\')">⚠ '+esc(t('dashNewDev').replace('{n}',num(d.new_devices)))+'</div>';
   h+=emDashCard(d);
   h+='<div class="grid">';
   h+='<div class="card"><h3>'+t('total')+'</h3>';

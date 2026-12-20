@@ -300,6 +300,10 @@ MPVPN findet Geräte über die Nachbartabelle der Box, die DHCP-Leases, einen ku
 
 **Verlauf löschen** entfernt Offline-Geräte und Zähler sofort. Alles liegt nur im Arbeitsspeicher und ist nach einem Neustart weg.
 
+**Ein Gerät immer über einen bestimmten Uplink:** Gerät anklicken → **Uplink für dieses Gerät** wählen, zum Beispiel den Fernseher immer über den Uplink in Deutschland. MPVPN legt dafür eine Regel an (siehe Tab **Regeln**); „automatisch“ nimmt sie wieder weg. Regeln für bestimmte Seiten (etwa die Bank direkt) gelten weiterhin vorrangig. Die Regel hängt an der IP-Adresse – gib dem Gerät im Tab **DHCP** eine feste Adresse, sonst warnt die Seite.
+
+**Neue Geräte melden:** Schalter **Neue Geräte melden** einschalten (geht nur mit Verlauf). Alle Geräte, die in dem Moment da sind, gelten als bekannt. Kommt danach ein fremdes Gerät ins Netz, erscheint oben ein gelber Kasten, am Menüpunkt **Netzwerk** eine Zahl und auf der Übersicht ein Hinweis. Mit **bekannt** bestätigst du ein Gerät. Wer die Meldung aufs Handy möchte, trägt eine **Push-URL** ein, zum Beispiel ein eigenes Thema bei ntfy (`https://ntfy.sh/ein-langes-zufaelliges-thema`) und abonniert es in der ntfy-App. Die Nachricht geht durch das VPN. Gespeichert wird dafür nur die Liste der bekannten MAC-Adressen.
+
 ### VLANs
 
 Mit VLANs teilst du dein Netz auf, zum Beispiel: VLAN 10 für Kameras und Smart Home (nur über NordVPN, vom übrigen Netz getrennt), VLAN 20 fürs Büro (über Mullvad, nur von hier aus darf jemand ins Webinterface). Dafür brauchst du einen Switch (oder Access Point) mit VLAN-Unterstützung: Der Port zur MPVPN-Box führt alle VLANs **getaggt**, die Geräte-Ports gehören **untagged** zu ihrem VLAN.

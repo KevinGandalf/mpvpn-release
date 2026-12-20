@@ -13,6 +13,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/clients"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	"github.com/KevinGandalf/mpvpn-Full/internal/dhcp"
+	"github.com/KevinGandalf/mpvpn-Full/internal/store"
 	"github.com/KevinGandalf/mpvpn-Full/internal/vlan"
 )
 
@@ -26,7 +27,7 @@ type NetworkRuntime interface {
 	VLANLeases(id int) []dhcp.Lease
 }
 
-var clientKeys = []string{"clients_discovery", "clients_scan", "clients_log"}
+var clientKeys = []string{"clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_notify_url"}
 
 // effective returns the configuration as it is now: running config with the
 // stored settings on top.
@@ -65,7 +66,122 @@ func (s *AdminServer) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := s.network.Tracker().Status()
-	jsonOK(w, map[string]any{"status": st, "settings": s.clientSettings(s.effective()), "you": clientIP(r)})
+	dev, err := s.store.DeviceRules()
+	if err != nil {
+		dev = map[string]string{}
+	}
+	var ups []string
+	for n := range s.knownUplinks() {
+		ups = append(ups, n)
+	}
+	sort.Strings(ups)
+	jsonOK(w, map[string]any{"status": st, "settings": s.clientSettings(s.effective()), "you": clientIP(r),
+		"device_uplinks": dev, "uplinks": ups})
+}
+
+// PUT /api/network/device-uplink {ip, uplink} – send everything of one device
+// through one uplink (a rule with only src_ip); uplink "" removes the rule.
+func (s *AdminServer) handleDeviceUplink(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		IP     string `json:"ip"`
+		Uplink string `json:"uplink"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	req.Uplink = strings.TrimSpace(req.Uplink)
+	a, ok := store.DeviceHost(req.IP)
+	if !ok {
+		jsonError(w, "device address must be one IPv4 address", http.StatusBadRequest)
+		return
+	}
+	if req.Uplink != "" {
+		if err := s.checkDeviceUplink(a, req.Uplink); err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	action, err := s.store.SetDeviceRule(a.String(), req.Uplink)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if action != "unchanged" {
+		_ = s.store.LogAudit("update", "device_uplink", a.String(), "device "+a.String()+" -> "+dash(req.Uplink))
+		s.notifyChange()
+	}
+	jsonOK(w, map[string]string{"status": action})
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// checkDeviceUplink: the uplink exists and, in a VLAN with its own uplinks,
+// is one of them (a rule outside the pool would never apply).
+func (s *AdminServer) checkDeviceUplink(a netip.Addr, up string) error {
+	if !s.knownUplinks()[up] {
+		return fmt.Errorf("unknown uplink %q", up)
+	}
+	if e := vlan.Current().Lookup(a); e != nil && !e.Allows(up) {
+		return fmt.Errorf("device %s is in VLAN %d, whose uplinks do not include %q – add it to the VLAN first", a, e.ID, up)
+	}
+	return nil
+}
+
+// POST /api/network/known {mac, known} or {all: true} – mark a device as
+// known (no more notification) or as not known; all: every reported device.
+func (s *AdminServer) handleNetworkKnown(w http.ResponseWriter, r *http.Request) {
+	if s.network == nil || r.Method != http.MethodPost {
+		jsonError(w, "not available", http.StatusBadRequest)
+		return
+	}
+	var req struct {
+		MAC   string `json:"mac"`
+		Known bool   `json:"known"`
+		All   bool   `json:"all"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+	tr := s.network.Tracker()
+	var list []string
+	if req.All {
+		list = tr.AcknowledgeAll()
+	} else {
+		k, err := config.NormKnown([]string{req.MAC})
+		if err != nil || len(k) != 1 {
+			jsonError(w, "mac: not a MAC address", http.StatusBadRequest)
+			return
+		}
+		list = tr.SetDeviceKnown(k[0], req.Known)
+	}
+	if err := s.saveKnown(list); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	_ = s.store.LogAudit("update", "clients", "known", fmt.Sprintf("known devices: %d", len(list)))
+	s.notifyChange()
+	jsonOK(w, map[string]any{"status": "saved", "known": len(list)})
+}
+
+// saveKnown stores the known list ("-" = none: an empty value would fall
+// back to the config file's list).
+func (s *AdminServer) saveKnown(list []string) error {
+	v := strings.Join(list, ",")
+	if v == "" {
+		v = "-"
+	}
+	return s.store.SetSetting("clients_known", v)
 }
 
 // POST /api/network/scan – look for devices now.

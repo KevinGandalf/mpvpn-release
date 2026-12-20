@@ -353,7 +353,7 @@ MPVPN legt 802.1Q-VLANs selbst an (`eth0.10` …), ist darin Gateway, DNS und au
 
 Voraussetzung: Switch-Port zur Box als Trunk (VLANs getaggt), Kernel mit `8021q` (Alpine, Debian, Ubuntu, Alma/Rocky; das RAM-Disk-Image lädt es beim Start). **Notausgang**, wenn man sich mit `admin: true` ausgesperrt hat: an der Konsole/per SSH `mpvpn-pro -set vlans='[]'` oder das VLAN ohne `admin` setzen; das Webinterface selbst lässt eine aussperrende Änderung nicht zu und nimmt Admin-Änderungen ohne Bestätigung nach 90 s zurück.
 
-Geräteerkennung (Netzwerk → Geräte): Nachbartabelle, DHCP-Leases, aktiver Scan privater Netze bis /22 alle 5 min, mDNS/NetBIOS-Namen, Hersteller aus dem eingebauten IEEE-OUI-Register, Uplinks je Gerät. Nur im RAM. Schalter `clients.discovery`, `clients.scan`, `clients.log` (bzw. `-set clients_discovery|clients_scan|clients_log=yes|no`); `logging.no_log` schaltet den Verlauf ab. Details: [docs/vlan.md](../vlan.md).
+Geräteerkennung (Netzwerk → Geräte): Nachbartabelle, DHCP-Leases, aktiver Scan privater Netze bis /22 alle 5 min, mDNS/NetBIOS-Namen, Hersteller aus dem eingebauten IEEE-OUI-Register, Uplinks je Gerät. Nur im RAM. Schalter `clients.discovery`, `clients.scan`, `clients.log` (bzw. `-set clients_discovery|clients_scan|clients_log=yes|no`); `logging.no_log` schaltet den Verlauf ab. Gerät → Uplink: Netzwerk → Gerät anklicken → „Uplink für dieses Gerät“ legt eine Regel mit nur `src_ip` (Adresse/32, Priorität 1000) an; Shell `-device-uplink IP=UPLINK`. Meldung neuer, unbekannter Geräte: `clients.notify` (braucht den Verlauf), Liste `clients.known` (MACs; beim Einschalten ohne Liste werden die anwesenden Geräte übernommen, gespeichert in der Admin-Datenbank), optional Push per HTTP-POST an `clients.notify_url` (ntfy/Gotify/Webhook, durch die Tunnel, max. 20/h); Meldung auch im Protokoll (WARN) und Audit-Log. Details: [docs/vlan.md](../vlan.md).
 
 ## 11. Spuren & Speicher
 
@@ -451,7 +451,10 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-provider-locations ID`, `-provider-servers ID/LAND[/STADT] [-provider-proto P]` | Anbieter-Assistent: Länder/Städte bzw. Server anzeigen (`nordvpn`, `pia`, `mullvad`, `ivpn`, `azirevpn`, `surfshark`) |
 | `-provider-add ID/LAND[/STADT] [-provider-count N] [-provider-pick HOSTS] [-provider-proto P] < login` | Uplinks beim Anbieter anlegen; Zugang als `feld=wert`-Zeilen auf stdin (`token`, `username`/`password`, `account`, `private_key`, `ikev2_ca=@datei`), nicht genannte Felder bleiben; `P` = `wireguard`, `openvpn_udp`, `openvpn_tcp`, `ipsec` – [docs/anbieter-assistent.md](../anbieter-assistent.md) |
 | `-provider-refresh UPLINK` | Uplink des Anbieters jetzt erneuern (PIA: neu anmelden, Schlüssel neu registrieren) |
-| `-clients` | Geräte im LAN und in den VLANs jetzt suchen und mit Gateway (MPVPN/Router) ausgeben |
+| `-clients` | Geräte im LAN und in den VLANs jetzt suchen und mit Gateway (MPVPN/Router), Geräte-Uplink und NEW (unbekannt) ausgeben |
+| `-device-uplink IP=UPLINK` | alles von einem Gerät über einen Uplink schicken (`IP=` entfernt, `list` zeigt alle) |
+| `-device-known MAC[,MAC]` | Geräte als bekannt markieren (Meldung neuer Geräte; `list` zeigt die Liste) |
+| `-set clients_notify=yes` | neue, unbekannte Geräte melden; `clients_notify_url=URL` für Push, `clients_known=MAC,…` ersetzt die Liste |
 | `-rotate` | Rotation: jetzt auf die nächsten VPN-Verbindungen wechseln (Signal an den laufenden Dienst) |
 | `-ipsec-add NAME [-ipsec-ca datei] < profil` | IPsec/IKEv2-Uplink aus einem `[IKEv2]`-Profil anlegen oder ersetzen; `-ipsec-ca` = CA des Anbieters (PEM/DER). Gilt sofort – [docs/ipsec-ikev2.md](../ipsec-ikev2.md) |
 | `-rotation-servers NAME [< datei]` | Rotation: alternative Server eines WireGuard-Uplinks anzeigen bzw. aus der Eingabe setzen (`PUBKEY, host:port` je Zeile) |

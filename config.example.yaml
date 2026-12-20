@@ -164,6 +164,9 @@ clients:
   discovery: true
   scan: true
   log: true
+  # notify: true                 # report new, unknown devices (needs log)
+  # known: ["aa:bb:cc:dd:ee:ff"] # empty when switched on = the devices present then
+  # notify_url: https://ntfy.sh/a-long-random-topic   # optional push (HTTP POST)
 
 rules:
   - match:

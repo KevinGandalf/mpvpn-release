@@ -57,9 +57,15 @@ clients:
   discovery: true                  # Geräteerkennung (Standard an)
   scan: true                       # aktiver Scan alle 5 min (Standard an)
   log: true                        # Verlauf (Standard an, aus mit logging.no_log)
+  notify: true                     # neue, unbekannte Geräte melden (Standard aus, braucht log)
+  known: ["f0:d5:bf:00:00:01"]     # bekannte Geräte (MAC); leer beim Einschalten = was gerade da ist
+  notify_url: https://ntfy.sh/mein-geheimes-thema   # optional: Push per HTTP-POST
+rules:
+  - match: {src_ip: 192.168.1.20/32}   # Gerät → Uplink (das legt auch die Netzwerk-Seite an)
+    uplink: nord-de
 ```
 
-Mit Admin-Datenbank: `mpvpn-pro -set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` (JSON, ersetzt die Liste der Datei; `vlans=` leer = wieder die Datei), `mpvpn-pro -get` zeigt den Stand. `-set clients_discovery=no|yes`, `clients_scan`, `clients_log`. Alles gilt sofort (SIGHUP an den laufenden Dienst; ohne Admin-Datenbank liest `rc-service mpvpn reload` bzw. `systemctl reload mpvpn` die Datei neu). **Achtung:** Die Shell prüft nicht, ob du dich aus dem Webinterface aussperrst – über SSH und die Konsole kommst du immer heran.
+Mit Admin-Datenbank: `mpvpn-pro -set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` (JSON, ersetzt die Liste der Datei; `vlans=` leer = wieder die Datei), `mpvpn-pro -get` zeigt den Stand. `-set clients_discovery=no|yes`, `clients_scan`, `clients_log`, `clients_notify`, `clients_notify_url=URL` (`-` = keine), `clients_known=MAC,MAC` (ersetzt die Liste, `-` = leer). Dazu `mpvpn-pro -device-uplink IP=UPLINK` / `IP=` / `list` und `mpvpn-pro -device-known MAC[,MAC]` / `list` (unten). Alles gilt sofort (SIGHUP an den laufenden Dienst; ohne Admin-Datenbank liest `rc-service mpvpn reload` bzw. `systemctl reload mpvpn` die Datei neu). **Achtung:** Die Shell prüft nicht, ob du dich aus dem Webinterface aussperrst – über SSH und die Konsole kommst du immer heran.
 
 ## Netzwerk-Seite: alle Geräte
 
@@ -89,6 +95,47 @@ Aus Diensten, Namen und Hersteller schätzt MPVPN den **Gerätetyp** (Smartphone
 
 Scans und Namensabfragen gehen nur an private Netze (RFC 1918) direkt angeschlossener Schnittstellen – nie ins Internet und nie in die Tunnel.
 
+### Gerät → Uplink festlegen
+
+Klick auf ein Gerät → **Uplink für dieses Gerät** wählen. MPVPN legt dafür eine ganz normale Regel an: Quelle (`src_ip`) = Adresse des Geräts als `/32`, sonst nichts, Ziel = der gewählte Uplink, Priorität 1000. „automatisch“ entfernt die Regel wieder. Die Regel steht auch im Tab **Regeln** und lässt sich dort bearbeiten; Karte und Tabelle zeigen den festen Uplink (📌).
+
+Reihenfolge: Regeln mit kleinerer Priorität (Standard 0) – also Regeln für bestimmte Domains, Ziele oder Ports – gewinnen weiterhin; die Geräte-Regel gewinnt vor den Split-DNS-Listen. Ausnahme für ein Gerät, z. B. die Bank direkt: Regel mit `src_ip` = Gerät **und** Domain anlegen. Ist der gewählte Uplink ausgefallen, verteilt der Balancer die Verbindungen wie gewohnt (wie bei jeder Regel). In einem VLAN mit eigenen Uplinks lassen sich nur dessen Uplinks wählen (sonst würde die Regel nie greifen).
+
+Die Regel hängt an der **IP-Adresse**. Hat das Gerät keine feste DHCP-Zuweisung, warnt die Seite – ändert sich die Adresse, gilt die Regel für ein anderes Gerät. Feste Zuweisung im Tab DHCP (bzw. `statics` im VLAN) anlegen.
+
+Shell (mit Admin-Datenbank, gilt sofort per SIGHUP):
+
+```sh
+mpvpn-pro -device-uplink 192.168.1.20=nord-de    # setzen oder ändern
+mpvpn-pro -device-uplink 192.168.1.20=           # entfernen (wieder automatisch)
+mpvpn-pro -device-uplink list                    # alle Geräte-Regeln
+mpvpn-pro -clients                               # Spalte UPLINK zeigt sie je Gerät
+```
+
+Ohne Admin-Datenbank: Regel in der Datei (`rules: - match: {src_ip: 192.168.1.20/32} uplink: nord-de`), dann `rc-service mpvpn reload`.
+
+### Neue, unbekannte Geräte melden
+
+Schalter **Neue Geräte melden** oben auf der Seite (braucht den Verlauf, also nicht im No-Log-Modus). MPVPN führt eine Liste bekannter Geräte (MAC-Adressen). Taucht ein Gerät auf, dessen MAC nicht darin steht, meldet MPVPN es **einmal**:
+
+- auf der Netzwerk-Seite (gelber Kasten mit Name, IP, MAC, Hersteller, Netz), als Zähler am Menüpunkt **Netzwerk** und als Hinweis auf der Übersicht;
+- im Protokoll (`clients: new unknown device …`, Stufe WARN) und im Audit-Log (`new_device`);
+- optional als Push: `clients_notify_url` bekommt pro Gerät einen HTTP-POST mit kurzem Text (Header `Title`), passend für [ntfy](https://ntfy.sh) (`https://ntfy.sh/thema` oder eigener Server), Gotify (`https://gotify.example/message?token=…`) oder einen eigenen Webhook. Die Anfrage geht wie jede Verbindung der Box **durch die Tunnel**, nie am VPN vorbei. Höchstens 20 Nachrichten pro Stunde (gegen eine Flut zufälliger MAC-Adressen); der Rest steht nur auf der Seite und im Protokoll. Die URL ist ein Geheimnis (wer sie kennt, kann mitlesen) – ein langes, zufälliges ntfy-Thema wählen.
+
+**Bekannt** (einzeln) oder **Alle als bekannt markieren** nimmt Geräte in die Liste auf; in den Gerätedetails lässt sich ein Gerät auch wieder herausnehmen. Beim ersten Einschalten ohne Liste gelten alle Geräte, die gerade online sind, als bekannt – es wird also nicht das ganze Netz gemeldet. Geräte mit zufälliger MAC (private WLAN-Adresse) können je Netz eine neue Adresse bekommen und tauchen dann erneut als neu auf; im Handy die private Adresse für dieses WLAN auf „fest“ stellen.
+
+Gespeichert wird nur die Liste der bekannten MAC-Adressen (Einstellung `clients_known` in der Admin-Datenbank, damit in Backup und Vault) – und nur, solange die Meldung eingeschaltet ist oder du sie gesetzt hast. Gemeldete, noch nicht bestätigte Geräte liegen nur im Arbeitsspeicher; nach einem Neustart werden sie, solange sie unbekannt sind, erneut gemeldet.
+
+Shell:
+
+```sh
+mpvpn-pro -set clients_notify=yes -set clients_notify_url=https://ntfy.sh/mein-geheimes-thema
+mpvpn-pro -device-known f0:d5:bf:00:00:01,18:b4:30:00:00:02   # zur Liste hinzufügen
+mpvpn-pro -device-known list
+mpvpn-pro -set clients_known=-                                  # Liste leeren
+mpvpn-pro -clients                                              # unbekannte Geräte mit NEW markiert
+```
+
 ### Protokollierung abschalten
 
 Drei Schalter oben auf der Seite (auch in der Datei und per `-set`):
@@ -97,7 +144,7 @@ Drei Schalter oben auf der Seite (auch in der Datei und per `-set`):
 - **Aktiver Scan** aus: nur, was die Box ohnehin sieht (Nachbartabelle, DHCP); keine Pakete an fremde Adressen, keine Namensabfragen.
 - **Verlauf** aus: nur Geräte, die **gerade** da sind. Keine Zeitstempel (zuerst/zuletzt gesehen), keine Offline-Geräte, keine Zähler, welche Uplinks ein Gerät benutzt hat. Der **No-Log-Modus** (`logging.no_log`) schaltet den Verlauf zwingend ab.
 
-„Verlauf löschen“ entfernt Offline-Geräte, Zähler und Zeitstempel sofort. Alles liegt nur im Arbeitsspeicher – nichts auf Platte, nicht in Backups, nicht im Vault; nach einem Neustart ist es weg. Geräte, die 30 Tage nicht gesehen wurden, verschwinden von selbst.
+„Verlauf löschen“ entfernt Offline-Geräte, Zähler und Zeitstempel sofort. Alles liegt nur im Arbeitsspeicher – nichts auf Platte, nicht in Backups, nicht im Vault; nach einem Neustart ist es weg. Einzige Ausnahme ist die Liste bekannter Geräte der Meldung neuer Geräte (siehe oben). Verlauf aus schaltet auch die Meldung ab. Geräte, die 30 Tage nicht gesehen wurden, verschwinden von selbst.
 
 ## Technik
 
@@ -110,6 +157,8 @@ Drei Schalter oben auf der Seite (auch in der Datei und per `-set`):
 | Admin-VLAN und Isolation (nftables `inet mpvpn_in`) | `internal/stack/firewall.go` |
 | DHCP je VLAN (eigene Server, Leases getrennt in der DB) | `cmd/mpvpn/network.go`, `internal/dhcp/scope.go` |
 | Geräteerkennung | `internal/clients` (OUI-Tabelle: `scripts/gen-oui.py`) |
+| Meldung neuer Geräte, Push | `internal/clients/tracker.go` (`checkNewLocked`), `internal/clients/notify.go` |
+| Gerät → Uplink (Regel mit nur `src_ip`) | `internal/store/devicerules.go`, `internal/web/networkapi.go`, `cmd/mpvpn/deviceuplink.go` |
 | API | `GET/PUT /api/vlans`, `GET /api/vlans/leases?id=`, `GET /api/network`, `POST /api/network/scan`, `DELETE /api/network/history`, `PUT /api/network/settings` |
 
 Der Verkehr eines VLAN-Clients nimmt denselben Weg wie der des LANs: weitergeleitet in `mpvpn0`, in gVisor angenommen, der Uplink wird nach der **Quelladresse** gewählt. Antworten gehen über die direkt angeschlossene VLAN-Route zurück. Kill-Switch, IPv6-Sperre, DoT/DoH-Sperre gelten unverändert auch in den VLANs.

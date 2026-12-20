@@ -52,6 +52,13 @@ const netCSS = `
 .vl-flags label.check,.vl-sec label.check{align-self:flex-start;flex-direction:row;align-items:center;gap:.5rem;padding:0;color:var(--text);font-size:.9rem;text-transform:none;letter-spacing:0;font-weight:400}
 .vl-flags input,.vl-sec input{width:auto!important;accent-color:var(--accent)}
 .vl-dh{margin-top:-.2rem}
+.nw-new{border:1px solid #f59e0b;background:#2a1f08;border-radius:10px;padding:.7rem 1rem;margin:.2rem 0 .9rem}
+.nw-new h4{margin:0 0 .4rem;color:#fcd34d}.nw-new ul{margin:.2rem 0 .5rem;padding-left:1.1rem}.nw-new li{margin:.25rem 0;font-size:.85rem}
+.nw-map .chip.new rect,.nw-map .star.new circle{stroke:#f59e0b;stroke-width:2.2}
+.nw-notify{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:-.2rem 0 .8rem;font-size:.85rem}
+.nw-notify input[type=url]{padding:.3rem .55rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);min-width:18rem}
+.nw-upsel{padding:.25rem .45rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+.nav-cnt{display:inline-block;min-width:1.1rem;padding:0 .3rem;margin-left:.35rem;border-radius:999px;background:#f59e0b;color:#111;font-size:.72rem;font-weight:700;text-align:center}
 .badge.adm{background:#0c2d3d;color:#7dd3fc}.badge.iso{background:#3b2a0c;color:#fcd34d}
 `
 
@@ -66,7 +73,7 @@ Object.assign(I18N.de,{nwTab:'Netzwerk',nwHint:'Alle Geräte im LAN und in den V
  vlId:'VLAN-ID (1–4094)',vlName:'Name',vlParent:'Schnittstelle (Trunk)',vlAddr:'Adresse von MPVPN im VLAN',vlUps:'Uplinks dieses VLANs',vlUpsHint:'Nichts gewählt = alle Uplinks (wie das LAN). Regeln und Split DNS gelten im VLAN nur, wenn ihr Ziel unter diesen Uplinks ist.',
  vlFallback:'Ausweichen auf andere Uplinks, wenn alle eigenen ausfallen',vlAdmin:'Admin-VLAN: Webinterface erreichbar',vlIso:'Isolieren: nur Internet, kein LAN/andere VLANs',vlDHCP:'DHCP-Server im VLAN',vlStart:'Bereich von',vlEnd:'Bereich bis',vlLease:'Lease-Dauer',vlDNS:'DNS-Server (leer = MPVPN)',vlDomain:'Lokale Domain',
  vlSave:'VLAN speichern',vlSaved:'Gespeichert und angewendet.',vlIface:'Schnittstelle',vlState:'Zustand',vlUp:'aktiv',vlDown:'inaktiv',vlLeases:'Leases',vlAdminNote:'Sobald ein VLAN Admin-VLAN ist, antwortet das Webinterface nur noch dort (und über den Management-Tunnel). Die Änderung wird mit Rückfrage angewendet.',
- vlDefault:'Standard',nwViewGw:'Gateways',nwGwHint:'Welches Gerät nutzt MPVPN, welches den Router als Gateway',nwGwSum:'Online: {m} über MPVPN, {r} am VPN vorbei über den Router, {u} unbekannt.',gwRouter:'Router',gwOther:'anderer Gateway',gwUnknown:'unbekannt',gwIsRouter:'ist der Router',gwBy_traffic:'Verkehr durch die Tunnel',gwBy_ping:'Ping-Test',gwUnknownRow:'Gateway unbekannt (antwortet nicht auf Ping, kein Verkehr durch MPVPN):',vlNew:'Neues VLAN',vlSecBase:'Grunddaten',vlSecAccess:'Verhalten und Zugriff',ruleSrc:'Client (Quelle)',ruleSrcHint:'Adresse oder Netz der Clients, z. B. ein VLAN: 10.10.0.0/24 – leer = alle'});
+ vlDefault:'Standard',nwViewGw:'Gateways',nwGwHint:'Welches Gerät nutzt MPVPN, welches den Router als Gateway',nwGwSum:'Online: {m} über MPVPN, {r} am VPN vorbei über den Router, {u} unbekannt.',gwRouter:'Router',gwOther:'anderer Gateway',gwUnknown:'unbekannt',gwIsRouter:'ist der Router',gwBy_traffic:'Verkehr durch die Tunnel',gwBy_ping:'Ping-Test',gwUnknownRow:'Gateway unbekannt (antwortet nicht auf Ping, kein Verkehr durch MPVPN):',vlNew:'Neues VLAN',vlSecBase:'Grunddaten',vlSecAccess:'Verhalten und Zugriff',ruleSrc:'Client (Quelle)',ruleSrcHint:'Adresse oder Netz der Clients, z. B. ein VLAN: 10.10.0.0/24 – leer = alle',nwNotify:'Neue Geräte melden',nwNotifyHint:'Meldet Geräte, deren MAC-Adresse nicht in der Liste der bekannten Geräte steht – hier, im Protokoll und auf Wunsch per Push (ntfy, Gotify, Webhook) durch die Tunnel. Beim Einschalten gelten alle Geräte, die gerade da sind, als bekannt.',nwNotifyNeedLog:'Braucht den Verlauf.',nwNotifyURL:'Push-URL (optional), z. B. https://ntfy.sh/mein-thema',nwNotifySave:'URL speichern',nwNotifySaved:'Gespeichert.',nwNewT:'Neue, unbekannte Geräte im Netz',nwKnownBtn:'bekannt',nwKnownAll:'Alle als bekannt markieren',nwUnknown:'neu/unbekannt',nwMarkKnown:'Als bekannt markieren',nwMarkUnknown:'Nicht mehr als bekannt führen',nwKnownCnt:'{n} bekannte Geräte',nwDevUp:'Uplink für dieses Gerät',nwDevUpAuto:'automatisch (Regeln, Split DNS, Balancer)',nwDevUpHint:'Legt eine Regel mit der Adresse des Geräts als Quelle an (Tab Regeln). Regeln für bestimmte Ziele gewinnen weiterhin, Split DNS nicht.',nwDevUpDyn:'Die Adresse ist nicht fest vergeben – ändert sie sich, gilt die Regel für das falsche Gerät. Lege im Tab DHCP eine feste Zuweisung an.',nwDevUpSaved:'Gespeichert und angewendet.',nwPinned:'Uplink fest',dashNewDev:'{n} neue, unbekannte Geräte im Netz – siehe Netzwerk.'});
 Object.assign(I18N.en,{nwTab:'Network',nwHint:'Every device in the LAN and the VLANs – found through the neighbour table, the DHCP leases, a short scan and the names devices give themselves (mDNS, NetBIOS). Everything stays in RAM.',
  nwDevices:'Devices',nwDisc:'Discovery',nwScanSw:'Active scan',nwLog:'History',nwLogOff:'History off: only devices present right now; nothing is recorded per device.',nwNoLog:'No-log mode is on – the history stays off.',nwDiscOff:'Discovery is off. No devices are looked for or shown.',
  nwScan:'Search now',nwScanning:'searching …',nwClear:'Clear history',nwClearQ:'Clear the history? Offline devices, counters and timestamps are removed.',nwFilter:'Filter: name, IP, MAC, vendor',nwViewMap:'Map',nwViewTbl:'Table',
@@ -77,10 +84,13 @@ Object.assign(I18N.en,{nwTab:'Network',nwHint:'Every device in the LAN and the V
  vlId:'VLAN ID (1–4094)',vlName:'Name',vlParent:'Interface (trunk)',vlAddr:'MPVPN\'s address in the VLAN',vlUps:'Uplinks of this VLAN',vlUpsHint:'None selected = all uplinks (like the LAN). Rules and Split DNS apply in the VLAN only when their target is one of these uplinks.',
  vlFallback:'Fall back to other uplinks when all of its own are down',vlAdmin:'Admin VLAN: web interface reachable',vlIso:'Isolate: internet only, no LAN/other VLANs',vlDHCP:'DHCP server in the VLAN',vlStart:'Range from',vlEnd:'Range to',vlLease:'Lease time',vlDNS:'DNS servers (empty = MPVPN)',vlDomain:'Local domain',
  vlSave:'Save VLAN',vlSaved:'Saved and applied.',vlIface:'Interface',vlState:'State',vlUp:'up',vlDown:'down',vlLeases:'leases',vlAdminNote:'As soon as one VLAN is an admin VLAN, the web interface answers only there (and through the management tunnel). The change is applied with a confirmation.',
- vlDefault:'default',nwViewGw:'Gateways',nwGwHint:'Which device uses MPVPN, which the router as gateway',nwGwSum:'Online: {m} through MPVPN, {r} past the VPN through the router, {u} unknown.',gwRouter:'Router',gwOther:'other gateway',gwUnknown:'unknown',gwIsRouter:'is the router',gwBy_traffic:'traffic through the tunnels',gwBy_ping:'ping test',gwUnknownRow:'Gateway unknown (no ping answer, no traffic through MPVPN):',vlNew:'New VLAN',vlSecBase:'Basics',vlSecAccess:'Behaviour and access',ruleSrc:'Client (source)',ruleSrcHint:'Address or network of the clients, e.g. a VLAN: 10.10.0.0/24 – empty = all'});
+ vlDefault:'default',nwViewGw:'Gateways',nwGwHint:'Which device uses MPVPN, which the router as gateway',nwGwSum:'Online: {m} through MPVPN, {r} past the VPN through the router, {u} unknown.',gwRouter:'Router',gwOther:'other gateway',gwUnknown:'unknown',gwIsRouter:'is the router',gwBy_traffic:'traffic through the tunnels',gwBy_ping:'ping test',gwUnknownRow:'Gateway unknown (no ping answer, no traffic through MPVPN):',vlNew:'New VLAN',vlSecBase:'Basics',vlSecAccess:'Behaviour and access',ruleSrc:'Client (source)',ruleSrcHint:'Address or network of the clients, e.g. a VLAN: 10.10.0.0/24 – empty = all',nwNotify:'Report new devices',nwNotifyHint:'Reports devices whose MAC address is not in the list of known devices – here, in the log and, if you like, as a push message (ntfy, Gotify, webhook) through the tunnels. When switched on, every device present then counts as known.',nwNotifyNeedLog:'Needs the history.',nwNotifyURL:'Push URL (optional), e.g. https://ntfy.sh/my-topic',nwNotifySave:'Save URL',nwNotifySaved:'Saved.',nwNewT:'New, unknown devices in the network',nwKnownBtn:'known',nwKnownAll:'Mark all as known',nwUnknown:'new/unknown',nwMarkKnown:'Mark as known',nwMarkUnknown:'No longer known',nwKnownCnt:'{n} known devices',nwDevUp:'Uplink for this device',nwDevUpAuto:'automatic (rules, Split DNS, balancer)',nwDevUpHint:'Creates a rule with the device\'s address as source (Rules tab). Rules for specific destinations still win, Split DNS does not.',nwDevUpDyn:'The address is not reserved – if it changes, the rule applies to the wrong device. Add a static assignment in the DHCP tab.',nwDevUpSaved:'Saved and applied.',nwPinned:'uplink pinned',dashNewDev:'{n} new, unknown devices in the network – see Network.'});
 ERR_DE.push([/^you are connected from (\S+), which is not in a VLAN.*$/,'Du bist von $1 aus verbunden – das liegt in keinem Admin-VLAN. Diese Änderung würde dich aussperren: markiere dein eigenes VLAN als Admin-VLAN oder verbinde dich zuerst aus einem Admin-VLAN.']);
 ERR_DE.push([/^client discovery is switched off$/,'Die Geräteerkennung ist ausgeschaltet.']);
-document.getElementById('nav-network').textContent=t('nwTab');
+ERR_DE.push([/^device (\S+) is in VLAN (\d+), whose uplinks do not include "(.*)".*$/,'Gerät $1 liegt in VLAN $2, dessen Uplinks „$3“ nicht enthalten – nimm den Uplink zuerst in das VLAN auf.']);
+ERR_DE.push([/^notify URL: .*$/,'Push-URL: http(s)://host/pfad angeben.']);
+document.getElementById('nav-network').innerHTML=esc(t('nwTab'))+'<span class="nav-cnt" id="nav-nw-cnt" hidden></span>';
+function nwNavCount(n){const e=document.getElementById('nav-nw-cnt');if(!e)return;e.hidden=!(n>0);e.textContent=n>0?String(n):''}
 const NW={view:'map',sel:'',q:'',data:null,vl:null,edit:null,timer:null};
 try{NW.view=localStorage.getItem('mpvpn.nw.view')||(window.innerWidth<700?'table':'map')}catch(e){NW.view=window.innerWidth<700?'table':'map'}
 const KIND_IC={phone:'📱',computer:'💻',tv:'📺',speaker:'🔊',printer:'🖨',nas:'🗄',iot:'💡',console:'🎮',network:'📶',server:'🖥',unknown:'❔'};
@@ -98,7 +108,7 @@ async function renderNetwork(el){
 }
 async function nwLoad(top){const r=await send('GET','/api/network');const b=document.getElementById('nw-body');if(!b)return;
   if(!r.ok){b.innerHTML='<p class="err">'+esc(trErr(r.error))+'</p>';return}
-  NW.data=r.data;if(top||!document.getElementById('nw-q'))nwTop();nwDraw()}
+  NW.data=r.data;nwNavCount(((r.data.status||{}).new||[]).length);if(top||!document.getElementById('nw-q'))nwTop();nwNew();nwDraw()}
 function nwTop(){const d=NW.data,s=d.settings||{},o=(d.status&&d.status.options)||{};const el=document.getElementById('nw-top');if(!el)return;
   const sw=(k,lbl,on,dis)=>'<span class="sw"><label class="switch"><input type="checkbox" id="nw-'+k+'"'+(on?' checked':'')+(dis?' disabled':'')+' onchange="nwSet(\''+k+'\',this.checked)"><span></span></label>'+lbl+'</span>';
   let h='<div class="nw-bar">'+sw('clients_discovery',t('nwDisc'),s.clients_discovery==='yes')+sw('clients_scan',t('nwScanSw'),s.clients_scan==='yes',s.clients_discovery!=='yes')+sw('clients_log',t('nwLog'),s.clients_log==='yes'&&!s.no_log,s.clients_discovery!=='yes'||!!s.no_log);
@@ -108,7 +118,25 @@ function nwTop(){const d=NW.data,s=d.settings||{},o=(d.status&&d.status.options)
   h+='<span class="seg"><button class="btn-sm'+(NW.view==='map'?'':' btn-ghost')+'" onclick="nwView(\'map\')">'+t('nwViewMap')+'</button><button class="btn-sm'+(NW.view==='table'?'':' btn-ghost')+'" onclick="nwView(\'table\')">'+t('nwViewTbl')+'</button><button class="btn-sm'+(NW.view==='gw'?'':' btn-ghost')+'" onclick="nwView(\'gw\')" title="'+esc(t('nwGwHint'))+'">'+t('nwViewGw')+'</button></span>';
   h+='<span id="nw-msg" role="status"></span></div>';
   if(s.no_log)h+='<p class="muted small">'+t('nwNoLog')+'</p>';else if(o.discovery&&!o.log)h+='<p class="muted small">'+t('nwLogOff')+'</p>';
+  const logOn=!!o.log,nOn=s.clients_notify==='yes'&&logOn;
+  h+='<div class="nw-notify" title="'+esc(t('nwNotifyHint'))+'">'+sw('clients_notify',t('nwNotify'),nOn,!logOn)+(!logOn?'<span class="muted small">'+t('nwNotifyNeedLog')+'</span>':'');
+  if(nOn){h+='<input type="url" id="nw-nurl" placeholder="'+esc(t('nwNotifyURL'))+'" value="'+esc(s.clients_notify_url||'')+'"><button class="btn-sm btn-ghost" onclick="nwSaveURL()">'+t('nwNotifySave')+'</button>';
+    h+='<span class="muted small">'+t('nwKnownCnt').replace('{n}',num((NW.data.status||{}).known))+'</span>'}
+  h+='</div><div id="nw-new"></div>';
   el.innerHTML=h}
+async function nwSaveURL(){const v=document.getElementById('nw-nurl').value.trim();const r=await send('PUT','/api/network/settings',{clients_notify_url:v||'-'});
+  if(!r.ok){msg('nw-msg',r.error);return}msg('nw-msg',t('nwNotifySaved'),true)}
+function nwNew(){const el=document.getElementById('nw-new');if(!el)return;const ns=((NW.data||{}).status||{}).new||[];
+  if(!ns.length){el.innerHTML='';return}
+  let h='<div class="nw-new" role="alert"><h4>⚠ '+t('nwNewT')+' ('+ns.length+')</h4><ul>';
+  for(const a of ns)h+='<li><b>'+esc(a.hostname||a.vendor||t('k_unknown'))+'</b> · <code>'+esc(a.ip)+'</code> · <code>'+esc(a.mac)+'</code>'+(a.vendor&&a.hostname?' · '+esc(a.vendor):'')+(a.network?' · '+esc(a.network)+(a.vlan?' (VLAN '+num(a.vlan)+')':''):'')+' · '+esc(nwAgo(a.at))+
+    ' <button class="btn-sm btn-ghost" data-m="'+esc(a.mac)+'" onclick="nwKnown(this.dataset.m,true)">'+t('nwKnownBtn')+'</button></li>';
+  h+='</ul><button class="btn-sm" onclick="nwKnownAll()">'+t('nwKnownAll')+'</button></div>';el.innerHTML=h}
+async function nwKnown(mac,known){const r=await send('POST','/api/network/known',{mac,known});if(!r.ok){msg('nw-msg',r.error);return}await nwLoad(false)}
+async function nwKnownAll(){const r=await send('POST','/api/network/known',{all:true});if(!r.ok){msg('nw-msg',r.error);return}await nwLoad(false)}
+async function nwDevUp(ip,up){const r=await send('PUT','/api/network/device-uplink',{ip,uplink:up});if(!r.ok){msg('nw-up-msg',r.error);return}
+  await nwLoad(false);msg('nw-up-msg',t('nwDevUpSaved'),true)}
+function nwPin(c){return ((NW.data||{}).device_uplinks||{})[c.ip]||''}
 function nwView(v){NW.view=v;try{localStorage.setItem('mpvpn.nw.view',v)}catch(e){}nwTop();nwDraw()}
 async function nwSet(k,on){const r=await send('PUT','/api/network/settings',{[k]:on?'yes':'no'});if(!r.ok){msg('nw-msg',r.error);return}await nwLoad(true)}
 async function nwScan(b){b.disabled=true;b.textContent=t('nwScanning');const r=await send('POST','/api/network/scan');if(!r.ok)msg('nw-msg',r.error);
@@ -146,15 +174,15 @@ function nwSVG(nets,cs,you){
     s+='<text x="'+NX+'" y="'+(ny-14)+'" text-anchor="middle" class="t1" data-fit="'+(NW_-16)+'">'+esc(t1)+(n.admin?' 🔑':'')+'</text><text x="'+NX+'" y="'+(ny+3)+'" text-anchor="middle" class="t2">'+esc(t2)+'</text>';
     if(t3)s+='<text x="'+NX+'" y="'+(ny+20)+'" text-anchor="middle" class="t2" data-fit="'+(NW_-16)+'">'+esc(t3)+'</text>';s+='</g>';
     L.g.cs.forEach((c,i)=>{const cx=X0+(i%COLS)*(CW+GAP),cy2=L.y+Math.floor(i/COLS)*(CH+GAP);
-      const k='chip '+(c.online?'on':'off')+(NW.sel===c.key?' sel':'')+(c.ip===you?' me':'');
+      const k='chip '+(c.online?'on':'off')+(NW.sel===c.key?' sel':'')+(c.ip===you?' me':'')+(c.unknown?' new':'');
       s+='<g class="'+k+'" data-k="'+esc(c.key)+'" tabindex="0" onclick="nwPick(this.dataset.k)" onkeydown="if(event.key===\'Enter\')nwPick(this.dataset.k)"><title>'+esc(nwLabel(c)+' · '+c.ip+(c.vendor?' · '+c.vendor:''))+'</title>';
       s+='<rect x="'+cx+'" y="'+cy2+'" width="'+CW+'" height="'+CH+'" rx="6"/><text x="'+(cx+8)+'" y="'+(cy2+29)+'" class="ic">'+(KIND_IC[c.kind]||KIND_IC.unknown)+'</text>';
-      s+='<text x="'+(cx+34)+'" y="'+(cy2+19)+'" class="t1" data-fit="'+(CW-42)+'">'+esc(nwLabel(c))+'</text><text x="'+(cx+34)+'" y="'+(cy2+35)+'" class="t2" data-fit="'+(CW-42)+'">'+esc(c.ip+(c.hostname&&c.vendor?' · '+c.vendor:''))+'</text></g>'})}
+      s+='<text x="'+(cx+34)+'" y="'+(cy2+19)+'" class="t1" data-fit="'+(CW-42)+'">'+esc(nwLabel(c))+'</text><text x="'+(cx+34)+'" y="'+(cy2+35)+'" class="t2" data-fit="'+(CW-42)+'">'+esc(c.ip+(nwPin(c)?' → '+upLabel(nwPin(c)):(c.hostname&&c.vendor?' · '+c.vendor:'')))+'</text></g>'})}
   s+='</svg>';setTimeout(()=>netFit(document.querySelector('.nw-map')),0);return s}
 function nwTable(cs){let h='<div class="table-wrap"><table class="nw-tbl"><thead><tr><th></th><th>'+t('nwName')+'</th><th>IP</th><th>MAC</th><th>'+t('nwVendor')+'</th><th>'+t('nwKind')+'</th><th>'+t('nwNet')+'</th><th>Gateway</th><th>'+t('nwSeen')+'</th><th>'+t('nwUplinks')+'</th></tr></thead><tbody>';
   for(const c of cs){const ups=Object.entries(c.uplinks||{}).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([u,n])=>esc(u)+' ('+n+')').join(', ');
-    h+='<tr onclick="nwPick(\''+esc(c.key)+'\')" style="cursor:pointer"><td><span class="nw-dot'+(c.online?' on':'')+'" title="'+(c.online?t('nwOnline'):t('nwOffline'))+'"></span></td><td>'+(KIND_IC[c.kind]||'')+' '+esc(c.hostname||'–')+'</td><td><code>'+esc(c.ip)+'</code></td><td><code>'+esc(c.mac||'–')+'</code>'+(c.random_mac?' <span class="badge">'+t('nwRandom')+'</span>':'')+'</td>';
-    h+='<td class="wrap">'+esc(c.vendor||'–')+'</td><td>'+esc(t('k_'+c.kind))+'</td><td>'+esc(c.network||'')+(c.vlan?' <span class="muted">('+c.vlan+')</span>':'')+'</td><td>'+nwGwBadge(c)+'</td><td>'+(c.online?'<span class="ok-msg">'+t('nwOnline')+'</span>':esc(nwAgo(c.last_seen)||t('nwOffline')))+'</td><td class="wrap">'+(ups||'–')+'</td></tr>'}
+    h+='<tr onclick="nwPick(\''+esc(c.key)+'\')" style="cursor:pointer"><td><span class="nw-dot'+(c.online?' on':'')+'" title="'+(c.online?t('nwOnline'):t('nwOffline'))+'"></span></td><td>'+(KIND_IC[c.kind]||'')+' '+esc(c.hostname||'–')+(c.unknown?' <span class="badge warn">'+t('nwUnknown')+'</span>':'')+'</td><td><code>'+esc(c.ip)+'</code></td><td><code>'+esc(c.mac||'–')+'</code>'+(c.random_mac?' <span class="badge">'+t('nwRandom')+'</span>':'')+'</td>';
+    h+='<td class="wrap">'+esc(c.vendor||'–')+'</td><td>'+esc(t('k_'+c.kind))+'</td><td>'+esc(c.network||'')+(c.vlan?' <span class="muted">('+c.vlan+')</span>':'')+'</td><td>'+nwGwBadge(c)+'</td><td>'+(c.online?'<span class="ok-msg">'+t('nwOnline')+'</span>':esc(nwAgo(c.last_seen)||t('nwOffline')))+'</td><td class="wrap">'+(nwPin(c)?'<span class="badge ok" title="'+esc(t('nwPinned'))+'">📌 '+esc(upLabel(nwPin(c)))+'</span> ':'')+(ups||(nwPin(c)?'':'–'))+'</td></tr>'}
   return h+'</tbody></table></div>'}
 function nwGwBadge(c){if(c.is_router)return '<span class="badge">'+t('gwIsRouter')+'</span>';
   if(c.gateway==='mpvpn')return '<span class="badge ok">MPVPN</span>';if(c.gateway==='router')return '<span class="badge warn">'+t('gwRouter')+'</span>';return '<span class="muted">'+t('gwUnknown')+'</span>'}
@@ -177,7 +205,7 @@ function nwStar(nets,cs,you){
   hubs.forEach((h,i)=>{h.x=hubs.length===1?W/2:110+maxR+i*((W-2*(110+maxR))/(hubs.length-1)||0);if(hubs.length>1&&(W-2*(110+maxR))<0)h.x=(i+.5)*W/hubs.length;h.y=cy});
   let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(t('nwViewGw'))+'">';
   for(let i=1;i<hubs.length;i++)s+='<path class="wire wan" d="M'+hubs[0].x+','+cy+' L'+hubs[i].x+','+cy+'"/><text x="'+((hubs[0].x+hubs[i].x)/2)+'" y="'+(cy-8)+'" text-anchor="middle" class="t2">WAN</text>';
-  const node=(c,x0,y0)=>{const x=Math.round(x0),y=Math.round(y0),k='star'+(c.online?' on':' off')+(NW.sel===c.key?' sel':'')+(c.ip===you?' me':'');
+  const node=(c,x0,y0)=>{const x=Math.round(x0),y=Math.round(y0),k='star'+(c.online?' on':' off')+(NW.sel===c.key?' sel':'')+(c.ip===you?' me':'')+(c.unknown?' new':'');
     return '<g class="'+k+'" data-k="'+esc(c.key)+'" tabindex="0" onclick="nwPick(this.dataset.k)" onkeydown="if(event.key===\'Enter\')nwPick(this.dataset.k)"><title>'+esc(nwLabel(c)+' · '+c.ip+(c.gateway_by?' · '+t('gwBy_'+c.gateway_by):''))+'</title><circle cx="'+x+'" cy="'+y+'" r="18"/><text x="'+x+'" y="'+(y+6)+'" text-anchor="middle" class="ic">'+(KIND_IC[c.kind]||KIND_IC.unknown)+'</text><text x="'+x+'" y="'+(y+33)+'" text-anchor="middle" class="t2" data-fit="78">'+esc(nwLabel(c))+'</text></g>'};
   for(const h of hubs){let i=0;h.rings.forEach((n,ri)=>{const r=R0+ri*STEP;for(let j=0;j<n;j++,i++){const a=-Math.PI/2+(2*Math.PI*j/n)+(ri%2?Math.PI/n:0),x=h.x+r*Math.cos(a),y=h.y+r*Math.sin(a);h.items[i]._x=x;h.items[i]._y=y}});
     for(const c of h.items)s+='<path class="spoke'+(h.id==='mpvpn'?' mp':'')+'" d="M'+h.x+','+h.y+' L'+c._x.toFixed(1)+','+c._y.toFixed(1)+'"/>'}
@@ -189,7 +217,7 @@ function nwStar(nets,cs,you){
 function nwPick(k){NW.sel=NW.sel===k?'':k;nwDraw()}
 function nwDetail(){const el=document.getElementById('nw-det');if(!el)return;const cs=(NW.data&&NW.data.status&&NW.data.status.clients)||[];const c=cs.find(x=>x.key===NW.sel);
   if(!c){el.innerHTML='';return}
-  let h='<table class="kv"><tr><th>'+t('nwName')+'</th><td>'+(KIND_IC[c.kind]||'')+' '+esc(nwLabel(c))+' <span class="badge'+(c.online?' ok':'')+'">'+(c.online?t('nwOnline'):t('nwOffline'))+'</span></td></tr>';
+  let h='<table class="kv"><tr><th>'+t('nwName')+'</th><td>'+(KIND_IC[c.kind]||'')+' '+esc(nwLabel(c))+' <span class="badge'+(c.online?' ok':'')+'">'+(c.online?t('nwOnline'):t('nwOffline'))+'</span>'+(c.unknown?' <span class="badge warn">'+t('nwUnknown')+'</span>':'')+'</td></tr>';
   h+='<tr><th>IP</th><td><code>'+esc(c.ip)+'</code> · '+esc(c.network||'')+(c.vlan?' (VLAN '+c.vlan+')':'')+(c.iface?' · '+esc(c.iface):'')+'</td></tr>';
   h+='<tr><th>MAC</th><td><code>'+esc(c.mac||'–')+'</code>'+(c.random_mac?' <span class="badge">'+t('nwRandom')+'</span>':'')+(c.static?' <span class="badge ok">'+t('dhFixed')+'</span>':'')+'</td></tr>';
   h+='<tr><th>'+t('nwVendor')+'</th><td>'+esc(c.vendor||'–')+'</td></tr><tr><th>'+t('nwKind')+'</th><td>'+esc(t('k_'+c.kind))+'</td></tr>';
@@ -198,6 +226,12 @@ function nwDetail(){const el=document.getElementById('nw-det');if(!el)return;con
   h+='<tr><th>'+t('nwSrc')+'</th><td>'+(c.sources||[]).map(x=>esc(t('s_'+x))).join(', ')+'</td></tr>';
   if(c.first_seen)h+='<tr><th>'+t('nwFirst')+'</th><td>'+esc(fmt24(new Date(c.first_seen)))+'</td></tr><tr><th>'+t('nwSeen')+'</th><td>'+esc(fmt24(new Date(c.last_seen)))+'</td></tr>';
   const ups=Object.entries(c.uplinks||{}).sort((a,b)=>b[1]-a[1]);if(ups.length)h+='<tr><th>'+t('nwUplinks')+'</th><td>'+ups.map(([u,n])=>esc(u)+' ('+n+')').join(', ')+'</td></tr>';
+  if(/^\d+\.\d+\.\d+\.\d+$/.test(c.ip||'')){const pin=nwPin(c),list=(NW.data.uplinks||[]).slice();if(pin&&!list.includes(pin))list.push(pin);
+    h+='<tr><th>'+t('nwDevUp')+'</th><td><select class="nw-upsel" data-ip="'+esc(c.ip)+'" onchange="nwDevUp(this.dataset.ip,this.value)"><option value="">'+esc(t('nwDevUpAuto'))+'</option>';
+    for(const u of list)h+='<option value="'+esc(u)+'"'+(u===pin?' selected':'')+'>'+esc(upLabel(u))+'</option>';
+    h+='</select> <span id="nw-up-msg" role="status"></span><div class="muted small">'+t('nwDevUpHint')+'</div>'+(pin&&!c.static?'<div class="small" style="color:#fcd34d">'+t('nwDevUpDyn')+'</div>':'')+'</td></tr>'}
+  const opt=((NW.data.status||{}).options||{});
+  if(opt.notify&&c.mac)h+='<tr><th>'+t('nwNotify')+'</th><td><button class="btn-sm btn-ghost" data-m="'+esc(c.mac)+'" onclick="nwKnown(this.dataset.m,'+(c.unknown?'true':'false')+')">'+(c.unknown?t('nwMarkKnown'):t('nwMarkUnknown'))+'</button></td></tr>';
   el.innerHTML=h+'</table>'}
 // ---- VLAN editor
 async function vlLoad(){const r=await send('GET','/api/vlans');const b=document.getElementById('vl-body');if(!b)return;

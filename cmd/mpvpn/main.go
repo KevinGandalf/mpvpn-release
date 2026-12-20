@@ -87,6 +87,8 @@ func main() {
 	provPick := flag.String("provider-pick", "", "with -provider-add: these servers (comma-separated hosts) instead of the best")
 	provProto := flag.String("provider-proto", "", "with -provider-servers/-provider-add: wireguard (default), openvpn_udp, openvpn_tcp or ipsec – what the provider offers")
 	provRefresh := flag.String("provider-refresh", "", "provider assistant: renew the uplink now (log in again, register the key again)")
+	devUplink := flag.String("device-uplink", "", "send everything of one device through one uplink: IP=UPLINK (IP= removes it, list shows them) – a rule with only src_ip, like the Netzwerk page (docs/vlan.md)")
+	devKnown := flag.String("device-known", "", "new-device notification: mark devices as known, MAC[,MAC…] (list shows them) – docs/vlan.md")
 	clientsScan := flag.Bool("clients", false, "list the devices of the LAN and the VLANs now (scan, names, vendor) – the shell side of the Netzwerk page (docs/vlan.md)")
 	ipsecCA := flag.String("ipsec-ca", "", "with -ipsec-add: the provider's CA certificate file (PEM or DER, e.g. comodo.crt)")
 	rotServers := flag.String("rotation-servers", "", "rotation: alternative servers of the WireGuard uplink NAME – shows them, or sets them from stdin (PUBLICKEY, host:port per line; empty input removes them)")
@@ -136,6 +138,12 @@ func main() {
 	}
 	if *clientsScan {
 		os.Exit(runClientsCLI(*cfgPath))
+	}
+	if *devKnown != "" {
+		os.Exit(runDeviceKnownCLI(*cfgPath, *devKnown))
+	}
+	if *devUplink != "" {
+		os.Exit(runDeviceUplinkCLI(*cfgPath, *devUplink))
 	}
 	if *ipsecAdd != "" {
 		os.Exit(runIPsecAddCLI(*cfgPath, *ipsecAdd, *ipsecCA))
@@ -431,6 +439,9 @@ func main() {
 		leaseStore = db
 	}
 	netRT := newNetRuntime(leaseStore)
+	if db != nil {
+		netRT.SetDB(db)
+	}
 	netRT.Apply(cfg)
 	defer netRT.Close()
 

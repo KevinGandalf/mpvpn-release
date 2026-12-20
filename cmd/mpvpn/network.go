@@ -37,12 +37,36 @@ type netRuntime struct {
 	derr    map[int]string
 	tracker *clients.Tracker
 	cancel  context.CancelFunc
+	notify  *clients.Notifier
 }
 
 func newNetRuntime(store dhcp.Store) *netRuntime {
 	n := &netRuntime{links: vlan.NewManager(statedir.Dir()), store: store, vdhcp: map[int]*dhcp.Manager{}, derr: map[int]string{}}
 	n.tracker = clients.New(n.networks, n.leases)
+	n.notify = clients.NewNotifier()
 	return n
+}
+
+// SetDB stores what the new-device notification learns and records each new
+// device in the audit log (needs the admin database).
+func (n *netRuntime) SetDB(db *store.Store) {
+	n.tracker.OnLearn(func(known []string) {
+		v := strings.Join(known, ",")
+		if v == "" {
+			v = "-"
+		}
+		if err := db.SetSetting("clients_known", v); err != nil {
+			slog.Error("clients: storing the known devices failed", "error", err)
+			return
+		}
+		slog.Info("clients: new-device notification on – devices present now are known", "known", len(known))
+	})
+	n.tracker.OnNewDevice(func(a clients.Alert) {
+		_, body := clients.Text(a)
+		slog.Warn("clients: new unknown device", "mac", a.MAC, "ip", a.IP, "name", a.Hostname, "vendor", a.Vendor, "network", a.Network)
+		_ = db.LogAudit("new_device", "clients", a.MAC, body)
+		n.notify.Send(a)
+	})
 }
 
 // SetLAN gives the runtime the LAN's DHCP server (leases and names).
@@ -114,7 +138,10 @@ func (n *netRuntime) Apply(c *config.Config) {
 	}
 	// client discovery; the gateway probe sends from the tunnel address
 	n.tracker.SetOffLink(c.TUN.Address.Addr())
-	n.tracker.Configure(clients.Options{Discovery: c.Clients.DiscoveryOn(), Scan: c.Clients.ScanOn(), Log: c.Clients.LogOn(c.Logging.NoLog)})
+	n.tracker.SetKnown(c.Clients.Known)
+	n.notify.SetURL(c.Clients.NotifyURL)
+	n.tracker.Configure(clients.Options{Discovery: c.Clients.DiscoveryOn(), Scan: c.Clients.ScanOn(), Log: c.Clients.LogOn(c.Logging.NoLog),
+		Notify: c.Clients.NotifyOn(c.Logging.NoLog)})
 	if len(vlans) > 0 {
 		slog.Info("vlan: applied", "vlans", len(vlans), "admin_only", strings.Join(pol.AdminIfaces(), ","))
 	}
@@ -341,6 +368,7 @@ func runClientsCLI(cfgPath string) int {
 		return 1
 	}
 	var leases []clients.Lease
+	devRules := map[string]string{}
 	if cfg.Admin.Enabled {
 		dbPath := adminDBPath(cfgPath, "")
 		if dbPath == "" {
@@ -352,6 +380,9 @@ func runClientsCLI(cfgPath string) int {
 					db.SetMasterKey(key)
 				}
 				applyStoredSettings(db, cfg)
+				if m, err := db.DeviceRules(); err == nil {
+					devRules = m
+				}
 				if ls, err := db.LoadLeases(); err == nil {
 					for _, l := range ls {
 						if _, mac, ok := strings.Cut(l.MAC, "|"); ok {
@@ -378,11 +409,21 @@ func runClientsCLI(cfgPath string) int {
 	tr.Refresh(ctx, true)
 	st := tr.Status()
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NETWORK\tIP\tMAC\tNAME\tVENDOR\tKIND\tGATEWAY\tONLINE\tSOURCES")
+	notify := cfg.Clients.NotifyOn(cfg.Logging.NoLog)
+	known := map[string]bool{}
+	for _, m := range cfg.Clients.Known {
+		known[m] = true
+	}
+	fmt.Fprintln(w, "NETWORK\tIP\tMAC\tNAME\tVENDOR\tKIND\tGATEWAY\tUPLINK\tONLINE\tSOURCES")
+	unknown := 0
 	for _, c := range st.Clients {
 		mac := c.MAC
 		if c.RandomMAC {
 			mac += " (random)"
+		}
+		if notify && c.MAC != "" && !known[c.MAC] {
+			mac += " NEW"
+			unknown++
 		}
 		net := c.Network
 		if c.VLAN != 0 {
@@ -392,9 +433,12 @@ func runClientsCLI(cfgPath string) int {
 		if c.IsRouter {
 			gw = "(router)"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%v\t%s\n", net, c.IP, mac, dash(c.Hostname), dash(c.Vendor), c.Kind, gw, c.Online, strings.Join(c.Sources, ","))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%v\t%s\n", net, c.IP, mac, dash(c.Hostname), dash(c.Vendor), c.Kind, gw, dash(devRules[c.IP]), c.Online, strings.Join(c.Sources, ","))
 	}
 	_ = w.Flush()
+	if unknown > 0 {
+		fmt.Printf("%d device(s) not in clients_known (NEW) – mark them known: mpvpn-pro -device-known MAC,MAC,…\n", unknown)
+	}
 	if len(st.Clients) == 0 {
 		fmt.Println("no devices found")
 	}

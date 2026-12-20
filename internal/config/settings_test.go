@@ -94,3 +94,32 @@ func TestUpdateURLSetting(t *testing.T) {
 		t.Fatal("ftp accepted")
 	}
 }
+
+func TestClientsNotifySettings(t *testing.T) {
+	var c Config
+	if err := ApplySetting(&c, "clients_known", "F0:D5:BF:00:00:01, 18-b4-30-00-00-02;f0:d5:bf:00:00:01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := SettingValue(&c, "clients_known"); got != "18:b4:30:00:00:02,f0:d5:bf:00:00:01" {
+		t.Fatalf("known %q", got)
+	}
+	if err := ApplySetting(&c, "clients_known", "nope"); err == nil {
+		t.Fatal("bad MAC accepted")
+	}
+	if err := ApplySetting(&c, "clients_known", "-"); err != nil || len(c.Clients.Known) != 0 {
+		t.Fatal("clear", err)
+	}
+	if err := ApplySetting(&c, "clients_notify_url", "javascript:x"); err == nil {
+		t.Fatal("bad URL accepted")
+	}
+	_ = ApplySetting(&c, "clients_notify_url", "https://ntfy.sh/t")
+	_ = ApplySetting(&c, "clients_notify", "yes")
+	if !c.Clients.NotifyOn(false) || c.Clients.NotifyOn(true) || SettingValue(&c, "clients_notify") != "yes" {
+		t.Fatal("notify needs the history (off with no_log)")
+	}
+	off := false
+	c.Clients.Log = &off
+	if c.Clients.NotifyOn(false) {
+		t.Fatal("notify without history")
+	}
+}

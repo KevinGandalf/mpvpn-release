@@ -918,6 +918,14 @@ func (c *Config) validate() error {
 	if err := ValidateVLANs(c.VLANs, c.TUN.Address); err != nil {
 		return err
 	}
+	known, err := NormKnown(c.Clients.Known)
+	if err != nil {
+		return fmt.Errorf("clients.known: %w", err)
+	}
+	c.Clients.Known = known
+	if err := ValidNotifyURL(c.Clients.NotifyURL); err != nil {
+		return fmt.Errorf("clients.notify_url: %w", err)
+	}
 	for _, v := range c.VLANs {
 		for _, u := range v.Uplinks {
 			if u != "direct" && !uplinkNames[u] && len(c.Uplinks) > 0 {

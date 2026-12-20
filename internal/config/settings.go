@@ -70,10 +70,13 @@ var settingNeedsRestart = map[string]bool{
 	"clients_discovery":  false,
 	"clients_scan":       false,
 	"clients_log":        false,
+	"clients_notify":     false,
+	"clients_known":      false,
+	"clients_notify_url": false,
 }
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "vlans", "clients_discovery", "clients_scan", "clients_log"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -378,7 +381,26 @@ func ApplySetting(c *Config, key, val string) error {
 			return err
 		}
 		c.VLANs = vs
-	case "clients_discovery", "clients_scan", "clients_log":
+	case "clients_known":
+		if val == "-" { // none (an empty value keeps the configured list)
+			c.Clients.Known = nil
+			return nil
+		}
+		k, err := NormKnown(strings.FieldsFunc(val, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == ';' }))
+		if err != nil {
+			return fmt.Errorf("clients_known: %v", err)
+		}
+		c.Clients.Known = k
+	case "clients_notify_url":
+		if val == "-" {
+			c.Clients.NotifyURL = ""
+			return nil
+		}
+		if err := ValidNotifyURL(val); err != nil {
+			return err
+		}
+		c.Clients.NotifyURL = val
+	case "clients_discovery", "clients_scan", "clients_log", "clients_notify":
 		if val != "yes" && val != "no" {
 			return fmt.Errorf("%s: yes or no", key)
 		}
@@ -388,6 +410,8 @@ func ApplySetting(c *Config, key, val string) error {
 			c.Clients.Discovery = &on
 		case "clients_scan":
 			c.Clients.Scan = &on
+		case "clients_notify":
+			c.Clients.Notify = &on
 		default:
 			c.Clients.Log = &on
 		}
@@ -448,6 +472,12 @@ func SettingValue(c *Config, key string) string {
 		return yesNo(boolOr(c.Clients.Scan, true))
 	case "clients_log":
 		return yesNo(boolOr(c.Clients.Log, true))
+	case "clients_notify":
+		return yesNo(boolOr(c.Clients.Notify, false))
+	case "clients_known":
+		return strings.Join(c.Clients.Known, ",")
+	case "clients_notify_url":
+		return c.Clients.NotifyURL
 	case "no_log":
 		if c.Logging.NoLog {
 			return "yes"

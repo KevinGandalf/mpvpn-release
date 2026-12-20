@@ -157,13 +157,15 @@ function load(file, url, routes, lang = 'de') {
       'POST /api/backup/keypair': () => [200, { identity: 'AGE-SECRET-KEY-PQ-1TEST', recipient: 'age1pq1testkey' }],
       'POST /api/backup/restore': (b) => [200, b.confirm ? { status: 'restored', manifest: {} } : { manifest: { created: '2026-11-04T03:00:00Z', host: 'gw', version: 'x', lock: 'passphrase', counts: { uplinks: 3, rules: 1, lists: 4, settings: 9, dhcp_static: 2 } } }],
       'PUT /api/backup/auto': (b) => b.enabled && !b.recipients.length ? [400, { error: 'automatic backups need a public key' }] : [200, {}],
-      'GET /api/network': () => [200, { you: '10.20.0.50', settings: { clients_discovery: 'yes', clients_scan: 'yes', clients_log: 'yes' }, status: { options: { discovery: true, scan: true, log: true }, last_scan: new Date(Date.now() - 120e3).toISOString(), scanning: false,
+      'GET /api/network': () => [200, { you: '10.20.0.50', settings: { clients_discovery: 'yes', clients_scan: 'yes', clients_log: 'yes', clients_notify: 'yes', clients_notify_url: '' }, device_uplinks: { '10.10.0.23': 'mullvad-fra' }, uplinks: ['direct', 'ivpn-fra', 'mullvad-fra'], status: { options: { discovery: true, scan: true, log: true, notify: true }, known: 2, new: [{ mac: 'f0:d5:bf:00:00:03', ip: '192.168.1.40', hostname: 'DESKTOP-<i>PC01</i>', vendor: 'Intel Corporate', network: 'LAN', at: new Date().toISOString() }], last_scan: new Date(Date.now() - 120e3).toISOString(), scanning: false,
         networks: [{ name: 'LAN', iface: 'eth0', prefix: '192.168.1.0/24', self: '192.168.1.36', up: true, router: '192.168.1.1' }, { name: 'IoT', iface: 'eth0.10', vlan: 10, prefix: '10.10.0.0/24', self: '10.10.0.1', uplinks: ['mullvad-fra'], isolate: true, up: true }, { name: 'Office', iface: 'eth0.20', vlan: 20, prefix: '10.20.0.0/24', self: '10.20.0.1', admin: true, up: true }],
         clients: [{ key: 'b8:27:eb:00:00:01', mac: 'b8:27:eb:00:00:01', ip: '10.10.0.23', network: 'IoT', vlan: 10, hostname: 'kamera-<b>flur</b>', vendor: 'Raspberry Pi Foundation', kind: 'iot', gateway: 'mpvpn', gateway_by: 'traffic', sources: ['neighbour', 'dhcp'], online: true, services: ['_hap._tcp'], first_seen: '2026-11-10T10:00:00Z', last_seen: new Date().toISOString(), flows: 5, uplinks: { 'mullvad-fra': 5 } },
           { key: 'da:a1:19:00:00:02', mac: 'da:a1:19:00:00:02', ip: '10.20.0.50', network: 'Office', vlan: 20, kind: 'phone', random_mac: true, sources: ['neighbour'], online: true },
-          { key: 'f0:d5:bf:00:00:03', mac: 'f0:d5:bf:00:00:03', ip: '192.168.1.40', network: 'LAN', hostname: 'DESKTOP-PC01', vendor: 'Intel Corporate', kind: 'computer', gateway: 'router', gateway_by: 'ping', sources: ['dhcp'], online: false, last_seen: new Date(Date.now() - 3 * 36e5).toISOString() }] } }],
+          { key: 'f0:d5:bf:00:00:03', mac: 'f0:d5:bf:00:00:03', ip: '192.168.1.40', network: 'LAN', hostname: 'DESKTOP-PC01', vendor: 'Intel Corporate', kind: 'computer', unknown: true, gateway: 'router', gateway_by: 'ping', sources: ['dhcp'], online: false, last_seen: new Date(Date.now() - 3 * 36e5).toISOString() }] } }],
       'POST /api/network/scan': () => [200, { status: 'scanning' }],
       'PUT /api/network/settings': () => [200, { status: 'saved' }],
+      'PUT /api/network/device-uplink': () => [200, { status: 'updated' }],
+      'POST /api/network/known': () => [200, { status: 'saved', known: 3 }],
       'DELETE /api/network/history': () => [200, { status: 'cleared' }],
       'GET /api/vlans': () => [200, { vlans: [{ id: 10, name: 'IoT', address: '10.10.0.1/24', uplinks: ['mullvad-fra'], isolate: true, dhcp: { enabled: true, range_start: '10.10.0.100', range_end: '10.10.0.199', statics: [{ mac: 'b8:27:eb:00:00:01', ip: '10.10.0.23' }] } }, { id: 20, name: 'Office', address: '10.20.0.1/24', admin: true }],
         status: { 10: { iface: 'eth0.10', up: true, dhcp_running: true, dhcp_leases: 3 }, 20: { iface: 'eth0.20', up: true } }, interfaces: [{ name: 'eth0', addr: '192.168.1.36', prefix: '192.168.1.0/24' }, { name: 'eth0.10', addr: '10.10.0.1', prefix: '10.10.0.0/24' }], default_parent: 'eth0', uplinks: ['direct', 'ivpn-fra', 'mullvad-fra'], you: '10.20.0.50', your_vlan: 20 }],
@@ -627,7 +629,31 @@ function load(file, url, routes, lang = 'de') {
       ok(app.querySelector('.nw-map .net.iso') && /→ mullvad-fra/.test(app.querySelector('.nw-map').textContent), 'network: VLAN shows its uplinks and isolation');
       Array.from(chips).find(c => c.dataset.k === 'b8:27:eb:00:00:01').dispatchEvent(new w.Event('click')); await tick();
       ok(/Raspberry Pi Foundation/.test(d.getElementById('nw-det').textContent) && /_hap\._tcp/.test(d.getElementById('nw-det').textContent) && /mullvad-fra \(5\)/.test(d.getElementById('nw-det').textContent), 'network: details of a device');
+      const sel = d.querySelector('#nw-det select.nw-upsel');
+      ok(sel && sel.value === 'mullvad-fra' && sel.options.length === 4 && /nicht fest vergeben/.test(d.getElementById('nw-det').textContent), 'network: device uplink select shows the pinned uplink and the dynamic-address hint');
+      ok(/→ mullvad-fra/.test(Array.from(chips).find(c => c.dataset.k === 'b8:27:eb:00:00:01').textContent), 'network: map chip shows the pinned uplink');
+      sel.value = 'ivpn-fra'; sel.dispatchEvent(new w.Event('change')); await tick();
+      let du = sent.filter(x => x.m === 'PUT' && x.p === '/api/network/device-uplink').pop();
+      ok(du && du.body.ip === '10.10.0.23' && du.body.uplink === 'ivpn-fra', 'network: device uplink saved');
+      w.nwPick('b8:27:eb:00:00:01'); w.nwPick('b8:27:eb:00:00:01'); await tick();
+      const sel2 = d.querySelector('#nw-det select.nw-upsel'); sel2.value = ''; sel2.dispatchEvent(new w.Event('change')); await tick();
+      du = sent.filter(x => x.m === 'PUT' && x.p === '/api/network/device-uplink').pop();
+      ok(du && du.body.uplink === '', 'network: device uplink back to automatic removes the rule');
+      const nb = d.querySelector('#nw-new');
+      ok(nb && /Neue, unbekannte Geräte/.test(nb.textContent) && /192\.168\.1\.40/.test(nb.textContent) && !nb.querySelector('i'), 'network: new-device banner (escaped)');
+      ok(d.getElementById('nav-nw-cnt') && !d.getElementById('nav-nw-cnt').hidden && d.getElementById('nav-nw-cnt').textContent === '1', 'network: nav badge counts new devices');
+      ok(d.getElementById('nw-clients_notify').checked && d.getElementById('nw-nurl'), 'network: notify switch and push URL field');
+      nb.querySelector('button[data-m]').click(); await tick();
+      let kn = sent.filter(x => x.m === 'POST' && x.p === '/api/network/known').pop();
+      ok(kn && kn.body.mac === 'f0:d5:bf:00:00:03' && kn.body.known === true, 'network: mark a new device as known');
+      d.querySelector('#nw-new > .nw-new > button').click(); await tick();
+      kn = sent.filter(x => x.m === 'POST' && x.p === '/api/network/known').pop();
+      ok(kn && kn.body.all === true, 'network: mark all as known');
+      d.getElementById('nw-nurl').value = 'https://ntfy.sh/mpvpn-test'; w.nwSaveURL(); await tick();
+      const nu = sent.filter(x => x.m === 'PUT' && x.p === '/api/network/settings').pop();
+      ok(nu && nu.body.clients_notify_url === 'https://ntfy.sh/mpvpn-test', 'network: push URL saved');
       w.nwView('table'); await tick();
+      ok(/📌 mullvad-fra/.test(app.querySelector('.nw-tbl').textContent) && /neu\/unbekannt/.test(app.querySelector('.nw-tbl').textContent), 'network: table shows pinned uplink and unknown device');
       ok(app.querySelectorAll('.nw-tbl tbody tr').length === 3 && /zufällige MAC/.test(app.textContent), 'network: table view');
       d.getElementById('nw-q').value = 'desktop'; d.getElementById('nw-q').dispatchEvent(new w.Event('input')); await tick();
       ok(app.querySelectorAll('.nw-tbl tbody tr').length === 1, 'network: filter');

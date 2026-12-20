@@ -3,8 +3,11 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -74,6 +77,56 @@ type ClientsConfig struct {
 	// offline and which uplinks a device used. Off: only devices present
 	// right now, no per-device records. logging.no_log switches it off.
 	Log *bool `yaml:"log,omitempty"`
+	// Notify (default off): report devices whose MAC is not in Known – in
+	// the admin UI, the log and, when NotifyURL is set, as an HTTP POST
+	// (ntfy, Gotify, a webhook) through the tunnels. Needs the history.
+	Notify *bool `yaml:"notify,omitempty"`
+	// Known are the MAC addresses of the devices that are expected in the
+	// networks. Empty when Notify is switched on: the devices present then
+	// are learned as known.
+	Known []string `yaml:"known,omitempty"`
+	// NotifyURL receives a POST with a short text per new device (empty =
+	// only admin UI and log).
+	NotifyURL string `yaml:"notify_url,omitempty"`
+}
+
+// NotifyOn reports whether new devices are reported (needs the history).
+func (c ClientsConfig) NotifyOn(noLog bool) bool { return c.LogOn(noLog) && boolOr(c.Notify, false) }
+
+// NormKnown normalises a list of MAC addresses (lower case, colons, sorted,
+// no duplicates); it fails on anything that is not a MAC address.
+func NormKnown(in []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, m := range in {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		hw, err := net.ParseMAC(m)
+		if err != nil || len(hw) != 6 {
+			return nil, fmt.Errorf("not a MAC address: %q", m)
+		}
+		k := hw.String()
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// ValidNotifyURL accepts "" or an http(s) URL with a host.
+func ValidNotifyURL(s string) error {
+	if s == "" {
+		return nil
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("notify URL: http(s)://host/path")
+	}
+	return nil
 }
 
 func boolOr(b *bool, def bool) bool {
