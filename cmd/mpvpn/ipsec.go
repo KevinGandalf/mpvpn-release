@@ -88,7 +88,7 @@ func runIPsecAddCLI(cfgPath, name, caFile string) int {
 		}
 	}
 	if existing != nil {
-		existing.Conf, existing.LocalIP, existing.PQ = conf, "", false
+		existing.Conf, existing.LocalIP = conf, "" // "PQ required" stays as it was
 		if err := db.UpdateUplink(existing); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1

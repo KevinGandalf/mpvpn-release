@@ -51,3 +51,20 @@ func TestIPsecUplinkForm(t *testing.T) {
 		t.Fatalf("new password: %s", got)
 	}
 }
+
+func TestIPsecUplinkFormPQ(t *testing.T) {
+	s := testAdmin(t)
+	s.OnConfigChange = func() {}
+	if rr := call(t, s.handleIPsecUplink, "POST", "/api/uplinks/ipsec", `{"name":"pq","server":"1.2.3.4","username":"u","password":"p","pq":"later"}`); rr.Code != 400 {
+		t.Fatalf("bad pq mode: %d %s", rr.Code, rr.Body)
+	}
+	if rr := call(t, s.handleIPsecUplink, "POST", "/api/uplinks/ipsec", `{"name":"pq","server":"1.2.3.4","username":"u","password":"p","pq":"require","kem":"mlkem1024"}`); rr.Code != 200 {
+		t.Fatalf("create: %d %s", rr.Code, rr.Body)
+	}
+	ups, _ := s.store.ListUplinks()
+	u, _ := s.store.GetUplink(ups[0].ID)
+	c, err := ikev2conf.Parse(u.Conf)
+	if err != nil || c.PQMode() != "require" || c.PQKEM() != "mlkem1024" {
+		t.Fatalf("stored profile: %v %q", err, u.Conf)
+	}
+}

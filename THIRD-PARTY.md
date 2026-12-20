@@ -6,7 +6,7 @@ module list with versions is in the CycloneDX SBOM of every release
 
 | Component | License | Used for |
 |---|---|---|
-| [github.com/n0madic/go-ipsec](https://github.com/n0madic/go-ipsec) | MIT, © 2026 n0madic | IPsec/IKEv2 uplinks (IKEv2 + ESP in userspace) |
+| [github.com/n0madic/go-ipsec](https://github.com/n0madic/go-ipsec) | MIT, © 2026 n0madic | IPsec/IKEv2 uplinks (IKEv2 + ESP in userspace; patched copy in third_party/go-ipsec with hybrid ML-KEM, see MPVPN-PATCH.md) |
 | [github.com/n0madic/go-tun2net](https://github.com/n0madic/go-tun2net) | MIT, © 2026 n0madic | packet-tunnel interface used by go-ipsec |
 | [layeh.com/radius](https://github.com/layeh/radius) | MPL-2.0 (unmodified; source at the link) | MS-CHAPv2 helpers used by go-ipsec's EAP |
 | [golang.zx2c4.com/wireguard](https://git.zx2c4.com/wireguard-go) | MIT | WireGuard uplinks, userspace network stack |

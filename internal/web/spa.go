@@ -272,6 +272,8 @@ Object.assign(I18N.de,{"ltTitle":"Leak-Schutz","ltRun":"Test starten","ltRunning
 Object.assign(I18N.en,{"ltTitle":"Leak protection","ltRun":"Run test","ltRunning":"Testing every uplink …","ltHint":"Checks that all traffic really goes through a tunnel: each uplink's exit IP must not equal the WAN IP.","ltOk":"No leak found","ltLeak":"Warning: possible leak","ltWan":"WAN IP (ISP)","ltKs":"Kill switch","ltOn":"active","ltOff":"off","ltDns":"Tunnel DNS","ltUp":"Uplink","ltExit":"Exit IP","ltLeakBadge":"Leak","ltResult":"Result"});
 Object.assign(I18N.de,{"pqReq": "Post-Quantum erzwingen", "pqReqT": "Nur Verbindungen mit hybridem Post-Quantum-Schlüsselaustausch (X25519MLKEM768). Bietet der Server das nicht an, kommt keine Verbindung zustande.", "pqYes": "Post-Quantum-Schlüsselaustausch", "pqNo": "Klassischer Schlüsselaustausch, nicht Post-Quantum", "pqNoShort": "kein PQ"});
 Object.assign(I18N.en,{"pqReq": "Require post-quantum", "pqReqT": "Only connections with a hybrid post-quantum key exchange (X25519MLKEM768). If the server does not offer it, the uplink does not connect.", "pqYes": "Post-quantum key exchange", "pqNo": "Classic key exchange, not post-quantum", "pqNoShort": "no PQ"});
+Object.assign(I18N.de,{"pqReqIKE": "Nur mit hybridem Post-Quantum-Schlüsselaustausch der IKE-SA (X25519 + ML-KEM nach RFC 9370). Bietet der Server das nicht an, kommt keine Verbindung zustande. Entspricht PQ = require im Profil.", "ikePQ": "Post-Quantum", "ikePQAuto": "automatisch (anbieten)", "ikePQReq": "erzwingen", "ikePQOff": "aus", "ikePQT": "Hybrider Schlüsselaustausch X25519 + ML-KEM (RFC 9370, IKE_INTERMEDIATE). Automatisch: wird angeboten, ohne Unterstützung beim Server verbindet der Uplink klassisch. Erzwingen: ohne ML-KEM keine Verbindung. Server: z. B. strongSwan ab 6.0 mit ke1_mlkem768."});
+Object.assign(I18N.en,{"pqReqIKE": "Only with a hybrid post-quantum key exchange for the IKE SA (X25519 + ML-KEM, RFC 9370). If the server does not offer it, the uplink does not connect. Same as PQ = require in the profile.", "ikePQ": "Post-quantum", "ikePQAuto": "automatic (offer)", "ikePQReq": "require", "ikePQOff": "off", "ikePQT": "Hybrid key exchange X25519 + ML-KEM (RFC 9370, IKE_INTERMEDIATE). Automatic: offered; if the server does not support it, the uplink connects classically. Require: no connection without ML-KEM. Server: e.g. strongSwan 6.0 or later with ke1_mlkem768."});
 Object.assign(I18N.de,{"pqReqWG": "Post-Quantum-Zusatzschlüssel (PSK) per ML-KEM-1024 über den Ephemeral-Peer-Dienst des Servers – derzeit bei Mullvad. Ohne erfolgreiche Aushandlung wird der Uplink nicht benutzt."});
 Object.assign(I18N.en,{"pqReqWG": "Post-quantum pre-shared key via ML-KEM-1024 from the server's ephemeral peer service – currently Mullvad. Without a successful negotiation the uplink is not used."});
 Object.assign(I18N.de,{"tfaPw": "Admin-Passwort (zum Entfernen eines zweiten Faktors)", "tfaPwNeed": "Bitte zuerst das Admin-Passwort eingeben – ohne geht kein zweiter Faktor weg."});
@@ -894,7 +896,7 @@ async function renderUplinks(el){
   h+='<div class="table-wrap"><table class="uptable"><thead><tr><th>'+t('name')+'</th><th>'+t('ip')+'</th><th>'+t('weight')+'</th><th>MTU</th><th>'+t('status')+'</th><th>'+t('actions')+'</th></tr></thead><tbody>';
   for(const u of (ups||[])){
     const ov=u.type==='openvpn',ik=u.type==='ipsec';
-    h+='<tr class="uprow"><td data-l="'+t('name')+'"><b>'+esc(u.name)+'</b> '+typeBadge(u.type)+(u.pq?' <span class="badge pq" title="'+(ov?t('pqReqT'):t('pqReqWG'))+'">PQ</span>':'')+'</td><td data-l="'+t('ip')+'">'+esc(u.local_ip)+'</td><td data-l="'+t('weight')+'">'+num(u.weight)+'</td><td data-l="MTU">'+(num(u.mtu)||'auto')+'</td>';
+    h+='<tr class="uprow"><td data-l="'+t('name')+'"><b>'+esc(u.name)+'</b> '+typeBadge(u.type)+(u.pq?' <span class="badge pq" title="'+(ov?t('pqReqT'):ik?t('pqReqIKE'):t('pqReqWG'))+'">PQ</span>':'')+'</td><td data-l="'+t('ip')+'">'+esc(u.local_ip)+'</td><td data-l="'+t('weight')+'">'+num(u.weight)+'</td><td data-l="MTU">'+(num(u.mtu)||'auto')+'</td>';
     h+='<td data-l="'+t('status')+'"><span class="badge '+(u.enabled?'ok':'bad')+'">'+(u.enabled?t('on'):t('off'))+'</span></td>';
     h+='<td class="nowrap"><button class="btn-sm" onclick="editUplink('+num(u.id)+')">'+t('edit')+'</button> <button class="btn-sm btn-red" onclick="delUplink('+num(u.id)+')">'+t('del')+'</button></td></tr>';
     h+='<tr class="editrow" id="ed-'+num(u.id)+'" hidden><td colspan="6"><div class="form-grid edit-grid">';
@@ -902,7 +904,7 @@ async function renderUplinks(el){
     h+='<label><span>'+t('locIP')+'</span><input id="ei-'+num(u.id)+'" value="'+esc(u.local_ip)+'" spellcheck="false"></label>';
     h+='<label>MTU<input id="em2-'+num(u.id)+'" type="number" min="0" max="9000" value="'+(num(u.mtu)||'')+'" placeholder="auto" title="'+t('mtuAuto')+'"></label>';
     h+='<label class="switch-label">'+t('status')+'<span class="switch-row"><span class="switch"><input id="ee-'+num(u.id)+'" type="checkbox"'+(u.enabled?' checked':'')+'><span></span></span>'+t('on')+'</span></label>';
-    h+='<label class="switch-label" title="'+(ov?t('pqReqT'):t('pqReqWG'))+'">'+t('pqReq')+'<span class="switch-row"><span class="switch"><input id="epq-'+num(u.id)+'" type="checkbox"'+(u.pq?' checked':'')+'><span></span></span>'+t('on')+'</span></label>';
+    h+='<label class="switch-label" title="'+(ov?t('pqReqT'):ik?t('pqReqIKE'):t('pqReqWG'))+'">'+t('pqReq')+'<span class="switch-row"><span class="switch"><input id="epq-'+num(u.id)+'" type="checkbox"'+(u.pq?' checked':'')+'><span></span></span>'+t('on')+'</span></label>';
     h+='<label class="full"><span>'+t('wg')+' <button type="button" class="btn-sm btn-ghost" id="rk-'+num(u.id)+'" onclick="revealKey('+num(u.id)+')">'+t('revealKey')+'</button></span><textarea id="ec-'+num(u.id)+'" class="conf" rows="12" spellcheck="false" autocomplete="off"></textarea></label>';
     h+='</div><div class="form-actions"><span id="em-'+num(u.id)+'" class="err" role="alert"></span><button class="btn-sm btn-ghost" onclick="editUplink('+num(u.id)+')">'+t('cancel')+'</button><button class="btn-sm" onclick="saveUplink('+num(u.id)+')">'+t('save')+'</button></div></td></tr>';
   }
@@ -1475,6 +1477,8 @@ function ipsecFields(){
   h+='<label class="ike-eap"><span>'+t('impUser')+'</span><input id="ike-user" autocomplete="off" spellcheck="false"></label>';
   h+='<label class="ike-eap"><span>'+t('impPass')+'</span><input id="ike-pass" type="password" autocomplete="new-password"></label>';
   h+='<label class="ike-psk" hidden><span>PSK</span><input id="ike-psk" type="password" autocomplete="new-password"></label>';
+  h+='<label title="'+esc(t('ikePQT'))+'"><span>'+t('ikePQ')+'</span><select id="ike-pq" class="ctl"><option value="auto">'+t('ikePQAuto')+'</option><option value="require">'+t('ikePQReq')+'</option><option value="off">'+t('ikePQOff')+'</option></select></label>';
+  h+='<label title="'+esc(t('ikePQT'))+'"><span>ML-KEM</span><select id="ike-kem" class="ctl"><option value="mlkem768">ML-KEM-768</option><option value="mlkem1024">ML-KEM-1024</option></select></label>';
   h+='<label class="full ike-eap"><span>'+t('ikeCA')+' <span class="muted">('+t('ikeCASys')+')</span></span><input id="ike-ca" type="file" accept=".crt,.cer,.pem,.der,application/x-x509-ca-cert"></label>';
   h+='</div><div id="ike-res" class="note" hidden></div><div class="form-actions"><span id="ike-err" class="err" role="alert"></span><button class="btn btn-ghost" id="ike-test" onclick="ikeSubmit(true)">'+t('ikeTest')+'</button><button class="btn" onclick="ikeSubmit(false)">'+t('cnAdd')+'</button></div>';
   return h}
@@ -1485,7 +1489,7 @@ async function ikeCA(){const f=document.getElementById('ike-ca');if(!f||!f.files
 async function ikeSubmit(test){
   const v=id=>(document.getElementById(id)||{value:''}).value.trim();
   const psk=v('ike-auth')==='psk';
-  const body={name:v('ike-name'),weight:parseInt(v('ike-w'))||100,server:v('ike-server'),remote_id:v('ike-rid')};
+  const body={name:v('ike-name'),weight:parseInt(v('ike-w'))||100,server:v('ike-server'),remote_id:v('ike-rid'),pq:v('ike-pq'),kem:v('ike-kem')};
   if(psk){body.psk=document.getElementById('ike-psk').value;body.local_id=v('ike-lid')}
   else{body.username=v('ike-user');body.password=document.getElementById('ike-pass').value;body.ca=await ikeCA()}
   msg('ike-err','');const res=document.getElementById('ike-res');res.hidden=true;
@@ -1494,7 +1498,7 @@ async function ikeSubmit(test){
     const r=await send('POST','/api/uplinks/ipsec/test',body);b.disabled=false;b.textContent=t('ikeTest');
     if(!r.ok){msg('ike-err',r.error);return}
     const d=r.data||{};res.hidden=false;
-    if(d.ok){const p=d.probe||{};res.className='note ok';res.textContent=t('ikeOK').replace('{ip}',p.local_ip||'?').replace('{srv}',p.server||'').replace('{t}',p.took||'')+(p.dns&&p.dns.length?' · DNS '+p.dns.join(', '):'')}
+    if(d.ok){const p=d.probe||{};res.className='note ok';res.textContent=t('ikeOK').replace('{ip}',p.local_ip||'?').replace('{srv}',p.server||'').replace('{t}',p.took||'')+(p.dns&&p.dns.length?' · DNS '+p.dns.join(', '):'')+(p.key_exchange?' · '+(p.pq?'PQ':t('pqNoShort'))+' ('+p.key_exchange+')':'')}
     else{res.className='note warnbox';res.textContent=t('ikeFail')+': '+(d.error||'')}
     return}
   const r=await send('POST','/api/uplinks/ipsec',body);

@@ -459,7 +459,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-device-known MAC[,MAC]` | Geräte als bekannt markieren (Meldung neuer Geräte; `list` zeigt die Liste) |
 | `-set clients_notify=yes` | neue, unbekannte Geräte melden; `clients_notify_url=URL` für Push, `clients_known=MAC,…` ersetzt die Liste |
 | `-rotate` | Rotation: jetzt auf die nächsten VPN-Verbindungen wechseln (Signal an den laufenden Dienst) |
-| `-ipsec-add NAME [-ipsec-ca datei] < profil` | IPsec/IKEv2-Uplink aus einem `[IKEv2]`-Profil anlegen oder ersetzen; `-ipsec-ca` = CA des Anbieters (PEM/DER). Gilt sofort – [docs/ipsec-ikev2.md](../ipsec-ikev2.md) |
+| `-ipsec-add NAME [-ipsec-ca datei] < profil` | IPsec/IKEv2-Uplink aus einem `[IKEv2]`-Profil anlegen oder ersetzen; `-ipsec-ca` = CA des Anbieters (PEM/DER). Post-Quantum über `PQ = auto\|require\|off` und `KEM = mlkem768\|mlkem1024` im Profil; der Schalter „PQ erzwingen“ eines ersetzten Uplinks bleibt erhalten. Gilt sofort – [docs/ipsec-ikev2.md](../ipsec-ikev2.md) |
 | `-rotation-servers NAME [< datei]` | Rotation: alternative Server eines WireGuard-Uplinks anzeigen bzw. aus der Eingabe setzen (`PUBKEY, host:port` je Zeile) |
 | `-update-check` | neue Version mit Changelog anzeigen |
 | `-update-apply` | neue Version prüfen und installieren (Binary: Dienst neu starten; RAM-Disk: Image aufs Boot-Medium) |

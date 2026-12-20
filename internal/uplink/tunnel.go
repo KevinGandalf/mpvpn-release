@@ -145,13 +145,11 @@ func (t *tunnel) stopHealth() {
 // profile (IPsec/IKEv2).
 //
 // requirePQ allows only a post-quantum key exchange: hybrid ML-KEM in TLS for
-// OpenVPN, a ML-KEM pre-shared key (Mullvad ephemeral peer) for WireGuard.
+// OpenVPN, a ML-KEM pre-shared key (Mullvad ephemeral peer) for WireGuard,
+// an ML-KEM additional key exchange (RFC 9370) for IPsec/IKEv2.
 func New(name, conf string, localIP netip.Addr, mtu, weight int, requirePQ bool) (Checked, error) {
 	if IsIPsec(conf) {
-		if requirePQ {
-			return nil, fmt.Errorf("uplink %s: IPsec/IKEv2 has no post-quantum key exchange yet – turn off \"PQ required\" for this uplink", name)
-		}
-		u, err := NewIPsecUplink(name, conf, mtu, weight)
+		u, err := NewIPsecUplink(name, conf, mtu, weight, requirePQ)
 		if err != nil {
 			return nil, err
 		}

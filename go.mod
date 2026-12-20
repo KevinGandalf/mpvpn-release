@@ -59,3 +59,5 @@ require (
 )
 
 replace github.com/amnezia-vpn/amneziawg-go/v3 => ./third_party/amneziawg-go
+
+replace github.com/n0madic/go-ipsec => ./third_party/go-ipsec

@@ -82,7 +82,7 @@ function load(file, url, routes, lang = 'de') {
       'GET /api/uplinks': () => [200, ups],
       'DELETE /api/uplinks/1': () => [200, { status: 'deleted' }],
       'DELETE /api/uplinks/2': () => [500, { error: 'database is locked' }],
-      'POST /api/uplinks/ipsec/test': (b) => b.password === 'good' ? [200, { ok: true, probe: { server: '169.150.209.168:500', local_ip: '10.120.0.7', dns: ['10.120.0.1'], took: '812ms' } }] : [200, { ok: false, error: 'IKE_AUTH: AUTHENTICATION_FAILED' }],
+      'POST /api/uplinks/ipsec/test': (b) => b.password === 'good' ? [200, { ok: true, probe: { server: '169.150.209.168:500', local_ip: '10.120.0.7', dns: ['10.120.0.1'], took: '812ms', key_exchange: 'x25519+mlkem768', pq: true } }] : [200, { ok: false, error: 'IKE_AUTH: AUTHENTICATION_FAILED' }],
       'POST /api/uplinks/ipsec': () => [200, { id: 9 }],
       'POST /api/uplinks': (b) => b.name === 'x' ? [400, { error: 'name "<b>": 1-64 characters of A-Z a-z 0-9 . _ - (starting with a letter or digit)' }] : [200, { id: 9 }],
       'PUT /api/uplinks/1': () => [200, { status: 'updated' }],
@@ -488,10 +488,13 @@ function load(file, url, routes, lang = 'de') {
       ok(/AUTHENTICATION_FAILED/.test(d.getElementById('ike-res').textContent) && !d.getElementById('ike-res').hidden, 'ipsec: failed test shows the reason');
       d.getElementById('ike-pass').value = 'good'; await w.ikeSubmit(true); await tick(60);
       ok(/10\.120\.0\.7/.test(d.getElementById('ike-res').textContent), 'ipsec: successful test shows the tunnel address');
+      ok(/PQ \(x25519\+mlkem768\)/.test(d.getElementById('ike-res').textContent), 'ipsec: test shows the post-quantum key exchange');
       const tb = sent.filter(x => x.p === '/api/uplinks/ipsec/test').pop();
       ok(tb && tb.body.server === '169.150.209.168' && tb.body.remote_id === 'srv.adguard.io' && tb.body.username === 'u1' && !('psk' in tb.body), 'ipsec: test sends the form fields');
+      ok(tb.body.pq === 'auto' && tb.body.kem === 'mlkem768', 'ipsec: post-quantum defaults auto / ML-KEM-768');
+      d.getElementById('ike-pq').value = 'require'; d.getElementById('ike-kem').value = 'mlkem1024';
       await w.ikeSubmit(false); await tick(60);
-      ok(sent.some(x => x.m === 'POST' && x.p === '/api/uplinks/ipsec' && x.body.name === 'adguard-fra') && d.getElementById('nav-uplinks').classList.contains('active'), 'ipsec: uplink created, shown under Uplinks');
+      ok(sent.some(x => x.m === 'POST' && x.p === '/api/uplinks/ipsec' && x.body.name === 'adguard-fra' && x.body.pq === 'require' && x.body.kem === 'mlkem1024') && d.getElementById('nav-uplinks').classList.contains('active'), 'ipsec: uplink created, shown under Uplinks');
       w.showTab('settings'); await tick(200); }
     // --- Delete asks in the page (no window.confirm – blocked in app browsers)
     { w.showTab('uplinks'); await tick(200);

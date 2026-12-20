@@ -161,12 +161,14 @@ In der Tabelle unten stehen alle Uplinks mit Typ (WireGuard, OpenVPN, IPsec/IKEv
 **Post-Quantum – automatisch:** MPVPN nutzt Post-Quantum, wo der Server es anbietet, ohne dass du etwas einschalten musst:
 
 - *OpenVPN* bietet immer zuerst den hybriden Schlüsseltausch X25519MLKEM768 an. Kann der Server ihn (OpenVPN mit OpenSSL ≥ 3.5, z. B. dein eigener Server), wird er genommen; sonst X25519. Das Abzeichen **PQ**/**kein PQ** im Dashboard zeigt, was ausgehandelt wurde.
+- *IPsec/IKEv2* bietet zusätzlich zu X25519 einen ML-KEM-Schlüsseltausch an (ML-KEM-768, RFC 9370). Kann der Server ihn (z. B. strongSwan ab 6.0 auf deinem eigenen Server), wird die IKE-SA hybrid; sonst bleibt sie klassisch. Abzeichen wie bei OpenVPN (Tooltip z. B. `x25519+mlkem768`). Pro Uplink abschaltbar mit `PQ = off` im Profil – [ipsec-ikev2.md](../ipsec-ikev2.md#post-quantum-hybrider-schlüsseltausch).
 - *WireGuard*: Uplinks zu **Mullvad** werden erkannt (Tunneladresse 10.64.0.0/10 bzw. DNS 10.64.0.1), MPVPN handelt den zusätzlichen Schlüssel (ML-KEM-1024) von selbst aus. Der Uplink wartet darauf bis zu 30 Sekunden; klappt es bis dahin nicht, läuft er klassisch und verhandelt im Hintergrund weiter. Andere Anbieter bieten das derzeit nicht an – dort bleibt WireGuard klassisch und es wird nichts angefragt.
 - Abschalten: Einstellungen → Routing → „Post-Quantum automatisch (WireGuard)“ bzw. `mpvpn-pro -set pq_auto=no` (gilt nach einem Dienst-Neustart).
 
 **Post-Quantum erzwingen:** Mit diesem Schalter nutzt MPVPN einen Uplink nur, wenn die Verbindung quantensicher ist – nie klassisch.
 
 - *OpenVPN:* nur Verbindungen mit hybridem Schlüsselaustausch (X25519MLKEM768). Bietet der Server das nicht an, kommt keine Verbindung zustande.
+- *IPsec/IKEv2:* nur mit hybrider IKE-SA (X25519 + ML-KEM); entspricht `PQ = require` im Profil. Ohne ML-KEM beim Server keine Verbindung (Fehlermeldung nennt den Grund).
 - *WireGuard:* ein zusätzlicher Schlüssel per ML-KEM-1024 über den Dienst des Servers – derzeit nur bei **Mullvad**. Ohne erfolgreiche Aushandlung wird der Uplink nicht benutzt.
 
 ### Von unterwegs aufs Webinterface (Fernzugang)

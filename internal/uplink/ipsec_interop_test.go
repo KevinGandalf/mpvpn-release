@@ -99,7 +99,7 @@ func TestIPsecInterop(t *testing.T) {
 	}
 
 	t.Run("reconnect-after-server-delete", func(t *testing.T) {
-		u, err := NewIPsecUplink("ike-rc", eap("s3cret-pass", "vpn.test", caPEM), 0, 1)
+		u, err := NewIPsecUplink("ike-rc", eap("s3cret-pass", "vpn.test", caPEM), 0, 1, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +127,7 @@ func TestIPsecInterop(t *testing.T) {
 
 func checkUplink(t *testing.T, name, conf, target string) {
 	t.Helper()
-	u, err := NewIPsecUplink(name, conf, 0, 1)
+	u, err := NewIPsecUplink(name, conf, 0, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}

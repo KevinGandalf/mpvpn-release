@@ -1,6 +1,6 @@
 # IPsec/IKEv2-Uplinks
 
-> Stand 09.11.2026. Für Anbieter, die kein WireGuard herausgeben, aber IPsec/IKEv2-Zugänge – typisch für Router: AdGuard VPN, NordVPN, Proton, Surfshark, IPVanish …
+> Stand 20.12.2026 (Post-Quantum: hybrider ML-KEM-Schlüsseltausch). Für Anbieter, die kein WireGuard herausgeben, aber IPsec/IKEv2-Zugänge – typisch für Router: AdGuard VPN, NordVPN, Proton, Surfshark, IPVanish …
 
 ## Wie es läuft
 
@@ -18,10 +18,50 @@ Client ─▶ Ingress (gVisor) ─▶ Uplink-Netstack (gVisor) ─▶ go-ipsec: 
 | | |
 |---|---|
 | Anmeldung | **EAP-MSCHAPv2** (Benutzername + Passwort) mit Prüfung der Zertifikatskette und der Server-ID, oder **PSK** |
-| Verfahren | AES-256-GCM, ChaCha20-Poly1305, AES-256-CBC + HMAC-SHA2-256; PRF HMAC-SHA2-256; Diffie-Hellman X25519 oder MODP-2048 |
+| Verfahren | AES-256-GCM, ChaCha20-Poly1305, AES-256-CBC + HMAC-SHA2-256; PRF HMAC-SHA2-256; Diffie-Hellman X25519 oder MODP-2048, dazu **ML-KEM-768/1024** als zusätzlicher Schlüsseltausch (hybrid, Post-Quantum) |
 | Server-Signatur | RSA (Methode 1) und RFC 7427 (RSA, RSA-PSS, ECDSA). **Nicht:** ECDSA nach RFC 4754 (Methoden 9–11) – Anbieter nutzen in der Regel RSA-Zertifikate |
 | Betrieb | DPD, Rekey (IKE- und Child-SA), Wiederverbinden an Ort und Stelle |
-| Grenzen | nur IPv4 (IPv6 bleibt auf MPVPN-Hosts aus), kein OCSP/CRL (CA im Profil festpinnen), noch kein Post-Quantum |
+| Grenzen | nur IPv4 (IPv6 bleibt auf MPVPN-Hosts aus), kein OCSP/CRL (CA im Profil festpinnen), keine IKE-Fragmentierung (RFC 7383) |
+
+## Post-Quantum (hybrider Schlüsseltausch)
+
+Die IKE-SA kann zusätzlich zu X25519 (bzw. MODP-2048) einen **ML-KEM**-Schlüsseltausch enthalten (FIPS 203, aus der Go-Standardbibliothek). Die Schlüssel bleiben geheim, solange *eines* der beiden Verfahren hält – auch gegen „jetzt mitschneiden, später mit einem Quantencomputer entschlüsseln“.
+
+```
+IKE_SA_INIT       SA (… X25519, ADDKE1 ML-KEM-768), KE X25519, N(INTERMEDIATE_EXCHANGE_SUPPORTED)
+IKE_INTERMEDIATE  KE ML-KEM-768 (Schlüssel) → KE (Chiffrat)      Schlüssel werden neu abgeleitet
+IKE_AUTH          AUTH deckt beide IKE_INTERMEDIATE-Nachrichten ab
+```
+
+- Standards: RFC 9370 (mehrere Schlüsseltausche, ADDKE), RFC 9242 (IKE_INTERMEDIATE), draft-ietf-ipsecme-ikev2-mlkem (ML-KEM in IKEv2, Transform-IDs 36/37).
+- Die ESP-Schlüssel (Child-SAs) werden aus der hybriden IKE-SA abgeleitet und sind damit ebenfalls geschützt. Ein **Rekey der IKE-SA** läuft mit CREATE_CHILD_SA + IKE_FOLLOWUP_KE wieder mit ML-KEM – egal, ob MPVPN oder der Server ihn anstößt.
+- Gegenstelle: **strongSwan ab 6.0** (`ke1_mlkem768` in den IKE-Proposals; ML-KEM über das `openssl`-Plugin mit OpenSSL ≥ 3.5 oder das `ml`-Plugin). Kommerzielle Anbieter (AdGuard, NordVPN, Surfshark, Proton …) bieten es derzeit nicht an – dort verbindet `auto` klassisch.
+
+| Profil | Wirkung |
+|---|---|
+| `PQ = auto` (Standard) | ML-KEM wird angeboten, die klassischen Vorschläge stehen dahinter. Server ohne RFC 9370 verbinden klassisch. |
+| `PQ = require` | nur hybride Vorschläge. Ohne ML-KEM beim Server keine Verbindung; Fehler „… did not accept the post-quantum key exchange“, Wiederholung höchstens alle 5 Minuten. Der Schalter **„PQ erzwingen“** am Uplink hat dieselbe Wirkung. |
+| `PQ = off` | nur klassisch (wie vor Dezember 2026). |
+| `KEM = mlkem768` (Standard) / `mlkem1024` | Parametersatz. ML-KEM-768 hält die IKE_INTERMEDIATE-Nachricht bei ~1250 Byte; mit ML-KEM-1024 sind es ~1640 Byte, die als IP-Fragmente laufen (IKE-Fragmentierung gibt es nicht). |
+
+**Anzeige:** Dashboard-Abzeichen **PQ** / **kein PQ** wie bei OpenVPN, im Tooltip der Schlüsseltausch (`x25519+mlkem768`). `GET /api/status` liefert je IPsec-Uplink `group`, `pq`, `pq_mode`, `pq_required`; der Verbindungstest im Formular zeigt dasselbe. Log: `ipsec: connected … key_exchange=x25519+mlkem768 post_quantum=true`.
+
+**Gegenstelle mit strongSwan 6** (Auszug `swanctl.conf`, eigener VPS):
+
+```
+connections {
+	mpvpn {
+		version = 2
+		proposals = aes256gcm16-prfsha256-x25519-ke1_mlkem768   # ke1_mlkem768-ke1_none: ML-KEM optional
+		pools = pool4
+		local  { auth = psk  id = vpn.example.net }
+		remote { auth = psk  id = box@example.net }
+		children { net { local_ts = 0.0.0.0/0  esp_proposals = aes256gcm16 } }   # ohne ke1: Child-SAs kommen aus der hybriden IKE-SA
+	}
+}
+```
+
+Additional Key Exchanges für Child-SAs (PFS mit `ke1_…` in `esp_proposals`) unterstützt MPVPN nicht – dort `esp_proposals` ohne `ke1` lassen.
 
 ## Einrichten im Webinterface
 
@@ -34,6 +74,7 @@ Client ─▶ Ingress (gVisor) ─▶ Uplink-Netstack (gVisor) ─▶ go-ipsec: 
 | Anmeldung | Benutzername + Passwort (EAP-MSCHAPv2) |
 | Benutzername / Passwort | „Benutzername“ / „Passwort“ |
 | CA-Zertifikat des Anbieters | die Datei „Zertifikat“ (`comodo.crt`; PEM oder DER). Leer = System-Zertifikate |
+| Post-Quantum / ML-KEM | automatisch (Standard), erzwingen oder aus; ML-KEM-768 oder -1024 – siehe oben |
 
 **Verbindung testen** verbindet einmal (IKE_SA_INIT, IKE_AUTH, erste Child-SA), zeigt die zugewiesene Tunnel-Adresse und den DNS-Server und trennt wieder – es wird nichts gespeichert. Danach **Uplink hinzufügen**; der Uplink startet sofort. In der Uplink-Liste trägt er das Kennzeichen **IPsec/IKEv2**, das Dashboard zeigt Adresse und Fehler. Beim Bearbeiten ist das Passwort maskiert; ein unverändertes Formular behält das gespeicherte Passwort.
 
@@ -50,6 +91,8 @@ Password = …
 # CA = system            # statt eines eingebetteten Zertifikats
 # MTU = 1400
 # Ciphers = aes256gcm, chacha20poly1305, aes256cbc-sha256
+# PQ = auto              # Post-Quantum: auto | require | off
+# KEM = mlkem768         # oder mlkem1024
 -----BEGIN CERTIFICATE-----
 …                         # optional: CA des Anbieters, eingebettet
 -----END CERTIFICATE-----
@@ -81,4 +124,5 @@ Direkt in der Konfiguration (`uplinks:` in YAML bzw. Vault) geht dasselbe Profil
 - `internal/web`: Formular-API (Pflichtfelder, keine Zeilenumbruch-Injektion, Typ `ipsec` in der Liste, Passwort maskiert/erhalten). `internal/config`: Profil ohne `local_ip` gültig.
 - UI-Test: Formular, Umschalten EAP/PSK, Verbindungstest mit Erfolg und Fehler, Anlegen.
 - **Interop gegen strongSwan** (`sudo tests/ipsec-interop.sh`): strongSwan 5.9 als Server in einem eigenen Netz-Namespace (Userspace-ESP über `kernel-libipsec`), Zieldienst nur durch den Tunnel erreichbar. Geprüft: EAP-MSCHAPv2 mit CA als PEM und als DER, PSK, Ping und 2 MiB HTTP durch den Tunnel, Verbindungstest, Ablehnung mit dem richtigen Grund bei falschem Passwort („MSCHAPv2 failure“), falscher Server-ID („certificate is valid for vpn.test, not other.test“) und unbekannter CA („signed by unknown authority“), Wiederverbinden nach DELETE des Servers (ca. 1 s). Stand 09.11.2026: alle grün.
+- **Post-Quantum-Interop** (`tests/ipsec-pq-interop.sh`, Docker): strongSwan 6.0.4 (Ubuntu 26.04, ML-KEM über OpenSSL 3.5.5, Userspace-ESP per kernel-libipsec) als Server. Geprüft: ML-KEM-768 mit `require` und `auto`, ML-KEM-1024, jeweils Ping und 2 MiB HTTP durch den Tunnel und das Abzeichen; `auto` gegen einen Server ohne ML-KEM verbindet klassisch, `require` und der Schalter „PQ erzwingen“ lehnen mit Grund ab; IKE-Rekey vom Server (alle 10 s, CREATE_CHILD_SA + IKE_FOLLOWUP_KE) und von MPVPN aus, ohne Wiederverbindung. Dazu `tests/ipsec-interop.sh` gegen strongSwan 5.9 (kennt RFC 9370 nicht): alle Fälle mit `PQ = auto` grün, also klassischer Rückfall. Stand 20.12.2026: alle grün. Auf einem Kernel ohne IPv6 lädt das Skript `tests/ipsec-pq/no6.c` vor (libipsec braucht sonst einen IPv6-Socket).
 - **Live gegen AdGuard VPN** (09.11.2026, Router-Zugang IPsec/IKEv2, Frankfurt, CA `comodo.crt`, auf der Alpine-Box): Verbindungstest und Uplink erfolgreich – EAP-MSCHAPv2, ESP AES-256-CBC + HMAC-SHA2-256, Tunnel-Adresse aus 10.40.0.0/16, DNS 1.1.1.1 vom Server, RTT ~16 ms, Uplink „up“ und im Multipath-Betrieb neben WireGuard/OpenVPN.

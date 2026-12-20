@@ -13,6 +13,8 @@
 //	# CA = system                    # trust the system roots instead of an inline CA
 //	# MTU = 1400
 //	# Ciphers = aes256gcm,chacha20poly1305,aes256cbc-sha256
+//	# PQ = auto                      # hybrid ML-KEM (RFC 9370): auto | require | off
+//	# KEM = mlkem768                 # or mlkem1024
 //	-----BEGIN CERTIFICATE-----
 //	…
 //	-----END CERTIFICATE-----
@@ -29,6 +31,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -52,11 +55,24 @@ type Config struct {
 
 	MTU     int      // inner MTU, 0 = default
 	Ciphers []string // restricted/ordered suites, empty = all
+
+	// PQ is the post-quantum mode of the IKE SA (hybrid ML-KEM, RFC 9370):
+	// "auto" (default: offer it, connect classically if the server has none),
+	// "require" (no connection without it) or "off". KEM is the ML-KEM
+	// parameter set, "mlkem768" (default) or "mlkem1024".
+	PQ      string
+	KEM     string
 	Unknown []string // keys MPVPN does not use (reported, not fatal)
 }
 
 // Ciphers MPVPN accepts in "Ciphers =" (names of go-ipsec's suites).
 var KnownCiphers = []string{"aes256gcm", "chacha20poly1305", "aes256cbc-sha256"}
+
+// PQ modes and KEMs MPVPN accepts in "PQ =" / "KEM =".
+var (
+	PQModes   = []string{"auto", "require", "off"}
+	KnownKEMs = []string{"mlkem768", "mlkem1024"}
+)
 
 // IsProfile reports whether conf is an IKEv2 profile: its first section
 // header (ignoring comments and blank lines) is [IKEv2].
@@ -149,6 +165,24 @@ func Parse(conf string) (*Config, error) {
 				}
 				c.Ciphers = append(c.Ciphers, s)
 			}
+		case "pq", "postquantum", "post_quantum":
+			v = strings.ToLower(v)
+			switch v {
+			case "yes", "on", "true", "required":
+				v = "require"
+			case "no", "false", "none":
+				v = "off"
+			}
+			if !slices.Contains(PQModes, v) {
+				return nil, fmt.Errorf("line %d: PQ must be one of %s", line, strings.Join(PQModes, ", "))
+			}
+			c.PQ = v
+		case "kem", "pqkem", "pq_kem":
+			v = strings.ToLower(strings.ReplaceAll(v, "-", ""))
+			if !slices.Contains(KnownKEMs, v) {
+				return nil, fmt.Errorf("line %d: KEM must be one of %s", line, strings.Join(KnownKEMs, ", "))
+			}
+			c.KEM = v
 		default:
 			c.Unknown = append(c.Unknown, k)
 		}
@@ -225,6 +259,22 @@ func (c *Config) validate() error {
 		c.SystemRoots = true
 	}
 	return nil
+}
+
+// PQMode returns the effective post-quantum mode ("auto" when unset).
+func (c *Config) PQMode() string {
+	if c.PQ == "" {
+		return "auto"
+	}
+	return c.PQ
+}
+
+// PQKEM returns the effective ML-KEM parameter set ("mlkem768" when unset).
+func (c *Config) PQKEM() string {
+	if c.KEM == "" {
+		return "mlkem768"
+	}
+	return c.KEM
 }
 
 // EAP reports whether the profile authenticates with EAP-MSCHAPv2.
@@ -356,4 +406,41 @@ func WithCA(conf string, ca []byte) (string, error) {
 		return "", err
 	}
 	return res, nil
+}
+
+// SetPQ writes the post-quantum lines of a profile: PQ = mode and KEM = kem
+// right after the [IKEv2] header, replacing existing ones. Empty mode/kem
+// drop the line (defaults: auto, mlkem768).
+func SetPQ(conf, mode, kem string) (string, error) {
+	mode, kem = strings.ToLower(strings.TrimSpace(mode)), strings.ToLower(strings.TrimSpace(kem))
+	if mode != "" && !slices.Contains(PQModes, mode) {
+		return "", fmt.Errorf("PQ must be one of %s", strings.Join(PQModes, ", "))
+	}
+	if kem != "" && !slices.Contains(KnownKEMs, kem) {
+		return "", fmt.Errorf("KEM must be one of %s", strings.Join(KnownKEMs, ", "))
+	}
+	var b strings.Builder
+	done := false
+	for _, l := range strings.SplitAfter(conf, "\n") {
+		k, _, _ := strings.Cut(strings.TrimSpace(l), "=")
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "pq", "postquantum", "post_quantum", "kem", "pqkem", "pq_kem":
+			continue
+		}
+		b.WriteString(l)
+		if !done && strings.EqualFold(strings.TrimSpace(l), Section) {
+			done = true
+			if mode != "" {
+				b.WriteString("PQ = " + mode + "\n")
+			}
+			if kem != "" {
+				b.WriteString("KEM = " + kem + "\n")
+			}
+		}
+	}
+	out := b.String()
+	if _, err := Parse(out); err != nil {
+		return "", err
+	}
+	return out, nil
 }

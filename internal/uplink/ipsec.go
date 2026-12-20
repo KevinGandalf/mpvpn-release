@@ -78,10 +78,16 @@ func markedPacketDialer(ctx context.Context, network, _ string) (net.PacketConn,
 
 // NewIPsecUplink parses the profile and starts connecting in the background:
 // the uplink is not healthy until the tunnel is up and a probe succeeded.
-func NewIPsecUplink(name, conf string, mtu, weight int) (*IPsecUplink, error) {
+//
+// requirePQ (the uplink's "PQ required" switch) overrides the profile's
+// PQ = auto|off with require.
+func NewIPsecUplink(name, conf string, mtu, weight int, requirePQ bool) (*IPsecUplink, error) {
 	cfg, err := ikev2conf.Parse(conf)
 	if err != nil {
 		return nil, err
+	}
+	if requirePQ {
+		cfg.PQ = "require"
 	}
 	if cfg.MTU > 0 {
 		mtu = cfg.MTU
@@ -143,6 +149,15 @@ func buildIPsecConfig(c *ikev2conf.Config, mtu int, log *slog.Logger) (ipsec.Con
 		}
 		ic.ESPCipherSuites = append(ic.ESPCipherSuites, cs)
 		ic.IKECipherSuites = append(ic.IKECipherSuites, cs)
+	}
+	// Hybrid post-quantum IKE SA: ML-KEM as additional key exchange (RFC 9370
+	// over IKE_INTERMEDIATE). auto offers it with classic fallback proposals.
+	if c.PQMode() != "off" {
+		ic.PostQuantum = ipsec.KeyExchangeMLKEM768
+		if c.PQKEM() == "mlkem1024" {
+			ic.PostQuantum = ipsec.KeyExchangeMLKEM1024
+		}
+		ic.PostQuantumRequired = c.PQMode() == "require"
 	}
 	return ic, nil
 }
@@ -230,7 +245,8 @@ func (u *IPsecUplink) run() {
 		u.lastErr.Store("")
 		backoff = time.Second
 		cfg := c.Tunnel().Config()
-		slog.Info("ipsec: connected", "uplink", u.name, "server", srv, "ip", cfg.LocalIP, "dns", cfg.DNS)
+		kx, pq := c.KeyExchange()
+		slog.Info("ipsec: connected", "uplink", u.name, "server", srv, "ip", cfg.LocalIP, "dns", cfg.DNS, "key_exchange", kx, "post_quantum", pq)
 		u.Kick()
 		select {
 		case <-u.stop:
@@ -249,7 +265,10 @@ func (u *IPsecUplink) run() {
 
 func isAuthError(err error) bool {
 	s := strings.ToUpper(err.Error())
-	return strings.Contains(s, "AUTHENTICATION_FAILED") || strings.Contains(s, "EAP FAILURE") || strings.Contains(s, "EAP-FAILURE")
+	return strings.Contains(s, "AUTHENTICATION_FAILED") || strings.Contains(s, "EAP FAILURE") || strings.Contains(s, "EAP-FAILURE") ||
+		// PQ = require against a server without ML-KEM: a configuration
+		// problem, retrying fast does not help either
+		strings.Contains(s, "DID NOT ACCEPT THE POST-QUANTUM")
 }
 
 func (u *IPsecUplink) sleep(d time.Duration) bool {
@@ -444,7 +463,15 @@ func (u *IPsecUplink) Status() map[string]any {
 	u.mu.Lock()
 	c := u.client
 	u.mu.Unlock()
+	st["pq_mode"] = u.cfg.PQMode()
+	st["pq_required"] = u.cfg.PQMode() == "require"
 	if c != nil {
+		// Same fields as OpenVPN: the dashboard shows the badge "PQ" or "no PQ"
+		// with the key exchange (e.g. x25519+mlkem768) in the tooltip.
+		if kx, pq := c.KeyExchange(); kx != "" {
+			st["group"] = kx
+			st["pq"] = pq
+		}
 		st["rx_drops"] = c.RxDrops()
 		if t := c.LastDataInbound(); !t.IsZero() {
 			st["last_rx"] = t.UTC().Format(time.RFC3339)
@@ -485,6 +512,10 @@ type IPsecProbe struct {
 	LocalIP string   `json:"local_ip"`
 	DNS     []string `json:"dns,omitempty"`
 	Took    string   `json:"took"`
+	// KeyExchange is the IKE SA's key exchange (e.g. x25519+mlkem768), PQ
+	// whether it includes ML-KEM.
+	KeyExchange string `json:"key_exchange,omitempty"`
+	PQ          bool   `json:"pq"`
 }
 
 // ProbeIPsec connects with a profile (IKE_SA_INIT, IKE_AUTH, first Child
@@ -514,6 +545,7 @@ func ProbeIPsec(ctx context.Context, conf string) (*IPsecProbe, error) {
 	defer cl.Close()
 	tc := cl.Tunnel().Config()
 	p := &IPsecProbe{Server: srv, LocalIP: tc.LocalIP.String(), Took: time.Since(start).Round(time.Millisecond).String()}
+	p.KeyExchange, p.PQ = cl.KeyExchange()
 	for _, a := range tc.DNS {
 		p.DNS = append(p.DNS, a.String())
 	}

@@ -131,3 +131,35 @@ func TestWithCA(t *testing.T) {
 		t.Fatal("empty CA must leave the profile alone")
 	}
 }
+
+func TestPQKeys(t *testing.T) {
+	base := "[IKEv2]\nServer = 1.2.3.4\nUsername = a\nPassword = b\n"
+	c, err := Parse(base)
+	if err != nil || c.PQMode() != "auto" || c.PQKEM() != "mlkem768" {
+		t.Fatalf("defaults: %v %v", c, err)
+	}
+	for in, want := range map[string]string{"require": "require", "yes": "require", "Off": "off", "no": "off", "auto": "auto"} {
+		c, err := Parse(base + "PQ = " + in + "\n")
+		if err != nil || c.PQMode() != want {
+			t.Errorf("PQ = %s: %v %v", in, c.PQMode(), err)
+		}
+	}
+	if c, err := Parse(base + "KEM = ML-KEM1024\n"); err != nil || c.PQKEM() != "mlkem1024" {
+		t.Fatalf("KEM: %v", err)
+	}
+	for _, bad := range []string{"PQ = maybe\n", "KEM = mlkem512\n", "KEM = kyber\n"} {
+		if _, err := Parse(base + bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	out, err := SetPQ(base+"PQ = off\nKEM = mlkem1024\n", "require", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := Parse(out); c.PQMode() != "require" || c.PQKEM() != "mlkem768" || strings.Count(out, "PQ =") != 1 || !strings.HasPrefix(out, "[IKEv2]\nPQ = require\n") {
+		t.Fatalf("SetPQ: %q", out)
+	}
+	if _, err := SetPQ(base, "sometimes", ""); err == nil {
+		t.Fatal("bad mode accepted")
+	}
+}

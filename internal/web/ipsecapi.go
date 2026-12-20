@@ -31,7 +31,9 @@ type ipsecForm struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	PSK      string `json:"psk"`
-	CA       string `json:"ca"` // base64 of the CA file
+	CA       string `json:"ca"`  // base64 of the CA file
+	PQ       string `json:"pq"`  // auto (default) | require | off
+	KEM      string `json:"kem"` // mlkem768 (default) | mlkem1024
 }
 
 func (f *ipsecForm) conf() (string, error) {
@@ -43,7 +45,11 @@ func (f *ipsecForm) conf() (string, error) {
 		}
 		ca = b
 	}
-	return ikev2conf.Build(f.Server, f.RemoteID, f.Username, f.Password, f.PSK, f.LocalID, ca)
+	conf, err := ikev2conf.Build(f.Server, f.RemoteID, f.Username, f.Password, f.PSK, f.LocalID, ca)
+	if err != nil || (f.PQ == "" && f.KEM == "") {
+		return conf, err
+	}
+	return ikev2conf.SetPQ(conf, f.PQ, f.KEM)
 }
 
 func (s *AdminServer) handleIPsecUplink(w http.ResponseWriter, r *http.Request) {
