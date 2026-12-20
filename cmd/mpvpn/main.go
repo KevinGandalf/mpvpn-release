@@ -78,6 +78,9 @@ func main() {
 	mgmtAdd := flag.String("mgmt-add", "", "management WireGuard: add an admin device and print its WireGuard file")
 	mgmtRemove := flag.String("mgmt-remove", "", "management WireGuard: remove an admin device")
 	mgmtList := flag.Bool("mgmt-list", false, "management WireGuard: show the tunnel and its devices")
+	rwAdd := flag.String("rw-add", "", "road-warrior access: add a device (phone, laptop) and print its WireGuard file")
+	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
+	rwList := flag.Bool("rw-list", false, "road-warrior access: show the server and its devices")
 	updWatch := flag.String("update-watch", "", "internal: rollback watchdog after a binary update (run from the previous binary)")
 	ipsecAdd := flag.String("ipsec-add", "", "IPsec/IKEv2: add or replace the uplink NAME from an [IKEv2] profile on stdin (docs/ipsec-ikev2.md)")
 	provLocations := flag.String("provider-locations", "", "provider assistant: list countries and cities (nordvpn, pia, mullvad, ivpn, azirevpn, surfshark) – docs/anbieter-assistent.md")
@@ -122,6 +125,9 @@ func main() {
 
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {
 		os.Exit(runMgmtCLI(*cfgPath, *mgmtAdd, *mgmtRemove, *mgmtList))
+	}
+	if *rwAdd != "" || *rwRemove != "" || *rwList {
+		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwList))
 	}
 	if *updWatch != "" {
 		os.Exit(runUpdateWatch(*updWatch))
@@ -447,12 +453,17 @@ func main() {
 
 	// Optional management WireGuard (admin access from outside only through
 	// an own tunnel); needs the admin database.
-	var mgmt *mgmtwg.Server
+	// Road-warrior access: own devices on the move (4G/5G) send all their
+	// traffic through the box and its uplinks; same server, own interface.
+	var mgmt, rw *mgmtwg.Server
 	if db != nil {
 		mgmt = mgmtwg.New()
 		applyMgmt(mgmt, cfg, db)
+		rw = mgmtwg.NewOn(mgmtwg.RWInterface)
+		applyRW(rw, cfg, db)
 		_ = stack.SetInputGuard(inputGuard(cfg, dnsCfg.Local))
 		defer mgmt.Close()
+		defer rw.Close()
 	}
 
 	// WAN fingerprint reduction (Netz-Fingerprint): random WAN MAC, neutral
@@ -611,6 +622,7 @@ func main() {
 			Paranoid:     guard,
 			Rotation:     rotator,
 			Mgmt:         mgmt,
+			RoadWarrior:  rw,
 			ObfsBuiltIn:  obfsBuiltIn,
 			ObfsPin:      func() string { return obfsPin() },
 			OnPanic: func() error {
@@ -670,6 +682,7 @@ func main() {
 					rotator.Configure(rotationConfig(live.Rotation))
 				}
 				applyMgmt(mgmt, &live, db)
+				applyRW(rw, &live, db)
 				netRT.Apply(&live)
 				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())
@@ -1179,6 +1192,7 @@ func inputGuard(c *config.Config, dnsLocal string) stack.InputGuard {
 		g.AdminOnly = mgmtwg.Interface
 	}
 	vlanGuard(&g, c)
+	guardRW(&g, c)
 	return g
 }
 

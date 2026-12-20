@@ -34,6 +34,19 @@ admin:
     endpoint: ""                       # public name[:port] for the device files
     lan_access: true                   # false: admin UI only through the tunnel
 
+# Access on the move (road warrior): own phones/laptops send all their traffic
+# through the box and its uplinks (docs/roadwarrior.md; devices: admin UI →
+# Settings → Remote access or mpvpn-pro -rw-add NAME).
+roadwarrior:
+  enabled: false
+  port: 51831                          # UDP – forward it on the router
+  address: 10.255.78.1/24
+  endpoint: ""                         # public name[:port] for the device files
+  mtu: 1280                            # small for 4G/5G
+  dns: ""                              # empty: the box (MPVPN's resolver)
+  keepalive: 25                        # seconds, -1 = off
+  lan_access: false                    # true: devices may reach the LAN too
+
 logging:
   level: info
   format: text

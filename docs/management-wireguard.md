@@ -12,7 +12,7 @@ Das Webinterface (Port 8443) und SSH antworten nur dem LAN; aus dem Internet sin
 - Von außen offen ist nur ein UDP-Port. WireGuard antwortet nicht auf unbekannte Schlüssel – für einen Portscanner ist der Port stumm.
 - **Optional:** Das Webinterface lässt sich ganz auf den Tunnel beschränken. Dann kommt man auch aus dem LAN nicht mehr heran, nur noch über `mpvpn-mgmt` und von der Box selbst.
 
-Der Antwortverkehr des Tunnels trägt MPVPNs fwmark und geht am VPN vorbei direkt ins Internet (wie die WireGuard-Pakete der Uplinks); der Kill-Switch bleibt unverändert.
+Pakete an den Tunnel-Port werden beim Eingang markiert (seit 20.12.2026), damit der strenge rp_filter im Capture-Modus Handshakes aus dem Internet nicht verwirft. Der Antwortverkehr des Tunnels trägt MPVPNs fwmark und geht am VPN vorbei direkt ins Internet (wie die WireGuard-Pakete der Uplinks); der Kill-Switch bleibt unverändert.
 
 ## Einrichten (Webinterface)
 

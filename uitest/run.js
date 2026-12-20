@@ -128,6 +128,11 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/mgmtwg': (b) => b.mgmt_wg_lan === 'no' && b.mgmt_wg === 'no' ? [400, { error: 'the admin UI can only be locked to the management tunnel when it is on and has at least one device' }] : [200, { status: 'saved' }],
       'POST /api/mgmtwg/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.77.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.77.3/32\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
       'DELETE /api/mgmtwg/devices': () => [200, { status: 'removed' }],
+      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no' },
+        status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] } }],
+      'PUT /api/roadwarrior': (b) => b.rw_wg_mtu === '900' ? [400, { error: 'rw_wg_mtu: 1280 to 1420' }] : [200, { status: 'saved' }],
+      'POST /api/roadwarrior/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.78.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.78.3/32\nMTU = 1280\n[Peer]\nPresharedKey = cHNr\nAllowedIPs = 0.0.0.0/0, ::/0\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
+      'DELETE /api/roadwarrior/devices': () => [200, { status: 'removed' }],
       'GET /api/rotation': () => [200, { state: { enabled: true, auto: false, pool: ['mullvad-fra', 'ivpn-fra', 'surfshark-ovpn'], active: ['mullvad-fra'], count: 1, order: 'random', unit: 'uplink',
         groups: { 'mullvad-fra': 'mullvad', 'ivpn-fra': 'ivpn', 'surfshark-ovpn-ber': 'surfshark' },
         history: [{ time: new Date().toISOString(), reason: 'manual', active: ['mullvad-fra'], endpoints: { 'mullvad-fra': '2.2.2.2:51820' } }] },
@@ -517,6 +522,19 @@ function load(file, url, routes, lang = 'de') {
       ok(nb && nb.querySelector('img.mg-qr') && /PrivateKey/.test(nb.querySelector('textarea').value) && /nur jetzt|only now/.test(nb.textContent), 'remote: new device file and QR shown once');
       d.querySelector('.mg-del').click(); await tick(60);
       ok(sent.some(x => x.m === 'DELETE' && x.p === '/api/mgmtwg/devices'), 'remote: device removable'); }
+    // --- Remote access: road warrior
+    { const rb = d.getElementById('rw-body');
+      ok(rb && /mpvpn-rw/.test(rb.textContent) && /Pixel <b>/.test(rb.textContent) && /capture_default_route/.test(rb.textContent), 'road warrior: server, device (escaped) and capture warning shown');
+      d.getElementById('rw-mtu').value = '900'; d.getElementById('rw-save').click(); await tick(60);
+      ok(d.getElementById('rw-msg').className === 'err', 'road warrior: bad MTU refused');
+      d.getElementById('rw-mtu').value = '1280'; d.getElementById('rw-dns').value = ''; d.getElementById('rw-save').click(); await tick(60);
+      const rp = sent.filter(x => x.p === '/api/roadwarrior' && x.m === 'PUT').pop();
+      ok(rp && rp.body.rw_wg === 'yes' && rp.body.rw_wg_dns === 'box' && rp.body.rw_wg_lan === 'no' && rp.body.rw_wg_endpoint === 'home.example.org', 'road warrior: settings saved, empty DNS = box');
+      d.getElementById('rw-name').value = 'iPhone'; d.getElementById('rw-add').click(); await tick(150);
+      const nb = d.getElementById('rw-new');
+      ok(nb && nb.querySelector('img.rw-qr') && /PresharedKey/.test(nb.querySelector('textarea').value) && d.getElementById('rw-dl'), 'road warrior: file with PSK, QR and download shown once');
+      d.querySelector('.rw-del').click(); await tick(60);
+      ok(sent.some(x => x.m === 'DELETE' && x.p === '/api/roadwarrior/devices'), 'road warrior: device removable'); }
     // --- Settings grouped (collapsible) + strategy info
     { const gs = [...d.querySelectorAll('details.set-group')].map(x => x.id);
       ok(gs.join(',') === 'sg-routing,sg-dns,sg-priv,sg-access,sg-security,sg-remote,sg-licupd,sg-emergency,sg-logs', 'settings: grouped by function: ' + gs.join(','));

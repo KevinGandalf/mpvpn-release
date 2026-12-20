@@ -37,17 +37,25 @@ type Peer struct {
 	PublicKey string    `json:"public_key"` // base64
 	IP        string    `json:"ip"`         // address in the management network
 	Created   time.Time `json:"created"`
+	// PSK is the device's preshared key (base64, road-warrior access only).
+	// It is never part of the JSON peer list: the store keeps it encrypted.
+	PSK string `json:"-"`
 }
 
-// Config of the management tunnel.
+// Config of the management tunnel (or of the road-warrior access, which runs
+// the same server on its own interface).
 type Config struct {
 	Enabled    bool
+	Interface  string       // default mpvpn-mgmt
+	MTU        int          // default 1420
 	Port       int          // UDP port (forward it on the router)
 	Address    netip.Prefix // box address and network, e.g. 10.255.77.1/24
 	PrivateKey string       // base64
 	Endpoint   string       // public host[:port] for the client files
 	Mark       uint32       // fwmark so replies bypass the VPN capture
 	AdminPort  int          // admin UI port, for the client files
+	ClientDNS  string       // road warrior: DNS server for the client files (default: box address)
+	Keepalive  int          // road warrior: PersistentKeepalive in the client files (0 = off)
 	Peers      []Peer
 }
 
@@ -82,6 +90,9 @@ type Server struct {
 
 // New returns a stopped server.
 func New() *Server { return &Server{} }
+
+// NewOn returns a stopped server for another interface (road warrior).
+func NewOn(iface string) *Server { return &Server{cfg: Config{Interface: iface}} }
 
 // NewKey returns a new WireGuard private key (base64).
 func NewKey() (string, error) {
@@ -135,9 +146,31 @@ func (c Config) uapi(replacePeers bool) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("peer %s: address %q", p.Name, p.IP)
 		}
-		fmt.Fprintf(&b, "public_key=%s\nreplace_allowed_ips=true\nallowed_ip=%s/32\n", h, ip)
+		fmt.Fprintf(&b, "public_key=%s\n", h)
+		if p.PSK != "" {
+			ph, err := b64hex(p.PSK)
+			if err != nil {
+				return "", fmt.Errorf("peer %s: invalid preshared key", p.Name)
+			}
+			fmt.Fprintf(&b, "preshared_key=%s\n", ph)
+		}
+		fmt.Fprintf(&b, "replace_allowed_ips=true\nallowed_ip=%s/32\n", ip)
 	}
 	return b.String(), nil
+}
+
+func (c Config) iface() string {
+	if c.Interface == "" {
+		return Interface
+	}
+	return c.Interface
+}
+
+func (c Config) mtu() int {
+	if c.MTU < 1280 || c.MTU > 1500 {
+		return 1420
+	}
+	return c.MTU
 }
 
 // Apply starts, reconfigures or stops the tunnel.
@@ -150,18 +183,19 @@ func (s *Server) Apply(c Config) error {
 		return nil
 	}
 	if c.Port <= 0 || c.Port > 65535 || !c.Address.IsValid() || !c.Address.Addr().Is4() {
-		s.err = "management tunnel: port and IPv4 address/network are required"
+		s.err = c.iface() + ": port and IPv4 address/network are required"
 		return errors.New(s.err)
 	}
-	restart := s.dev == nil || c.Address != s.cfg.Address || c.Port != s.cfg.Port || c.PrivateKey != s.cfg.PrivateKey
+	restart := s.dev == nil || c.Address != s.cfg.Address || c.Port != s.cfg.Port || c.PrivateKey != s.cfg.PrivateKey ||
+		c.iface() != s.cfg.iface() || c.mtu() != s.cfg.mtu() || c.Mark != s.cfg.Mark
 	if restart {
 		s.stopLocked()
 		if err := s.startLocked(c); err != nil {
 			s.err = err.Error()
-			slog.Error("management tunnel: start failed", "error", err)
+			slog.Error("wireguard server: start failed", "interface", c.iface(), "error", err)
 			return err
 		}
-		slog.Info("management tunnel up", "interface", Interface, "address", c.Address, "port", c.Port, "peers", len(c.Peers))
+		slog.Info("wireguard server up", "interface", c.iface(), "address", c.Address, "port", c.Port, "mtu", c.mtu(), "peers", len(c.Peers))
 	} else {
 		u, err := c.uapi(true)
 		if err == nil {
@@ -171,18 +205,19 @@ func (s *Server) Apply(c Config) error {
 			s.err = err.Error()
 			return err
 		}
-		slog.Info("management tunnel: peers updated", "peers", len(c.Peers))
+		slog.Info("wireguard server: peers updated", "interface", c.iface(), "peers", len(c.Peers))
 	}
 	s.cfg, s.err = c, ""
 	return nil
 }
 
 func (s *Server) startLocked(c Config) error {
-	t, err := tun.CreateTUN(Interface, 1420)
+	ifn := c.iface()
+	t, err := tun.CreateTUN(ifn, c.mtu())
 	if err != nil {
-		return fmt.Errorf("create %s: %w", Interface, err)
+		return fmt.Errorf("create %s: %w", ifn, err)
 	}
-	dev := device.NewDevice(t, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "mgmt "))
+	dev := device.NewDevice(t, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, ifn+" "))
 	u, err := c.uapi(false)
 	if err == nil {
 		err = dev.IpcSet(u)
@@ -191,10 +226,10 @@ func (s *Server) startLocked(c Config) error {
 		err = dev.Up()
 	}
 	if err == nil {
-		err = ipCmd("addr", "replace", c.Address.String(), "dev", Interface)
+		err = ipCmd("addr", "replace", c.Address.String(), "dev", ifn)
 	}
 	if err == nil {
-		err = ipCmd("link", "set", Interface, "up")
+		err = ipCmd("link", "set", ifn, "mtu", strconv.Itoa(c.mtu()), "up")
 	}
 	if err != nil {
 		dev.Close()
@@ -208,7 +243,7 @@ func (s *Server) stopLocked() {
 	if s.dev != nil {
 		s.dev.Close() // closes the TUN as well
 		s.dev, s.tun = nil, nil
-		slog.Info("management tunnel down")
+		slog.Info("wireguard server down", "interface", s.cfg.iface())
 	}
 }
 
@@ -227,7 +262,7 @@ var ipCmd = func(args ...string) error {
 func (s *Server) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Running: s.dev != nil, Interface: Interface, Error: s.err, Peers: []PeerStatus{}}
+	st := Status{Running: s.dev != nil, Interface: s.cfg.iface(), Error: s.err, Peers: []PeerStatus{}}
 	if s.cfg.Enabled {
 		st.Address, st.Port = s.cfg.Address.String(), s.cfg.Port
 		st.PublicKey, _ = PublicKey(s.cfg.PrivateKey)

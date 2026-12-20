@@ -58,6 +58,17 @@ type InputGuard struct {
 	// Isolated VLAN interfaces: their clients reach the tunnels and MPVPN's
 	// DNS/DHCP only – no other host service, no LAN, no other VLAN.
 	Isolated []string
+	// RoadWarrior is the interface of the road-warrior access (mpvpn-rw):
+	// its devices reach DNS (and ping) on the box and no other host service;
+	// forwarded, only into the tunnel – with RoadWarriorLAN also into local
+	// networks, but never straight out to the WAN.
+	RoadWarrior    string
+	RoadWarriorLAN bool
+	// InboundUDP are the UDP ports of the box's own WireGuard servers
+	// (management, road warrior). Packets to them are marked on the way in so
+	// a strict rp_filter in capture mode does not drop handshakes that come
+	// from the internet (their source would route into the tunnel).
+	InboundUDP []int
 }
 
 // ifset is an nftables anonymous set of interface names.
@@ -161,6 +172,13 @@ func guardRuleset(tunName string, g InputGuard) string {
 		fmt.Fprintf(&b, "\t\tiifname %s icmp type echo-request accept\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s drop comment \"isolated VLAN: no other host service\"\n", iso)
 	}
+	if rw := g.RoadWarrior; rw != "" {
+		fmt.Fprintf(&b, "\t\tiifname %q ct state established,related accept\n", rw)
+		fmt.Fprintf(&b, "\t\tiifname %q udp dport 53 accept comment \"road warrior: DNS\"\n", rw)
+		fmt.Fprintf(&b, "\t\tiifname %q tcp dport 53 accept\n", rw)
+		fmt.Fprintf(&b, "\t\tiifname %q icmp type echo-request accept\n", rw)
+		fmt.Fprintf(&b, "\t\tiifname %q drop comment \"road warrior: no other host service\"\n", rw)
+	}
 	b.WriteString("\t\tip saddr @local4 accept comment \"LAN and local\"\n\t\tct state established,related accept\n")
 	if t := portSet(g.TCP); t != "" {
 		fmt.Fprintf(&b, "\t\ttcp dport { %s } drop comment \"MPVPN services: LAN only\"\n", t)
@@ -172,8 +190,21 @@ func guardRuleset(tunName string, g InputGuard) string {
 	if g.BlockDoH {
 		fmt.Fprintf(&b, "\tset doh4 { type ipv4_addr; flags interval; elements = { %s } }\n", strings.Join(DoHAddrs, ", "))
 	}
-	if g.BlockDoT || g.BlockDoH || len(g.Isolated) > 0 {
+	if u := portSet(g.InboundUDP); u != "" {
+		b.WriteString("\tchain premangle {\n\t\ttype filter hook prerouting priority mangle; policy accept;\n")
+		fmt.Fprintf(&b, "\t\tfib daddr type local udp dport { %s } meta mark set 0x%x ct mark set 0x%x comment \"own WireGuard servers: pass rp_filter in capture mode\"\n", u, PolicyMark, PolicyMark)
+		b.WriteString("\t}\n")
+	}
+	if g.BlockDoT || g.BlockDoH || len(g.Isolated) > 0 || g.RoadWarrior != "" {
 		b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority -5; policy accept;\n")
+		if rw := g.RoadWarrior; rw != "" {
+			if g.RoadWarriorLAN {
+				fmt.Fprintf(&b, "\t\tiifname %q oifname != %q ip daddr != @local4 drop comment \"road warrior: never straight to the WAN\"\n", rw, tunName)
+			} else {
+				fmt.Fprintf(&b, "\t\tiifname %q oifname != %q drop comment \"road warrior: only into the tunnel\"\n", rw, tunName)
+				fmt.Fprintf(&b, "\t\toifname %q iifname != %q drop comment \"road warrior: not reachable from the LAN\"\n", rw, tunName)
+			}
+		}
 		if len(g.Isolated) > 0 {
 			iso := ifset(g.Isolated)
 			fmt.Fprintf(&b, "\t\tiifname %s oifname != %q drop comment \"isolated VLAN: only into the tunnel\"\n", iso, tunName)

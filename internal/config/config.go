@@ -52,6 +52,10 @@ type Config struct {
 	VLANs []VLANConfig `yaml:"vlans,omitempty"`
 	// Clients: device discovery of the Netzwerk page.
 	Clients ClientsConfig `yaml:"clients,omitempty"`
+	// RoadWarrior: WireGuard access for own devices on the move (phone,
+	// laptop over 4G/5G); their traffic leaves over the uplinks. Keys and
+	// devices live in the admin database.
+	RoadWarrior RoadWarriorConfig `yaml:"roadwarrior,omitempty"`
 }
 
 // TemplatesConfig: where the Split DNS templates are loaded from (the central
@@ -126,6 +130,44 @@ func (m ManagementWGConfig) WithDefaults() ManagementWGConfig {
 
 // LANOn: admin UI reachable from the LAN (default true).
 func (m ManagementWGConfig) LANOn() bool { return m.LANAccess == nil || *m.LANAccess }
+
+// RoadWarriorConfig is the WireGuard access for own devices on the move
+// (internal/mgmtwg, interface mpvpn-rw): full tunnel, preshared key per
+// device, small MTU for mobile networks.
+type RoadWarriorConfig struct {
+	Enabled  bool   `yaml:"enabled"`
+	Port     int    `yaml:"port,omitempty"`     // UDP, default 51831 (forward it on the router)
+	Address  string `yaml:"address,omitempty"`  // box address/network, default 10.255.78.1/24
+	Endpoint string `yaml:"endpoint,omitempty"` // public name[:port] written into the device files
+	MTU      int    `yaml:"mtu,omitempty"`      // default 1280 (fits 4G/5G, also behind DS-Lite/PPPoE)
+	DNS      string `yaml:"dns,omitempty"`      // DNS for the devices, default: the box address (MPVPN's resolver)
+	// Keepalive: PersistentKeepalive in the device files, seconds (default
+	// 25; -1 = off, saves battery but the device is unreachable behind NAT).
+	Keepalive int `yaml:"keepalive,omitempty"`
+	// LANAccess: devices may also reach the LAN (default false: only the
+	// tunnel and DNS on the box).
+	LANAccess bool `yaml:"lan_access,omitempty"`
+}
+
+// WithDefaults fills port, address, MTU and keepalive.
+func (r RoadWarriorConfig) WithDefaults() RoadWarriorConfig {
+	if r.Port == 0 {
+		r.Port = 51831
+	}
+	if r.Address == "" {
+		r.Address = "10.255.78.1/24"
+	}
+	if r.MTU == 0 {
+		r.MTU = 1280
+	}
+	if r.Keepalive == 0 {
+		r.Keepalive = 25
+	}
+	if r.Keepalive < 0 {
+		r.Keepalive = 0
+	}
+	return r
+}
 
 // FingerprintConfig reduces how recognisable the MPVPN host is on its WAN
 // (upstream) network. Every item is off by default so existing deployments

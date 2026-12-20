@@ -17,7 +17,7 @@ license server. Releases (binaries and boot images) are on the
   RAM-disk image on USB/ISO/KVM/PXE, an Alpine box from scratch with `mpvpn-pro -install`, Debian/Ubuntu/Alma, first setup, updates)
 - **Build and deploy the Go application:** [Go-Anwendung](docs/anleitung/go-anwendung.md) (German: installing Go and tools on Alpine/Debian/Ubuntu/Alma/macOS/Windows, building, cross-compiling, deploying, offline builds)
 - [Benutzerhandbuch](docs/anleitung/benutzerhandbuch.md) and [Administratorhandbuch](docs/anleitung/administratorhandbuch.md) (German)
-- Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
+- Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [Zugang für unterwegs](docs/roadwarrior.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
 - RAM-disk image build: [ramdisk/README.md](ramdisk/README.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · security reports: [SECURITY.md](SECURITY.md)
 
@@ -48,6 +48,7 @@ license server. Releases (binaries and boot images) are on the
 | Supply chain | reproducible builds, govulncheck, pinned actions and modules, CycloneDX SBOM, offline root signing key – [docs/supply-chain.md](docs/supply-chain.md) |
 | Mac client | `mpvpn-obfs`: WireGuard app on a Mac/laptop → HTTPS to your obfuscation relay – [docs/obfuscation-mac.md](docs/obfuscation-mac.md) |
 | Remote access | optional management WireGuard: admin UI/SSH from outside only through an own tunnel, per-device keys + QR, optional LAN lock – [docs/management-wireguard.md](docs/management-wireguard.md) |
+| Road warrior | WireGuard access for own phones/laptops on the move (4G/5G): full tunnel through the box and its uplinks, preshared key per device, MTU 1280, QR code/file download, `-rw-add` – [docs/roadwarrior.md](docs/roadwarrior.md) |
 | Rotation | switch active uplinks from a pool and WireGuard servers, manual or automatic with jitter – [docs/rotation.md](docs/rotation.md) |
 | Paranoid mode | short-interval dead-man switch kept alive by knocks on IMAP/IMAPS/SMTP/DNS that look like failed logins, see [docs/paranoid.md](docs/paranoid.md) |
 | Signed updates | signed releases fetched from GitHub (no account, no machine ID), signed manifest + changelog, notice in admin UI/CLI/login, optional `updates.auto_apply` (binary or RAM-disk image), see [docs/updates.md](docs/updates.md) |

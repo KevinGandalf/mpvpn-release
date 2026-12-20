@@ -155,3 +155,41 @@ func TestGuardVLANs(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardRoadWarrior(t *testing.T) {
+	g := InputGuard{TCP: []int{8443, 22}, UDP: []int{53}, AdminPort: 8443, RoadWarrior: "mpvpn-rw", InboundUDP: []int{51831, 51830}}
+	r := guardRuleset("mpvpn0", g)
+	for _, want := range []string{
+		`iifname "mpvpn-rw" udp dport 53 accept`,
+		`iifname "mpvpn-rw" drop`,
+		`iifname "mpvpn-rw" oifname != "mpvpn0" drop`,
+		`oifname "mpvpn-rw" iifname != "mpvpn0" drop`,
+		`fib daddr type local udp dport { 51830, 51831 } meta mark set 0x6d7076`,
+	} {
+		if !strings.Contains(r, want) {
+			t.Errorf("ruleset lacks %q:\n%s", want, r)
+		}
+	}
+	// the road-warrior drop comes before "LAN accepted" (10.255.78.0/24 is local)
+	if strings.Index(r, `iifname "mpvpn-rw" drop`) > strings.Index(r, "LAN and local") {
+		t.Fatal("road-warrior rule after the LAN accept")
+	}
+	g.RoadWarriorLAN = true
+	r = guardRuleset("mpvpn0", g)
+	if !strings.Contains(r, `iifname "mpvpn-rw" oifname != "mpvpn0" ip daddr != @local4 drop`) || strings.Contains(r, `oifname "mpvpn-rw" iifname`) {
+		t.Fatalf("LAN access:\n%s", r)
+	}
+	if strings.Contains(guardRuleset("mpvpn0", InputGuard{TCP: []int{8443}}), "road warrior") {
+		t.Fatal("road-warrior rules without RoadWarrior")
+	}
+	if nft, err := exec.LookPath("nft"); err == nil && os.Geteuid() == 0 {
+		for _, lan := range []bool{false, true} {
+			g.RoadWarriorLAN = lan
+			cmd := exec.Command(nft, "-c", "-f", "-")
+			cmd.Stdin = strings.NewReader(FirewallRulesetTTL("mpvpn0", true, 64) + guardRuleset("mpvpn0", g))
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("nft -c: %v\n%s", err, out)
+			}
+		}
+	}
+}

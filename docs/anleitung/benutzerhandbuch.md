@@ -173,6 +173,8 @@ In der Tabelle unten stehen alle Uplinks mit Typ (WireGuard, OpenVPN, IPsec/IKEv
 
 Einstellungen → **Fernzugang**: Management-WireGuard einschalten, öffentlichen Namen eintragen, am Router den UDP-Port (51830) an die Box weiterleiten, dann „Gerät anlegen“ – QR-Code mit der WireGuard-App auf dem Handy scannen bzw. die Datei auf dem Mac importieren. Mit aktivem Tunnel erreichst du das Webinterface unter `https://10.255.77.1:8443/`. Anleitung: [docs/management-wireguard.md](../management-wireguard.md).
 
+Unterwegs über die Box ins Internet: Einstellungen → **Fernzugang** → **Zugang für unterwegs** einschalten, UDP 51831 am Router weiterleiten, „Gerät anlegen“ und den QR-Code mit der WireGuard-App scannen. Danach läuft der gesamte Verkehr des Handys über die MPVPN-Uplinks. Anleitung: [docs/roadwarrior.md](../roadwarrior.md).
+
 ## 4a. Anbieter-Assistent
 
 Im Menü **Anbieter** legst du Uplinks direkt beim VPN-Anbieter an – ohne Dateien herunterzuladen. Die Anbieter stehen untereinander; ein Klick klappt die Felder auf.

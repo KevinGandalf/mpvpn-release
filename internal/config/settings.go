@@ -58,6 +58,14 @@ var settingNeedsRestart = map[string]bool{
 	"mgmt_wg":            false,
 	"mgmt_wg_port":       false,
 	"mgmt_wg_address":    false,
+	"rw_wg":              false,
+	"rw_wg_port":         false,
+	"rw_wg_address":      false,
+	"rw_wg_endpoint":     false,
+	"rw_wg_mtu":          false,
+	"rw_wg_dns":          false,
+	"rw_wg_keepalive":    false,
+	"rw_wg_lan":          false,
 	"mgmt_wg_endpoint":   false,
 	"mgmt_wg_lan":        false,
 	"update_auto":        false,
@@ -76,7 +84,7 @@ var settingNeedsRestart = map[string]bool{
 }
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -309,6 +317,57 @@ func ApplySetting(c *Config, key, val string) error {
 			return fmt.Errorf("mgmt_wg_endpoint: public name or address, optionally :port")
 		}
 		c.Admin.ManagementWG.Endpoint = val
+	case "rw_wg", "rw_wg_lan":
+		if val != "yes" && val != "no" {
+			return fmt.Errorf("%s: yes or no", key)
+		}
+		if key == "rw_wg" {
+			c.RoadWarrior.Enabled = val == "yes"
+		} else {
+			c.RoadWarrior.LANAccess = val == "yes"
+		}
+	case "rw_wg_port":
+		n, err := strconv.Atoi(val)
+		if err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("rw_wg_port: 1 to 65535")
+		}
+		c.RoadWarrior.Port = n
+	case "rw_wg_address":
+		pfx, err := netip.ParsePrefix(val)
+		if err != nil || !pfx.Addr().Is4() || pfx.Bits() > 30 || pfx.Bits() < 16 || pfx.Addr() == pfx.Masked().Addr() || !pfx.Addr().IsPrivate() {
+			return fmt.Errorf("rw_wg_address: private box address with network, e.g. 10.255.78.1/24")
+		}
+		c.RoadWarrior.Address = pfx.String()
+	case "rw_wg_endpoint":
+		if strings.ContainsAny(val, " /\t") {
+			return fmt.Errorf("rw_wg_endpoint: public name or address, optionally :port")
+		}
+		c.RoadWarrior.Endpoint = val
+	case "rw_wg_mtu":
+		n, err := strconv.Atoi(val)
+		if err != nil || n < 1280 || n > 1420 {
+			return fmt.Errorf("rw_wg_mtu: 1280 to 1420")
+		}
+		c.RoadWarrior.MTU = n
+	case "rw_wg_dns":
+		if val == "box" {
+			val = ""
+		}
+		if val != "" {
+			if a, err := netip.ParseAddr(val); err != nil || !a.Is4() {
+				return fmt.Errorf("rw_wg_dns: an IPv4 address, or box for MPVPN's resolver")
+			}
+		}
+		c.RoadWarrior.DNS = val
+	case "rw_wg_keepalive":
+		n, err := strconv.Atoi(val)
+		if err != nil || n < 0 || n > 3600 {
+			return fmt.Errorf("rw_wg_keepalive: seconds, 0 = off")
+		}
+		if n == 0 {
+			n = -1
+		}
+		c.RoadWarrior.Keepalive = n
 	case "pq_auto":
 		if val != "yes" && val != "no" {
 			return fmt.Errorf("pq_auto: yes or no")
@@ -555,6 +614,28 @@ func SettingValue(c *Config, key string) string {
 			return "yes"
 		}
 		return "no"
+	case "rw_wg":
+		if c.RoadWarrior.Enabled {
+			return "yes"
+		}
+		return "no"
+	case "rw_wg_lan":
+		if c.RoadWarrior.LANAccess {
+			return "yes"
+		}
+		return "no"
+	case "rw_wg_port":
+		return strconv.Itoa(c.RoadWarrior.WithDefaults().Port)
+	case "rw_wg_address":
+		return c.RoadWarrior.WithDefaults().Address
+	case "rw_wg_endpoint":
+		return c.RoadWarrior.Endpoint
+	case "rw_wg_mtu":
+		return strconv.Itoa(c.RoadWarrior.WithDefaults().MTU)
+	case "rw_wg_dns":
+		return c.RoadWarrior.DNS
+	case "rw_wg_keepalive":
+		return strconv.Itoa(c.RoadWarrior.WithDefaults().Keepalive)
 	case "pq_auto":
 		if c.PQAutoOn() {
 			return "yes"

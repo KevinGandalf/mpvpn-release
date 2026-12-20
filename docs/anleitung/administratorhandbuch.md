@@ -346,6 +346,8 @@ Details und Prüfanleitungen: [docs/notfall.md](../notfall.md).
 
 Webinterface und SSH sind nur aus dem LAN erreichbar. Für den Zugriff von unterwegs öffnet man keinen Port für das Webinterface, sondern schaltet unter Einstellungen → Fernzugang einen eigenen kleinen WireGuard-Server ein (`mpvpn-mgmt`, Standard UDP 51830, Netz 10.255.77.0/24). Jedes Gerät bekommt einen eigenen Schlüssel (Datei/QR einmalig); am Router nur den UDP-Port weiterleiten. Optional lässt sich das Webinterface ganz auf den Tunnel beschränken (erst nach der ersten erfolgreichen Verbindung; Notausgang an der Konsole: `mpvpn-pro -set mgmt_wg_lan=yes`). Details: [docs/management-wireguard.md](../management-wireguard.md).
 
+**Zugang für unterwegs (Road Warrior):** Eigene Handys und Laptops schicken über einen zweiten WireGuard-Server (`mpvpn-rw`, UDP 51831, Netz 10.255.78.0/24) ihren gesamten Verkehr über die Box und deren Uplinks. Je Gerät Schlüssel + Preshared Key, MTU 1280, QR-Code/Datei einmalig; die Geräte erreichen auf der Box nur DNS und werden nur in den Tunnel weitergeleitet. Details: [docs/roadwarrior.md](../roadwarrior.md).
+
 ## 10b. VLANs, Routing je VLAN, Geräteerkennung
 
 
@@ -446,6 +448,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
 | `-mgmt-add NAME`, `-mgmt-list`, `-mgmt-remove NAME` | Management-WireGuard: Gerät anlegen (gibt die WireGuard-Datei aus), auflisten, entfernen – [docs/management-wireguard.md](../management-wireguard.md) |
+| `-rw-add NAME`, `-rw-list`, `-rw-remove NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen – [docs/roadwarrior.md](../roadwarrior.md) |
 | `-set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` | VLANs setzen (JSON, ersetzt die Liste der Datei; leer = Datei) – [docs/vlan.md](../vlan.md) |
 | `-set clients_log=no` | Verlauf der Geräteerkennung aus (`clients_discovery`, `clients_scan` ebenso) |
 | `-provider-locations ID`, `-provider-servers ID/LAND[/STADT] [-provider-proto P]` | Anbieter-Assistent: Länder/Städte bzw. Server anzeigen (`nordvpn`, `pia`, `mullvad`, `ivpn`, `azirevpn`, `surfshark`) |
