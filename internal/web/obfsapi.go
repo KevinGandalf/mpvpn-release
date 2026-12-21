@@ -23,6 +23,9 @@ func uplinkType(conf string) string {
 	if openvpn.IsProfile(conf) {
 		return "openvpn"
 	}
+	if uplink.IsTailscale(conf) {
+		return "tailscale"
+	}
 	if uplink.IsProxy(conf) {
 		return "socks5"
 	}

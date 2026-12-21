@@ -78,6 +78,8 @@ func main() {
 	mgmtAdd := flag.String("mgmt-add", "", "management WireGuard: add an admin device and print its WireGuard file")
 	mgmtRemove := flag.String("mgmt-remove", "", "management WireGuard: remove an admin device")
 	mgmtList := flag.Bool("mgmt-list", false, "management WireGuard: show the tunnel and its devices")
+	tsKey := flag.String("tailscale-key", "", "Tailscale/Headscale exit node: store its pre-auth key encrypted (KEY, - reads it from stdin, none removes it) – docs/tailscale.md")
+	tsStatus := flag.Bool("tailscale-status", false, "Tailscale/Headscale: status of the exit node and the Tailscale uplinks")
 	rwAdd := flag.String("rw-add", "", "road-warrior access: add a device (phone, laptop) and print its WireGuard file")
 	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
 	rwList := flag.Bool("rw-list", false, "road-warrior access: show the server and its devices")
@@ -126,6 +128,9 @@ func main() {
 
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {
 		os.Exit(runMgmtCLI(*cfgPath, *mgmtAdd, *mgmtRemove, *mgmtList))
+	}
+	if *tsKey != "" || *tsStatus {
+		os.Exit(runTailscaleCLI(*cfgPath, *tsKey, *tsStatus))
 	}
 	if *rwAdd != "" || *rwRemove != "" || *rwLink != "" || *rwList {
 		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwLink, *rwList))
@@ -329,6 +334,7 @@ func main() {
 	}
 
 	globalMetrics := &metrics.Counter{}
+	initTailscale(cfg) // state dir of the Tailscale uplinks, firewall marks
 	upSet := uplink.NewSet(nil)
 	uplink.Lookup = upSet.Get // SOCKS5 uplinks reach their proxy through another uplink (Via)
 	picker := balancer.NewPicker(cfg.Strategy, balancer.NewStrategy(cfg.Strategy))
@@ -470,6 +476,11 @@ func main() {
 		defer mgmt.Close()
 		defer rw.Close()
 	}
+
+	// Tailscale/Headscale exit node (docs/tailscale.md); the Tailscale
+	// uplinks were started with the other uplinks.
+	tsRT.Apply(cfg, db)
+	defer tsRT.Close()
 
 	// WAN fingerprint reduction (Netz-Fingerprint): random WAN MAC, neutral
 	// DHCP-client identity and TTL normalisation. All off by default and all
@@ -627,6 +638,7 @@ func main() {
 			Paranoid:     guard,
 			Rotation:     rotator,
 			Mgmt:         mgmt,
+			Tailnet:      tsRT,
 			RoadWarrior:  rw,
 			HTTP3:        h3Iface(h3),
 			ObfsBuiltIn:  obfsBuiltIn,
@@ -688,6 +700,7 @@ func main() {
 					rotator.Configure(rotationConfig(live.Rotation))
 				}
 				applyMgmt(mgmt, &live, db)
+				tsRT.Apply(&live, db)
 				applyRW(rw, &live, db)
 				h3.apply(&live, db)
 				netRT.Apply(&live)

@@ -15,6 +15,12 @@ module list with versions is in the CycloneDX SBOM of every release
 | [github.com/quic-go/quic-go](https://github.com/quic-go/quic-go) | MIT | QUIC and HTTP/3 of the HTTP/3 road-warrior access (Hysteria-2-compatible server is MPVPN's own code) |
 | [gvisor.dev/gvisor](https://github.com/google/gvisor) | Apache-2.0 | userspace network stack (ingress and uplinks) |
 
+## External programs (not linked, started by MPVPN)
+
+| Program | License | Used for |
+|---|---|---|
+| [tailscale / tailscaled](https://github.com/tailscale/tailscale) (Alpine package `tailscale`, in the RAM-disk image) | BSD-3-Clause, © Tailscale Inc & contributors | Tailscale/Headscale uplinks and exit node – [docs/tailscale.md](docs/tailscale.md) |
+
 ## Data
 
 | Data | Source | Used for |

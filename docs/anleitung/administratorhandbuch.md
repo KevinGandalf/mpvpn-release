@@ -348,6 +348,15 @@ Webinterface und SSH sind nur aus dem LAN erreichbar. Für den Zugriff von unter
 
 **Zugang für unterwegs (Road Warrior):** Eigene Handys und Laptops schicken über einen zweiten WireGuard-Server (`mpvpn-rw`, UDP 51831, Netz 10.255.78.0/24) ihren gesamten Verkehr über die Box und deren Uplinks. Je Gerät Schlüssel + Preshared Key, MTU 1280, QR-Code/Datei einmalig; die Geräte erreichen auf der Box nur DNS und werden nur in den Tunnel weitergeleitet. Details: [docs/roadwarrior.md](../roadwarrior.md).
 
+## 10a'. Tailscale / Headscale (optional)
+
+Zwei getrennte Funktionen, beide mit dem Alpine-Paket `tailscale` (im RAM-Disk-Image enthalten); MPVPN startet `tailscaled` selbst (Dienst des Pakets aus lassen), Log-Uploads sind aus, nur IPv4.
+
+- **Tailscale-Uplink:** Uplink mit `[Tailscale]`-Profil (`LoginServer` = Headscale-URL oder leer, `AuthKey`, `ExitNode` Pflicht). Pro Uplink ein eigener `tailscaled` im Userspace als Benutzer `mpvpn-ts`; Verkehr erst, wenn der Exit-Node online ist. Webinterface: Verbindung → Tailscale / Headscale.
+- **Exit-Node:** die Box als Exit-Node (und Subnet-Router) im Tailnet, damit Geräte von unterwegs alles über MPVPN schicken. Braucht den Capture-Modus. Einstellungen → Fernzugang oder `-set tailscale=yes`, Key mit `-tailscale-key -`, Freigabe im Tailnet (Headscale `nodes approve-routes`).
+
+Firewall: Tabellen `inet mpvpn_ts` (fwmark für die eigenen Pakete von `tailscaled`) und `ip mpvpn_ts_nat` (SNAT ins LAN), Kill-Switch-Regeln für `tailscale0`. Details: [docs/tailscale.md](../tailscale.md).
+
 ## 10b. VLANs, Routing je VLAN, Geräteerkennung
 
 
@@ -447,6 +456,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-paranoid-new-key` | neuen Klopf-Schlüssel für den Paranoid-Modus erzeugen und ausgeben |
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
+| `-tailscale-key KEY\|-\|none`, `-tailscale-status` | Tailscale/Headscale: Pre-Auth-Key des Exit-Nodes verschlüsselt speichern; Status von Exit-Node und Tailscale-Uplinks – [docs/tailscale.md](../tailscale.md) |
 | `-mgmt-add NAME`, `-mgmt-list`, `-mgmt-remove NAME` | Management-WireGuard: Gerät anlegen (gibt die WireGuard-Datei aus), auflisten, entfernen – [docs/management-wireguard.md](../management-wireguard.md) |
 | `-rw-add NAME`, `-rw-list`, `-rw-remove NAME`, `-rw-link NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen; neuer HTTP/3-Link (hysteria2://) für die Tarnung als HTTPS – [docs/roadwarrior.md](../roadwarrior.md) |
 | `-set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` | VLANs setzen (JSON, ersetzt die Liste der Datei; leer = Datei) – [docs/vlan.md](../vlan.md) |

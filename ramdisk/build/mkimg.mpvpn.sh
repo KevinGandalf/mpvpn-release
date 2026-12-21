@@ -20,6 +20,11 @@
 
 : "${KERNEL_FLAVOR:=lts}"
 : "${MPVPN_WITH_SSH:=no}"
+# tailscale (Alpine community, BSD-3-Clause): Tailscale/Headscale uplinks and
+# the exit node (docs/tailscale.md). MPVPN starts tailscaled itself; the
+# package's own OpenRC service stays off. MPVPN_WITH_TAILSCALE=no leaves it
+# out (about 30 MB less in RAM).
+: "${MPVPN_WITH_TAILSCALE:=yes}"
 # NIC firmware; Intel e1000e/igb/ixgbe, virtio, ... need none.
 : "${MPVPN_FIRMWARE:=linux-firmware-rtl_nic linux-firmware-bnx2}"
 
@@ -32,6 +37,9 @@ MPVPN_PACKAGES_BASE="alpine-base kmod e2fsprogs blkid lsblk wipefs sfdisk
 MPVPN_PACKAGES="$MPVPN_PACKAGES_CORE $MPVPN_PACKAGES_BASE"
 if [ "$MPVPN_WITH_SSH" = yes ]; then
 	MPVPN_PACKAGES="$MPVPN_PACKAGES openssh-server"
+fi
+if [ "$MPVPN_WITH_TAILSCALE" = yes ]; then
+	MPVPN_PACKAGES="$MPVPN_PACKAGES tailscale"
 fi
 
 # Kernel command line: IPv6 off in the kernel (in addition to the sysctl file

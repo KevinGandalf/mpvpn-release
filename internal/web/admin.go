@@ -40,6 +40,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/providers"
 	"github.com/KevinGandalf/mpvpn-Full/internal/rotation"
 	"github.com/KevinGandalf/mpvpn-Full/internal/store"
+	"github.com/KevinGandalf/mpvpn-Full/internal/tailnet"
 	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 	"github.com/KevinGandalf/mpvpn-Full/internal/updater"
 	"github.com/KevinGandalf/mpvpn-Full/internal/uplink"
@@ -90,6 +91,7 @@ type AdminServer struct {
 	paranoid    *paranoid.Guard
 	rotator     *rotation.Rotator
 	mgmt        *mgmtwg.Server
+	tailnet     Tailnet
 	rw          *mgmtwg.Server
 	h3          HTTP3Access
 	obfsBuiltIn bool
@@ -147,6 +149,8 @@ type AdminConfig struct {
 	Rotation *rotation.Rotator
 	// Mgmt is the management WireGuard (nil: no admin database).
 	Mgmt *mgmtwg.Server
+	// Tailnet is the Tailscale/Headscale exit node (nil: not available).
+	Tailnet Tailnet
 	// RoadWarrior is the road-warrior WireGuard access (nil: no admin database).
 	RoadWarrior *mgmtwg.Server
 	// HTTP3 is the road-warrior access hidden as HTTP/3 (nil: none).
@@ -201,6 +205,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		paranoid:       cfg.Paranoid,
 		rotator:        cfg.Rotation,
 		mgmt:           cfg.Mgmt,
+		tailnet:        cfg.Tailnet,
 		rw:             cfg.RoadWarrior,
 		h3:             cfg.HTTP3,
 		obfsBuiltIn:    cfg.ObfsBuiltIn,
@@ -312,6 +317,9 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/rotation", s.handleRotation)
 	mux.HandleFunc("/api/mgmtwg", s.handleMgmt)
 	mux.HandleFunc("/api/mgmtwg/devices", s.handleMgmtDevices)
+	mux.HandleFunc("/api/tailscale", s.handleTailscale)
+	mux.HandleFunc("/api/tailscale/key", s.handleTailscaleKey)
+	mux.HandleFunc("/api/tailscale/logout", s.handleTailscaleLogout)
 	mux.HandleFunc("/api/roadwarrior", s.handleRW)
 	mux.HandleFunc("/api/roadwarrior/devices", s.handleRWDevices)
 	mux.HandleFunc("/api/roadwarrior/h3link", s.handleRWH3Link)
@@ -1180,6 +1188,10 @@ func typeLabel(t string) string {
 		return "IPsec/IKEv2"
 	case "amneziawg":
 		return "AmneziaWG"
+	case "socks5":
+		return "SOCKS5"
+	case "tailscale":
+		return "Tailscale"
 	}
 	return "WireGuard"
 }
@@ -1205,6 +1217,14 @@ func checkUplinkRow(u *store.UplinkRow) error {
 		// IPsec/IKEv2: the server assigns the tunnel address
 		if _, err := ikev2conf.Parse(u.Conf); err != nil {
 			return fmt.Errorf("IKEv2 profile: %w", err)
+		}
+		u.LocalIP = ""
+		return nil
+	}
+	if uplink.IsTailscale(u.Conf) {
+		// Tailscale/Headscale: the tailnet assigns the address
+		if _, err := tailnet.ParseUplink(u.Conf); err != nil {
+			return err
 		}
 		u.LocalIP = ""
 		return nil

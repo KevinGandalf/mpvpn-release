@@ -34,6 +34,19 @@ admin:
     endpoint: ""                       # public name[:port] for the device files
     lan_access: true                   # false: admin UI only through the tunnel
 
+# Tailscale/Headscale exit node: devices of your tailnet send all their traffic
+# through MPVPN (docs/tailscale.md). Needs capture mode and apk add tailscale.
+# Tailscale *uplinks* are uplinks with a [Tailscale] conf (see the uplinks below).
+tailscale:
+  enabled: false
+  login_server: ""                     # Headscale URL; empty = Tailscale
+  hostname: mpvpn
+  exit_node: true
+  advertise_routes: []                 # subnet router, e.g. [192.168.178.0/24]
+  snat_routes: true
+  port: 41641                          # UDP; forwarding it allows direct connections
+  admin_access: false                  # admin UI/SSH also from the tailnet
+
 # Access on the move (road warrior): own phones/laptops send all their traffic
 # through the box and its uplinks (docs/roadwarrior.md; devices: admin UI →
 # Settings → Remote access or mpvpn-pro -rw-add NAME).

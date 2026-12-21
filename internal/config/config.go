@@ -16,6 +16,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/presets"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/openvpn"
+	"github.com/KevinGandalf/mpvpn-Full/internal/tailnet"
 	"github.com/KevinGandalf/mpvpn-Full/internal/wgquick"
 )
 
@@ -52,6 +53,9 @@ type Config struct {
 	VLANs []VLANConfig `yaml:"vlans,omitempty"`
 	// Clients: device discovery of the Netzwerk page.
 	Clients ClientsConfig `yaml:"clients,omitempty"`
+	// Tailscale: the box as exit node / subnet router of a Headscale or
+	// Tailscale tailnet (docs/tailscale.md).
+	Tailscale TailscaleConfig `yaml:"tailscale,omitempty"`
 	// RoadWarrior: WireGuard access for own devices on the move (phone,
 	// laptop over 4G/5G); their traffic leaves over the uplinks. Keys and
 	// devices live in the admin database.
@@ -828,6 +832,9 @@ func (c *Config) validate() error {
 		"sticky": true, "wrr": true, "leastconn": true,
 		"lowest-rtt": true, "failover": true, "bandwidth": true,
 	}
+	if err := c.Tailscale.Validate(); err != nil {
+		return err
+	}
 	if !validStrategies[c.Strategy] {
 		return fmt.Errorf("invalid strategy %q (valid: sticky, wrr, leastconn, lowest-rtt, failover, bandwidth)", c.Strategy)
 	}
@@ -877,6 +884,13 @@ func (c *Config) validate() error {
 			if _, err := openvpn.Parse(u.Conf); err != nil {
 				return fmt.Errorf("uplink[%d] %q: OpenVPN profile: %w", i, u.Name, err)
 			}
+		} else if tailnet.IsUplink(u.Conf) {
+			// Tailscale/Headscale: the tailnet assigns the address
+			if _, err := tailnet.ParseUplink(u.Conf); err != nil {
+				return fmt.Errorf("uplink[%d] %q: %w", i, u.Name, err)
+			}
+		} else if isSOCKS5Conf(u.Conf) {
+			// SOCKS5 proxy: no tunnel address of its own (checked when started)
 		} else if !u.LocalIP.IsValid() {
 			// wg-quick files carry it as Address.
 			if ip, ok := wgquick.LocalIP(u.Conf); ok {
@@ -1155,3 +1169,13 @@ func isHex(s string) bool {
 // ValidDomainPattern reports why p is not a usable domain pattern (nil if
 // it is). It catches pasted URLs, ports and spaces, which never match.
 func ValidDomainPattern(p string) error { return presets.ValidPattern(p) }
+
+// isSOCKS5Conf: the conf is a [SOCKS5] proxy uplink (internal/uplink parses it).
+func isSOCKS5Conf(conf string) bool {
+	for _, l := range strings.Split(conf, "\n") {
+		if strings.EqualFold(strings.TrimSpace(l), "[socks5]") {
+			return true
+		}
+	}
+	return false
+}

@@ -113,6 +113,7 @@ var fw struct {
 	tun      string
 	kill     bool
 	ttl      int // IPv4 TTL to normalise outbound packets to (0 = off)
+	tailnet  TailnetFirewall
 }
 
 // SetNormalizeTTL sets the fixed outbound IPv4 TTL (0 disables it) and, when
@@ -159,6 +160,10 @@ func portSet(ps []int) string {
 // guardRuleset is table mpvpn_in (input guard and DoT block); it is loaded in
 // every mode, with or without kill switch.
 func guardRuleset(tunName string, g InputGuard) string {
+	return guardRulesetTS(tunName, g, TailnetFirewall{})
+}
+
+func guardRulesetTS(tunName string, g InputGuard, ts TailnetFirewall) string {
 	var b strings.Builder
 	b.WriteString("add table inet mpvpn_in\ndelete table inet mpvpn_in\n")
 	fmt.Fprintf(&b, "table inet mpvpn_in {\n\tset local4 { type ipv4_addr; flags interval; elements = { %s } }\n", localNets)
@@ -177,6 +182,7 @@ func guardRuleset(tunName string, g InputGuard) string {
 		fmt.Fprintf(&b, "\t\tiifname %s icmp type echo-request accept\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s drop comment \"isolated VLAN: no other host service\"\n", iso)
 	}
+	b.WriteString(tailnetGuard(ts))
 	if rw := g.RoadWarrior; rw != "" {
 		fmt.Fprintf(&b, "\t\tiifname %q ct state established,related accept\n", rw)
 		fmt.Fprintf(&b, "\t\tiifname %q udp dport 53 accept comment \"road warrior: DNS\"\n", rw)
@@ -255,12 +261,16 @@ func FirewallRulesetTTL(tunName string, killSwitch bool, ttl int) string {
 // read the normalise-TTL value from the shared firewall state.
 func firewallRuleset(tunName string, killSwitch bool, g InputGuard) string {
 	fw.mu.Lock()
-	ttl := fw.ttl
+	ttl, ts := fw.ttl, fw.tailnet
 	fw.mu.Unlock()
-	return firewallRulesetTTL(tunName, killSwitch, g, ttl)
+	return firewallRulesetFull(tunName, killSwitch, g, ttl, ts)
 }
 
 func firewallRulesetTTL(tunName string, killSwitch bool, g InputGuard, ttl int) string {
+	return firewallRulesetFull(tunName, killSwitch, g, ttl, TailnetFirewall{})
+}
+
+func firewallRulesetFull(tunName string, killSwitch bool, g InputGuard, ttl int, ts TailnetFirewall) string {
 	var b strings.Builder
 	b.WriteString("# MPVPN firewall - written by mpvpn-pro, loaded at boot by mpvpn-firewall.\n")
 	b.WriteString("add table inet mpvpn_ipv6\ndelete table inet mpvpn_ipv6\n")
@@ -286,6 +296,7 @@ func firewallRulesetTTL(tunName string, killSwitch bool, g InputGuard, ttl int) 
 	}
 	b.WriteString("add table inet mpvpn\ndelete table inet mpvpn\n")
 	if killSwitch {
+		tsOut, tsFwd := tailnetKillSwitch(ts)
 		fmt.Fprintf(&b, `table inet mpvpn {
 	set local4 { type ipv4_addr; flags interval; elements = { %s } }
 	chain output {
@@ -296,17 +307,18 @@ func firewallRulesetTTL(tunName string, killSwitch bool, g InputGuard, ttl int) 
 		ip daddr @local4 accept comment "LAN and local traffic"
 		udp sport 68 udp dport 67 accept comment "DHCP renewals"
 		ct direction reply accept comment "replies to inbound connections"
-	}
+%s	}
 	chain forward {
 		type filter hook forward priority 0; policy drop;
 		oifname %q accept comment "LAN devices only into the tunnel"
 		iifname %q accept
 		ip saddr @local4 ip daddr @local4 accept comment "between local networks"
-	}
+%s	}
 }
-`, localNets, PolicyMark, tunName, tunName, tunName)
+`, localNets, PolicyMark, tunName, tsOut, tunName, tunName, tsFwd)
 	}
-	b.WriteString(guardRuleset(tunName, g))
+	b.WriteString(guardRulesetTS(tunName, g, ts))
+	b.WriteString(tailnetRuleset(ts, tunName))
 	return b.String()
 }
 

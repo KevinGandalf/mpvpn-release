@@ -19,13 +19,16 @@ const connCSS = `
 @media (max-width:640px){#cn-add{padding:.6rem}.cn-type .sg-body>.card{padding:.75rem}.cn-type .sg-body{padding:.4rem}}
 .cn-part{margin:0 0 .4rem;font-size:.95rem}
 .cn-part .muted{font-weight:400}
-.badge.awg{background:#3f1d38;color:#f9a8d4}.badge.socks{background:#1f2f1a;color:#bef264}.cn-type>summary .cn-socks{border-color:#bef264}.cn-tr{margin-top:.2rem}
+.badge.awg{background:#3f1d38;color:#f9a8d4}.badge.ts{background:#1e293b;color:#93c5fd}.cn-type>summary .cn-ts{border-color:#93c5fd}.badge.socks{background:#1f2f1a;color:#bef264}.cn-type>summary .cn-socks{border-color:#bef264}.cn-tr{margin-top:.2rem}
 .flash{margin:.2rem 0 1rem}
 .up-addlink{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;justify-content:space-between}
 `
 
 const connJS = `
-Object.assign(I18N.de,{ cnT_socks5:'SOCKS5-Proxy',cnS_socks5:'Verbindungen über einen SOCKS5-Proxy – z. B. Mullvads Proxy durch einen Mullvad-Tunnel (Ausgang an einem anderen Server)',cnF_socks5:'[SOCKS5]-Profile (Textdatei mit Server = …, Via = …).',
+Object.assign(I18N.de,{ cnT_tailscale:'Tailscale / Headscale',cnS_tailscale:'Ausgang über einen Exit-Node deines Tailnets – angemeldet an deinem Headscale-Server oder bei Tailscale',cnF_tailscale:'[Tailscale]-Profile (Textdatei mit LoginServer = …, AuthKey = …, ExitNode = …).',
+ cnTsHint:'MPVPN startet für diesen Uplink einen eigenen tailscaled (Userspace, ohne eigene Schnittstelle), meldet ihn mit dem Pre-Auth-Key an deinem Headscale-Server bzw. bei Tailscale an und schickt den Verkehr über den gewählten Exit-Node. Voraussetzung: Paket tailscale (Alpine: apk add tailscale; im RAM-Disk-Image enthalten). Ohne Pre-Auth-Key steht der Anmelde-Link nach dem Anlegen unter Uplinks. Der Exit-Node muss im Tailnet freigegeben sein (Headscale: headscale nodes approve-routes).',
+ cnTsServer:'Login-Server (Headscale-URL, leer = Tailscale)',cnTsKey:'Pre-Auth-Key',cnTsExit:'Exit-Node (Name oder 100.x-Adresse)',cnTsHost:'Name im Tailnet',cnTsEph:'Kurzlebiger Knoten (Zustand nur im RAM)',tsExit:'Exit-Node',tsOffline:'offline',tsLogin:'Anmeldung nötig:',
+ cnT_socks5:'SOCKS5-Proxy',cnS_socks5:'Verbindungen über einen SOCKS5-Proxy – z. B. Mullvads Proxy durch einen Mullvad-Tunnel (Ausgang an einem anderen Server)',cnF_socks5:'[SOCKS5]-Profile (Textdatei mit Server = …, Via = …).',
  cnSocksHint:'Ein SOCKS5-Uplink schickt seine Verbindungen über einen Proxy. Mit „Über“ einem Tunnel-Uplink erreicht MPVPN den Proxy durch diesen Tunnel – so nutzt du Mullvads Proxy: 10.64.0.1:1080 (Ausgang am selben Server) oder &lt;Server&gt;-wg-socks5-NNN.relays.mullvad.net:1080 (Ausgang an diesem Server, Multihop ohne zweiten Schlüssel; die Liste gibt es unter Anbieter → Mullvad). Ohne „Über“ geht es direkt über den WAN-Anschluss zu einem SOCKS5-Anbieter.',
  cnVia:'Über',cnViaDirect:'direkt (WAN)',cnSkServer:'Proxy (Host:Port)',cnSkUDPauto:'automatisch',cnSkUDPproxy:'nur über den Proxy',cnSkUDPvia:'durch den Tunnel („Über“)',cnSkUDPoff:'aus',
  cnTr:'Transport-Fallback',cnTrHint:'Wird WireGuard gesperrt, wechselt der Uplink auf diese Wege, bis ein Handshake gelingt, und prüft regelmäßig, ob UDP wieder geht. Shadowsocks: ss://Verfahren:Passwort@Host:Port (aes-*-gcm, chacha20-ietf-poly1305). SOCKS5 braucht UDP ASSOCIATE. Reihenfolge leer = udp, dann die eingetragenen.',
@@ -38,8 +41,11 @@ Object.assign(I18N.de,{ cnT_socks5:'SOCKS5-Proxy',cnS_socks5:'Verbindungen über
  cnUserHint:'nur wenn das Profil eine Anmeldung verlangt (auth-user-pass)',
  cnAWGHint:'Wie WireGuard, dazu im [Interface] die Tarn-Werte des Servers: Jc, Jmin, Jmax (Junk-Pakete), S1–S4 (Auffüllung), H1–H4 (Header), I1–I5 (Imitationspakete), bei AWG 3 HeaderProtectionKey. Sie müssen zum Server passen – am besten die Datei des Anbieters bzw. der Amnezia-App übernehmen. Alle Werte 0 = normales WireGuard.',
  cnWGHint:'Die wg-quick-Datei des Anbieters einfügen ([Interface] mit PrivateKey und Address, [Peer] mit PublicKey, Endpoint, AllowedIPs). Nur IPv4; Schlüssel werden verschlüsselt gespeichert.',
- cnCreated:'Uplink angelegt:',cnCreatedN:'Uplinks angelegt',upAddHint:'Neue Uplinks legst du unter Verbindung an – WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG oder SOCKS5-Proxy, mit Dateien des Anbieters oder von Hand.',upAddGo:'+ Uplink hinzufügen'});
-Object.assign(I18N.en,{ cnT_socks5:'SOCKS5 proxy',cnS_socks5:'Connections through a SOCKS5 proxy – e.g. Mullvad\'s proxy through a Mullvad tunnel (exit at another server)',cnF_socks5:'[SOCKS5] profiles (text file with Server = …, Via = …).',
+ cnCreated:'Uplink angelegt:',cnCreatedN:'Uplinks angelegt',upAddHint:'Neue Uplinks legst du unter Verbindung an – WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5-Proxy oder Tailscale/Headscale, mit Dateien des Anbieters oder von Hand.',upAddGo:'+ Uplink hinzufügen'});
+Object.assign(I18N.en,{ cnT_tailscale:'Tailscale / Headscale',cnS_tailscale:'Exit through an exit node of your tailnet – logged in at your Headscale server or at Tailscale',cnF_tailscale:'[Tailscale] profiles (text file with LoginServer = …, AuthKey = …, ExitNode = …).',
+ cnTsHint:'MPVPN starts a tailscaled of its own for this uplink (userspace, no interface of its own), logs it in at your Headscale server or at Tailscale with the pre-auth key and sends the traffic through the chosen exit node. Needs the tailscale package (Alpine: apk add tailscale; included in the RAM-disk image). Without a pre-auth key the login link shows under Uplinks after creating it. The exit node must be approved in the tailnet (Headscale: headscale nodes approve-routes).',
+ cnTsServer:'Login server (Headscale URL, empty = Tailscale)',cnTsKey:'Pre-auth key',cnTsExit:'Exit node (name or 100.x address)',cnTsHost:'Name in the tailnet',cnTsEph:'Ephemeral node (state in RAM only)',tsExit:'Exit node',tsOffline:'offline',tsLogin:'Login needed:',
+ cnT_socks5:'SOCKS5 proxy',cnS_socks5:'Connections through a SOCKS5 proxy – e.g. Mullvad\'s proxy through a Mullvad tunnel (exit at another server)',cnF_socks5:'[SOCKS5] profiles (text file with Server = …, Via = …).',
  cnSocksHint:'A SOCKS5 uplink sends its connections through a proxy. With “Via” a tunnel uplink, MPVPN reaches the proxy through that tunnel – that is how Mullvad\'s proxy works: 10.64.0.1:1080 (exit at the same server) or &lt;server&gt;-wg-socks5-NNN.relays.mullvad.net:1080 (exit at that server, multihop without a second key; the list is under Providers → Mullvad). Without “Via” it goes straight over the WAN to a SOCKS5 provider.',
  cnVia:'Via',cnViaDirect:'direct (WAN)',cnSkServer:'Proxy (host:port)',cnSkUDPauto:'automatic',cnSkUDPproxy:'only through the proxy',cnSkUDPvia:'through the tunnel (“Via”)',cnSkUDPoff:'off',
  cnTr:'Transport fallback',cnTrHint:'If WireGuard is blocked, the uplink moves to these paths until a handshake succeeds, and checks regularly whether UDP works again. Shadowsocks: ss://method:password@host:port (aes-*-gcm, chacha20-ietf-poly1305). SOCKS5 needs UDP ASSOCIATE. Empty order = udp, then the ones entered.',
@@ -52,15 +58,15 @@ Object.assign(I18N.en,{ cnT_socks5:'SOCKS5 proxy',cnS_socks5:'Connections throug
  cnUserHint:'only if the profile needs a login (auth-user-pass)',
  cnAWGHint:'Like WireGuard, plus the server\'s disguise values in [Interface]: Jc, Jmin, Jmax (junk packets), S1–S4 (padding), H1–H4 (headers), I1–I5 (imitation packets), with AWG 3 HeaderProtectionKey. They must match the server – best take the provider\'s or the Amnezia app\'s file. All values 0 = plain WireGuard.',
  cnWGHint:'Paste the provider\'s wg-quick file ([Interface] with PrivateKey and Address, [Peer] with PublicKey, Endpoint, AllowedIPs). IPv4 only; keys are stored encrypted.',
- cnCreated:'Uplink created:',cnCreatedN:'uplinks created',upAddHint:'New uplinks are added under Connection – WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG or SOCKS5 proxy, with the provider\'s files or by hand.',upAddGo:'+ Add uplink'});
+ cnCreated:'Uplink created:',cnCreatedN:'uplinks created',upAddHint:'New uplinks are added under Connection – WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5 proxy or Tailscale/Headscale, with the provider\'s files or by hand.',upAddGo:'+ Add uplink'});
 ERR_DE.push([/^this is a (.+?) (configuration|file), not (.+?) – use the (.+) section$/,'Das ist eine $1-Konfiguration, kein $3 – bitte im Abschnitt $4 anlegen.']);
 ERR_DE.push([/^AmneziaWG: Jmin \((\d+)\) is larger than Jmax \((\d+)\)$/,'AmneziaWG: Jmin ($1) ist größer als Jmax ($2).']);
 ERR_DE.push([/^AmneziaWG: (\S+) must be (.*)$/,'AmneziaWG: $1 hat einen ungültigen Wert.']);
 document.getElementById('nav-connection').textContent=t('cnTab');
 const CN={type:'',open:true};
-const CN_TYPES=['wireguard','openvpn','ipsec','amneziawg','socks5'];
-const CN_ACCEPT={wireguard:'.conf,text/plain',openvpn:'.ovpn,.conf,text/plain',ipsec:'.conf,.ikev2,.txt,.crt,.cer,.der,.pem,text/plain',amneziawg:'.conf,text/plain',socks5:'.conf,.txt,text/plain'};
-const CN_BADGE={wireguard:'wg',openvpn:'ovpn',ipsec:'ike',amneziawg:'awg',socks5:'socks'};
+const CN_TYPES=['wireguard','openvpn','ipsec','amneziawg','socks5','tailscale'];
+const CN_ACCEPT={wireguard:'.conf,text/plain',openvpn:'.ovpn,.conf,text/plain',ipsec:'.conf,.ikev2,.txt,.crt,.cer,.der,.pem,text/plain',amneziawg:'.conf,text/plain',socks5:'.conf,.txt,text/plain',tailscale:'.conf,.txt,text/plain'};
+const CN_BADGE={wireguard:'wg',openvpn:'ovpn',ipsec:'ike',amneziawg:'awg',socks5:'socks',tailscale:'ts'};
 let FLASH='';
 async function renderConnection(el){
   try{CN.open=localStorage.getItem('mpvpn-cn-open')!=='0'}catch(e){}
@@ -77,7 +83,7 @@ function cnToggle(d,ty){if(d.open){document.querySelectorAll('details.cn-type').
   else{if(CN.type===ty)CN.type='';const b=document.getElementById('cn-body-'+ty);if(b)b.innerHTML=''}}
 function cnDraw(){const ty=CN.type,b=document.getElementById('cn-body-'+ty);if(!b)return;IMP.want=ty;
   let h='<div class="card"><h3 class="nomono cn-part">'+t('cnFiles')+' <span class="muted">('+t('cnOptional')+')</span></h3>'+impHTML(ty)+'</div>';
-  h+='<div class="card"><h3 class="nomono cn-part">'+(ty==='ipsec'?t('cnByHand'):t('cnOr')+' '+t('cnByHand').toLowerCase())+'</h3>'+(ty==='ipsec'?ipsecFields():ty==='socks5'?cnSocks():cnManual(ty))+'</div>';
+  h+='<div class="card"><h3 class="nomono cn-part">'+(ty==='ipsec'?t('cnByHand'):t('cnOr')+' '+t('cnByHand').toLowerCase())+'</h3>'+(ty==='ipsec'?ipsecFields():ty==='socks5'?cnSocks():ty==='tailscale'?cnTailscale():cnManual(ty))+'</div>';
   if(ty==='socks5')setTimeout(cnViaFill,0)
   b.innerHTML=h}
 function cnManual(ty){const wg=ty!=='openvpn';
@@ -112,12 +118,28 @@ function cnSocks(){let h='<p class="hint">'+t('cnSocksHint')+'</p><div class="fo
   h+='<label><span>UDP</span><select id="sk-udp"><option value="auto">'+t('cnSkUDPauto')+'</option><option value="proxy">'+t('cnSkUDPproxy')+'</option><option value="via">'+t('cnSkUDPvia')+'</option><option value="off">'+t('cnSkUDPoff')+'</option></select></label>';
   h+='</div><div class="form-actions"><span id="nu-err" class="err" role="alert"></span><button class="btn" onclick="addSocks()">'+t('cnAdd')+'</button></div>';return h}
 async function cnViaFill(){const s=document.getElementById('sk-via');if(!s)return;const ups=await api('/api/uplinks')||[];
-  s.innerHTML='<option value="">'+t('cnViaDirect')+'</option>'+ups.filter(u=>u.type!=='socks5').map(u=>'<option value="'+esc(u.name)+'">'+esc(u.name)+'</option>').join('')}
+  s.innerHTML='<option value="">'+t('cnViaDirect')+'</option>'+ups.filter(u=>u.type!=='socks5'&&u.type!=='tailscale').map(u=>'<option value="'+esc(u.name)+'">'+esc(u.name)+'</option>').join('')}
 async function addSocks(){const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};const name=g('nu-name'),server=g('sk-server');
   if(!name||!server){msg('nu-err',t('upMissing'));return}
   let conf='[SOCKS5]\nServer = '+server+'\n';if(g('sk-via'))conf+='Via = '+g('sk-via')+'\n';if(g('sk-user'))conf+='User = '+g('sk-user')+'\nPassword = '+(document.getElementById('sk-pass')||{value:''}).value+'\n';
   if(g('sk-udp')&&g('sk-udp')!=='auto')conf+='UDP = '+g('sk-udp')+'\n';
   const r=await send('POST','/api/uplinks',{name,conf,weight:parseInt(g('nu-w'))||100,enabled:true,mtu:0,type:'socks5'});
+  if(!r.ok){msg('nu-err',r.error);return}cnDone(t('cnCreated')+' '+name)}
+// Tailscale uplink: fields, conf in the [Tailscale] format
+function cnTailscale(){let h='<p class="hint">'+t('cnTsHint')+'</p><div class="form-grid three">';
+  h+='<label>'+t('upName')+'<input id="nu-name" placeholder="ts-fra" autocomplete="off" spellcheck="false"></label>';
+  h+='<label>'+t('wprompt')+'<input id="nu-w" type="number" min="1" max="100" value="100"></label>';
+  h+='<label><span>'+t('cnTsExit')+'</span><input id="ts-exit" placeholder="exit-fra · 100.64.0.5" autocomplete="off" spellcheck="false"></label>';
+  h+='<label class="full"><span>'+t('cnTsServer')+'</span><input id="ts-server" placeholder="https://hs.example.org" autocomplete="off" spellcheck="false"></label>';
+  h+='<label><span>'+t('cnTsKey')+' <span class="muted">('+t('optional')+')</span></span><input id="ts-key" type="password" autocomplete="new-password" spellcheck="false"></label>';
+  h+='<label><span>'+t('cnTsHost')+' <span class="muted">('+t('optional')+')</span></span><input id="ts-host" placeholder="mpvpn-ts-fra" autocomplete="off" spellcheck="false"></label>';
+  h+='<label><span>'+t('cnTsEph')+'</span><select id="ts-eph"><option value="no">'+t('privOff')+'</option><option value="yes">'+t('privOn')+'</option></select></label>';
+  h+='</div><div class="form-actions"><span id="nu-err" class="err" role="alert"></span><button class="btn" onclick="addTailscale()">'+t('cnAdd')+'</button></div>';return h}
+async function addTailscale(){const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};const name=g('nu-name'),exit=g('ts-exit');
+  if(!name||!exit){msg('nu-err',t('upMissing'));return}
+  let conf='[Tailscale]\n';if(g('ts-server'))conf+='LoginServer = '+g('ts-server')+'\n';if(g('ts-key'))conf+='AuthKey = '+g('ts-key')+'\n';
+  conf+='ExitNode = '+exit+'\n';if(g('ts-host'))conf+='Hostname = '+g('ts-host')+'\n';if(g('ts-eph')==='yes')conf+='Ephemeral = yes\n';
+  const r=await send('POST','/api/uplinks',{name,conf,weight:parseInt(g('nu-w'))||100,enabled:true,mtu:0,type:'tailscale'});
   if(!r.ok){msg('nu-err',r.error);return}cnDone(t('cnCreated')+' '+name)}
 // OpenVPN: put user name and password into the profile (inline <auth-user-pass>)
 function ovpnCreds(conf,user,pass){if(!user)return conf;const lines=conf.replace(/\r\n/g,'\n').split('\n').map(l=>/^\s*auth-user-pass\b/i.test(l)?'auth-user-pass':l);

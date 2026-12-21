@@ -128,6 +128,11 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/mgmtwg': (b) => b.mgmt_wg_lan === 'no' && b.mgmt_wg === 'no' ? [400, { error: 'the admin UI can only be locked to the management tunnel when it is on and has at least one device' }] : [200, { status: 'saved' }],
       'POST /api/mgmtwg/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.77.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.77.3/32\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
       'DELETE /api/mgmtwg/devices': () => [200, { status: 'removed' }],
+      'GET /api/tailscale': () => [200, { settings: { tailscale: 'yes', tailscale_server: 'https://hs.example.org', tailscale_hostname: 'mpvpn', tailscale_exit_node: 'yes', tailscale_routes: 'none', tailscale_snat: 'yes', tailscale_port: '41641', tailscale_admin: 'no', tailscale_ephemeral: 'no' },
+        running: true, capture: true, key_set: true, error: '', status: { running: true, backend_state: 'Running', hostname: 'mpvpn', ips: ['100.64.0.7'], peers: 3, peers_online: 2 } }],
+      'PUT /api/tailscale': () => [200, { status: 'saved' }],
+      'POST /api/tailscale/key': () => [200, { status: 'saved', key_set: true }],
+      'POST /api/tailscale/logout': () => [200, { status: 'logged out' }],
       'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes' },
         status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] },
         h3: { running: true, fingerprint: 'ab12cd', devices: { 'Pixel <b>': { last_seen: new Date().toISOString(), active: 1 } }, with_password: ['Pixel <b>'] } }],
@@ -261,7 +266,7 @@ function load(file, url, routes, lang = 'de') {
     d.querySelector('.up-addlink .btn').click(); await tick(150);
     ok(d.getElementById('nav-connection').classList.contains('active') && /Verbindung/.test(d.getElementById('nav-connection').textContent), 'connection: own menu item, reached from Uplinks');
     const cns = [...d.querySelectorAll('#cn-add details.cn-type')];
-    ok(cns.length === 5 && cns.map(x => x.querySelector('.cn-name').textContent).join() === 'WireGuard,OpenVPN,IPsec/IKEv2,AmneziaWG,SOCKS5-Proxy' && !cns.some(x => x.open), 'connection: one collapsible section per type, all closed');
+    ok(cns.length === 6 && cns.map(x => x.querySelector('.cn-name').textContent).join() === 'WireGuard,OpenVPN,IPsec/IKEv2,AmneziaWG,SOCKS5-Proxy,Tailscale / Headscale' && !cns.some(x => x.open), 'connection: one collapsible section per type, all closed');
     w.cnToggleAdd(); ok(d.getElementById('cn-add').classList.contains('closed'), 'connection: "Uplink hinzufügen" collapses'); w.cnToggleAdd();
     d.getElementById('cn-wireguard').open = true; w.cnToggle(d.getElementById('cn-wireguard'), 'wireguard'); await tick(50);
     ok(d.getElementById('imp-files') && d.getElementById('imp-files').multiple && d.getElementById('imp-files').accept.startsWith('.conf') && /optional/.test(d.getElementById('cn-body-wireguard').textContent) && d.getElementById('nu-ip'), 'connection: WireGuard with optional file chooser and fields');
@@ -313,6 +318,15 @@ function load(file, url, routes, lang = 'de') {
     await w.addSocks(); await tick(100);
     { const pk = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
       ok(pk.body.type === 'socks5' && pk.body.conf === '[SOCKS5]\nServer = se-sto-wg-socks5-001.relays.mullvad.net:1080\nVia = mullvad-fra\n' && d.getElementById('nav-uplinks').classList.contains('active'), 'connection: SOCKS5 uplink posted in the [SOCKS5] format'); }
+    w.showTab('connection'); await tick(150);
+    d.getElementById('cn-tailscale').open = true; w.cnToggle(d.getElementById('cn-tailscale'), 'tailscale'); await tick(150);
+    ok(d.getElementById('ts-exit') && d.getElementById('ts-server') && /apk add tailscale/.test(d.getElementById('cn-body-tailscale').textContent), 'connection: Tailscale section with exit node, login server and package hint');
+    d.getElementById('nu-name').value = 'ts-fra'; await w.addTailscale(); await tick(60);
+    ok(d.getElementById('nu-err').textContent !== '', 'connection: Tailscale uplink needs an exit node');
+    d.getElementById('ts-exit').value = 'exit-fra'; d.getElementById('ts-server').value = 'https://hs.example.org'; d.getElementById('ts-key').value = 'hskey-auth-abc123';
+    await w.addTailscale(); await tick(100);
+    { const pt = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
+      ok(pt.body.type === 'tailscale' && pt.body.conf === '[Tailscale]\nLoginServer = https://hs.example.org\nAuthKey = hskey-auth-abc123\nExitNode = exit-fra\n', 'connection: Tailscale uplink posted in the [Tailscale] format'); }
     await w.editUplink(1); await tick();
     ok(/Endpoint = 1\.2\.3\.4/.test(d.getElementById('ec-1').value) && /••••/.test(d.getElementById('ec-1').value), 'uplinks: edit shows the whole config, key masked');
     d.getElementById('ew-1').value = '70'; await w.saveUplink(1); await tick();
@@ -512,6 +526,12 @@ function load(file, url, routes, lang = 'de') {
       ok(!ov.hidden && /locked/.test(d.getElementById('aovl-x').textContent) && d.getElementById('aovl-no').hidden, 'delete: server error is shown');
       d.getElementById('aovl-yes').click(); await tick(30);
       w.showTab('settings'); await tick(200); }
+    // --- Remote access (Tailscale/Headscale exit node)
+    { await tick(150); const tb = d.getElementById('ts-body');
+      ok(tb && /100\.64\.0\.7/.test(tb.textContent) && /Running/.test(tb.textContent), 'remote: tailnet exit node status shown');
+      d.getElementById('ts-routes').value = '192.168.178.0/24'; d.getElementById('ts-srv').value = ''; w.tsSave(); await tick(60);
+      const tp = sent.filter(x => x.p === '/api/tailscale' && x.m === 'PUT').pop();
+      ok(tp && tp.body.tailscale === 'yes' && tp.body.tailscale_routes === '192.168.178.0/24' && tp.body.tailscale_server === 'tailscale', 'remote: exit node settings saved (empty server = Tailscale)'); }
     // --- Remote access (management WireGuard)
     { await tick(150); const mb = d.getElementById('mg-body');
       ok(mb && /mpvpn-mgmt/.test(mb.textContent) && /MacBook/.test(mb.textContent) && /UDP/.test(d.getElementById('mg-card').textContent), 'remote: management tunnel, device and port hint shown');

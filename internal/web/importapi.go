@@ -1,6 +1,8 @@
 package web
 
 import (
+	"github.com/KevinGandalf/mpvpn-Full/internal/tailnet"
+
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -222,6 +224,14 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 				res.Server += fmt.Sprintf(" (+%d)", len(c.Remotes)-1)
 			}
 			res.Warnings = c.Unsupported
+		case uplink.IsTailscale(conf):
+			res.Type = "tailscale"
+			c, err := tailnet.ParseUplink(conf)
+			if err != nil {
+				res.Error = err.Error()
+				break
+			}
+			res.Server = c.ExitNode + " @ " + orTailscale(c.LoginServer)
 		case uplink.IsProxy(conf):
 			res.Type = "socks5"
 			c, err := uplink.ParseProxy(conf)
@@ -332,4 +342,11 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	jsonOK(w, map[string]any{"results": results})
+}
+
+func orTailscale(s string) string {
+	if s == "" {
+		return "Tailscale"
+	}
+	return s
 }

@@ -177,6 +177,10 @@ Einstellungen → **Fernzugang**: Management-WireGuard einschalten, öffentliche
 
 Unterwegs über die Box ins Internet: Einstellungen → **Fernzugang** → **Zugang für unterwegs** einschalten, UDP 51831 am Router weiterleiten, „Gerät anlegen“ und den QR-Code mit der WireGuard-App scannen. Danach läuft der gesamte Verkehr des Handys über die MPVPN-Uplinks. Anleitung: [docs/roadwarrior.md](../roadwarrior.md).
 
+### Unterwegs den ganzen Verkehr über MPVPN (Tailscale/Headscale)
+
+Einstellungen → **Fernzugang** → „Exit-Node im Tailnet“: Headscale-URL (oder leer für Tailscale) eintragen, einschalten, Pre-Auth-Key speichern, die Box im Tailnet als Exit-Node freigeben. Dann in der Tailscale-App auf Handy oder Laptop die Box als Exit-Node wählen – alles läuft durch MPVPN und seine Uplinks. Umgekehrt kann die Box über einen Exit-Node deines Tailnets hinausgehen: Verbindung → **Tailscale / Headscale**. Anleitung: [docs/tailscale.md](../tailscale.md).
+
 ## 4a. Anbieter-Assistent
 
 Im Menü **Anbieter** legst du Uplinks direkt beim VPN-Anbieter an – ohne Dateien herunterzuladen. Die Anbieter stehen untereinander; ein Klick klappt die Felder auf.

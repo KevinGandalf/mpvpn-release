@@ -18,9 +18,9 @@
 # Requirements (Debian/Ubuntu): root, go >= 1.25, curl, cpio, xz-utils, qemu-img,
 #   grub-common grub-pc-bin grub-efi-amd64-bin xorriso mtools (zstd optional)
 #
-# Usage: sudo ./build/build-image.sh [--out dist] [--alpine latest-stable|v3.24] [--with-ssh]
+# Usage: sudo ./build/build-image.sh [--out dist] [--alpine latest-stable|v3.24] [--with-ssh] [--without-tailscale]
 # Env:   ARCH, ALPINE_BRANCH, MIRROR, OUT_DIR, WORKDIR, MPVPN_SRC,
-#        EXTRA_PKGS, FIRMWARE (apk names), KERNEL_FLAVOR, MPVPN_WITH_SSH=yes
+#        EXTRA_PKGS, FIRMWARE (apk names), KERNEL_FLAVOR, MPVPN_WITH_SSH=yes, MPVPN_WITH_TAILSCALE=no
 set -euo pipefail
 
 ARCH="${ARCH:-x86_64}"
@@ -39,6 +39,7 @@ if [ -z "${MPVPN_SRC:-}" ]; then
 fi
 EXTRA_PKGS="${EXTRA_PKGS:-}"
 MPVPN_WITH_SSH="${MPVPN_WITH_SSH:-no}"
+MPVPN_WITH_TAILSCALE="${MPVPN_WITH_TAILSCALE:-yes}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -47,6 +48,7 @@ while [[ $# -gt 0 ]]; do
     --arch) ARCH="$2"; shift 2 ;;
     --workdir) WORKDIR="$2"; shift 2 ;;
     --with-ssh) MPVPN_WITH_SSH=yes; shift ;;
+    --without-tailscale) MPVPN_WITH_TAILSCALE=no; shift ;;
     -h | --help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
     esac

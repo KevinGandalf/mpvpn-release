@@ -155,6 +155,13 @@ func New(name, conf string, localIP netip.Addr, mtu, weight int, requirePQ bool)
 		}
 		return u, nil
 	}
+	if IsTailscale(conf) {
+		// Tailscale/Headscale: own tailscaled, exit node of the tailnet.
+		if requirePQ {
+			return nil, fmt.Errorf("uplink %s: Tailscale has no post-quantum key exchange yet – turn off \"PQ required\"", name)
+		}
+		return NewTailscaleUplink(name, conf, weight)
+	}
 	if IsProxy(conf) {
 		// SOCKS5 proxy uplinks (also Mullvad's proxies through a tunnel).
 		if requirePQ {

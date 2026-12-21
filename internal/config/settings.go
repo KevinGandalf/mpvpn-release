@@ -83,15 +83,25 @@ var settingNeedsRestart = map[string]bool{
 	"clients_discovery":  false,
 	"clients_scan":       false,
 	"clients_log":        false,
-	"clients_notify":     false,
-	"clients_known":      false,
-	"clients_notify_url": false,
+	// tailnet: the box as exit node / subnet router (docs/tailscale.md)
+	"tailscale":           false,
+	"tailscale_server":    false,
+	"tailscale_hostname":  false,
+	"tailscale_exit_node": false,
+	"tailscale_routes":    false,
+	"tailscale_snat":      false,
+	"tailscale_port":      false,
+	"tailscale_admin":     false,
+	"tailscale_ephemeral": false,
+	"clients_notify":      false,
+	"clients_known":       false,
+	"clients_notify_url":  false,
 }
 
 var hostnameRE = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -122,6 +132,9 @@ func ApplySetting(c *Config, key, val string) error {
 	val = strings.TrimSpace(val)
 	if val == "" {
 		return nil
+	}
+	if ok, err := applyTailscaleSetting(c, key, val); ok {
+		return err
 	}
 	hostPort := func() error {
 		if _, _, err := net.SplitHostPort(val); err != nil {
@@ -545,6 +558,9 @@ func ApplySetting(c *Config, key, val string) error {
 
 // SettingValue returns the effective value of a setting in c, as text.
 func SettingValue(c *Config, key string) string {
+	if v, ok := tailscaleSettingValue(c, key); ok {
+		return v
+	}
 	switch key {
 	case "strategy":
 		return c.Strategy

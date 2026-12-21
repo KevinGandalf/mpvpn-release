@@ -1,7 +1,7 @@
 # MPVPN – Multi-Path VPN Gateway
 
 MPVPN is a VPN gateway for a whole network: it keeps several VPN connections
-(WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5) open at the same time,
+(WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5, Tailscale) open at the same time,
 balances traffic over them, fails over in seconds and never lets anything leave
 outside a tunnel. It runs as a normal Linux service or as a stateless RAM-disk
 appliance booted from USB, ISO, KVM or PXE.
@@ -17,7 +17,7 @@ license server. Releases (binaries and boot images) are on the
   RAM-disk image on USB/ISO/KVM/PXE, an Alpine box from scratch with `mpvpn-pro -install`, Debian/Ubuntu/Alma, first setup, updates)
 - **Build and deploy the Go application:** [Go-Anwendung](docs/anleitung/go-anwendung.md) (German: installing Go and tools on Alpine/Debian/Ubuntu/Alma/macOS/Windows, building, cross-compiling, deploying, offline builds)
 - [Benutzerhandbuch](docs/anleitung/benutzerhandbuch.md) and [Administratorhandbuch](docs/anleitung/administratorhandbuch.md) (German)
-- Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [Zugang für unterwegs](docs/roadwarrior.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
+- Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [Zugang für unterwegs](docs/roadwarrior.md), [Tailscale/Headscale](docs/tailscale.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
 - RAM-disk image build: [ramdisk/README.md](ramdisk/README.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · security reports: [SECURITY.md](SECURITY.md)
 
@@ -42,11 +42,12 @@ license server. Releases (binaries and boot images) are on the
 | Transport fallback | per WireGuard/AmneziaWG uplink: Shadowsocks (AEAD UDP), SOCKS5 (UDP ASSOCIATE), HTTPS; switches when handshakes go unanswered, probes back – [docs/transport-fallback.md](docs/transport-fallback.md) |
 | SOCKS5 uplinks | connections through a SOCKS5 proxy, reached through another uplink's gVisor stack (Mullvad's per-relay proxies: exit elsewhere without a second key) or over the WAN; TCP CONNECT, UDP ASSOCIATE with fallback – [docs/mullvad-spezifisch.md](docs/mullvad-spezifisch.md) |
 | Mullvad extras | multihop via multihop_port, SOCKS5 exits of all relays, own servers first, PQ automatically |
-| Menu Verbindung | add uplinks per type (WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5): optional file import with preview, or by hand; they then show under Uplinks |
+| Menu Verbindung | add uplinks per type (WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5, Tailscale/Headscale): optional file import with preview, or by hand; they then show under Uplinks |
 | Post-quantum WireGuard | Mullvad ephemeral peer (ML-KEM-1024), detected automatically (`pq_auto`) |
 | Obfuscation | TLS or WebSocket, length-prefixed WG datagrams, optional shared token, mode `auto` (also in the RAM-disk image) |
 | Supply chain | reproducible builds, govulncheck, pinned actions and modules, CycloneDX SBOM, offline root signing key – [docs/supply-chain.md](docs/supply-chain.md) |
 | Mac client | `mpvpn-obfs`: WireGuard app on a Mac/laptop → HTTPS to your obfuscation relay – [docs/obfuscation-mac.md](docs/obfuscation-mac.md) |
+| Tailscale / Headscale | **uplink**: own tailscaled per uplink (userspace, unprivileged), logged in at your Headscale or Tailscale, exits at an exit node of the tailnet – balanced and failed over like every uplink; **exit node**: the box is exit node / subnet router of the tailnet, so phone and laptop send all traffic on the road through MPVPN and its uplinks; Alpine package tailscale (in the RAM-disk image), no log uploads, IPv4 only – [docs/tailscale.md](docs/tailscale.md) |
 | Remote access | optional management WireGuard: admin UI/SSH from outside only through an own tunnel, per-device keys + QR, optional LAN lock – [docs/management-wireguard.md](docs/management-wireguard.md) |
 | Road warrior | WireGuard access for own phones/laptops on the move (4G/5G): full tunnel through the box and its uplinks, preshared key per device, MTU 1280, QR code/file download, `-rw-add`; optionally hidden as HTTPS: HTTP/3 on 443 with a real certificate and a masquerade website, Hysteria-2-compatible (sing-box, Shadowrocket, Stash, Hiddify) – [docs/roadwarrior.md](docs/roadwarrior.md) |
 | Rotation | switch active uplinks from a pool and WireGuard servers, manual or automatic with jitter – [docs/rotation.md](docs/rotation.md) |
