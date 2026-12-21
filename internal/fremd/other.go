@@ -33,6 +33,13 @@ type Instance struct{}
 
 type Status struct{}
 
+type LoginState struct {
+	State, URL, Error string
+}
+
+func (i *Instance) StartLogin() (LoginState, error) { return LoginState{}, errUnsupported }
+func (i *Instance) Login() LoginState               { return LoginState{} }
+
 func Start(string, *Config, []netip.Addr, func(*Namespace)) (*Instance, error) {
 	return nil, errUnsupported
 }

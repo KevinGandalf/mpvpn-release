@@ -26,9 +26,8 @@ const connCSS = `
 
 const connJS = `
 Object.assign(I18N.de,{
- cnT_client:'Anbieter-Client',cnS_client:'Offizieller Linux-Client des Anbieters in eigenem Netz-Namespace – AdGuard VPN, NordVPN mit NordWhisper',cnF_client:'[Client]-Profile (Textdatei mit Preset = …, Location = …).',
- cnFcHint:'MPVPN startet den Linux-Client des Anbieters abgeschottet in einem eigenen Netz-Namespace und schickt die Verbindungen dieses Uplinks durch dessen Tunnel; der Kill-Switch im Namespace lässt nichts am Tunnel vorbei. Der Client gehört nicht zu MPVPN: Installation siehe docs/fremd-client.md (AdGuard: adguardvpn-cli nach /etc/mpvpn/fremd/bin, NordVPN: entpacktes .deb nach /etc/mpvpn/fremd/bin/nordvpn, dazu gcompat). AdGuard meldest du einmal in der Shell an: mpvpn -client-run NAME -- adguardvpn-cli login.',
- cnFcPreset:'Client',cnFcLoc:'Ort (Land, Stadt oder Server)',cnFcProto:'Protokoll',cnFcToken:'Access-Token (NordVPN)',cnFcBin:'Installationsort',cnFcDefault:'Standard',fcRunning:'Client läuft',fcConnected:'verbunden',fcNotConnected:'nicht verbunden',fcStopped:'gestoppt',fcLoginHint:'Shell:',
+ cnT_client:'Anbieter-Client',cnS_client:'Offizieller Linux-Client des Anbieters in eigenem Netz-Namespace – AdGuard VPN, NordVPN mit NordWhisper, Surfshark mit Dausos',cnF_client:'[Client]-Profile (Textdatei mit Preset = …, Location = …).',
+ cnFcHint:'MPVPN startet den Linux-Client des Anbieters abgeschottet in einem eigenen Netz-Namespace und schickt die Verbindungen dieses Uplinks durch dessen Tunnel; der Kill-Switch im Namespace lässt nichts am Tunnel vorbei. Den Client lädt MPVPN beim Anlegen selbst von der Seite des Anbieters herunter und prüft ihn gegen eine fest hinterlegte Prüfsumme. AdGuard meldest du danach auf der Übersicht mit „Anmelden“ an.',cnFcPreset:'Client',cnFcLoc:'Ort (Land, Stadt oder Server)',cnFcLocSS:'Server (z. B. de-fra, us-lax)',cnFcProto:'Protokoll',cnFcToken:'Access-Token (NordVPN)',cnFcUser:'Benutzername (Dienst-Zugangsdaten)',cnFcPass:'Passwort (Dienst-Zugangsdaten)',cnFcTokenHelp:'my.nordaccount.com → NordVPN → Zugangstoken erstellen',cnFcSSHelp:'my.surfshark.com → VPN → Manuelle Einrichtung → Router → Reiter „Zugangsdaten“ (nicht E-Mail/Konto-Passwort)',cnFcBin:'Installationsort',cnFcDefault:'Standard',fcRunning:'Client läuft',fcConnected:'verbunden',fcNotConnected:'nicht verbunden',fcStopped:'gestoppt',fcLoginHint:'Shell:',fcPkg:'Client',fcInstalled:'installiert',fcNotInstalled:'nicht installiert – wird beim Anlegen heruntergeladen',fcInstall:'Jetzt installieren',fcInstalling:'wird installiert',fcStep_start:'startet',fcStep_apk:'Systempakete (gcompat)',fcStep_download:'Download und Prüfung',fcStep_install:'entpacken',fcStep_shim:'glibc-Shim bauen',fcInstallFail:'Installation fehlgeschlagen:',fcUnsupported:'für diese CPU gibt es keinen Client',fcByHand:'von Hand installiert',fcWaitInstall:'Client wird installiert, danach wird der Uplink angelegt …',fcLogin:'Anmelden',fcLoginNeeded:'Nicht angemeldet.',fcLoginOpen:'Link öffnen und beim Anbieter anmelden:',fcLoginWait:'Warte auf die Anmeldung im Browser …',fcLoginDone:'Angemeldet – der Client verbindet sich.',fcLoginFail:'Anmeldung fehlgeschlagen:',fcExit:'Ausgang',
  cnT_tailscale:'Tailscale / Headscale',cnS_tailscale:'Ausgang über einen Exit-Node deines Tailnets – angemeldet an deinem Headscale-Server oder bei Tailscale',cnF_tailscale:'[Tailscale]-Profile (Textdatei mit LoginServer = …, AuthKey = …, ExitNode = …).',
  cnTsHint:'MPVPN startet für diesen Uplink einen eigenen tailscaled (Userspace, ohne eigene Schnittstelle), meldet ihn mit dem Pre-Auth-Key an deinem Headscale-Server bzw. bei Tailscale an und schickt den Verkehr über den gewählten Exit-Node. Voraussetzung: Paket tailscale (Alpine: apk add tailscale; im RAM-Disk-Image enthalten). Ohne Pre-Auth-Key steht der Anmelde-Link nach dem Anlegen unter Uplinks. Der Exit-Node muss im Tailnet freigegeben sein (Headscale: headscale nodes approve-routes).',
  cnTsServer:'Login-Server (Headscale-URL, leer = Tailscale)',cnTsKey:'Pre-Auth-Key',cnTsExit:'Exit-Node (Name oder 100.x-Adresse)',cnTsHost:'Name im Tailnet',cnTsEph:'Kurzlebiger Knoten (Zustand nur im RAM)',tsExit:'Exit-Node',tsOffline:'offline',tsLogin:'Anmeldung nötig:',
@@ -47,9 +46,8 @@ Object.assign(I18N.de,{
  cnWGHint:'Die wg-quick-Datei des Anbieters einfügen ([Interface] mit PrivateKey und Address, [Peer] mit PublicKey, Endpoint, AllowedIPs). Nur IPv4; Schlüssel werden verschlüsselt gespeichert.',
  cnCreated:'Uplink angelegt:',cnCreatedN:'Uplinks angelegt',upAddHint:'Neue Uplinks legst du unter Verbindung an – WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5-Proxy, Tailscale/Headscale oder den Client des Anbieters, mit Dateien des Anbieters oder von Hand.',upAddGo:'+ Uplink hinzufügen'});
 Object.assign(I18N.en,{
- cnT_client:'Provider client',cnS_client:'The provider\'s official Linux client in a network namespace of its own – AdGuard VPN, NordVPN with NordWhisper',cnF_client:'[Client] profiles (text file with Preset = …, Location = …).',
- cnFcHint:'MPVPN starts the provider\'s Linux client isolated in a network namespace of its own and sends this uplink\'s connections through its tunnel; the kill switch in the namespace lets nothing past the tunnel. The client is not part of MPVPN: installation in docs/fremd-client.md (AdGuard: adguardvpn-cli to /etc/mpvpn/fremd/bin, NordVPN: unpacked .deb to /etc/mpvpn/fremd/bin/nordvpn, plus gcompat). Log in to AdGuard once in the shell: mpvpn -client-run NAME -- adguardvpn-cli login.',
- cnFcPreset:'Client',cnFcLoc:'Location (country, city or server)',cnFcProto:'Protocol',cnFcToken:'Access token (NordVPN)',cnFcBin:'Installed at',cnFcDefault:'default',fcRunning:'client running',fcConnected:'connected',fcNotConnected:'not connected',fcStopped:'stopped',fcLoginHint:'Shell:',
+ cnT_client:'Provider client',cnS_client:'The provider\'s official Linux client in a network namespace of its own – AdGuard VPN, NordVPN with NordWhisper, Surfshark with Dausos',cnF_client:'[Client] profiles (text file with Preset = …, Location = …).',
+ cnFcHint:'MPVPN starts the provider\'s Linux client isolated in a network namespace of its own and sends this uplink\'s connections through its tunnel; the kill switch in the namespace lets nothing past the tunnel. MPVPN downloads the client from the provider when you add the uplink and checks it against a checksum built into MPVPN. Log in to AdGuard afterwards with “Log in” on the dashboard.',cnFcPreset:'Client',cnFcLoc:'Location (country, city or server)',cnFcLocSS:'Server (e.g. de-fra, us-lax)',cnFcProto:'Protocol',cnFcToken:'Access token (NordVPN)',cnFcUser:'User name (service credentials)',cnFcPass:'Password (service credentials)',cnFcTokenHelp:'my.nordaccount.com → NordVPN → create access token',cnFcSSHelp:'my.surfshark.com → VPN → Manual setup → Router → tab “Credentials” (not your e-mail/account password)',cnFcBin:'Installed at',cnFcDefault:'default',fcRunning:'client running',fcConnected:'connected',fcNotConnected:'not connected',fcStopped:'stopped',fcLoginHint:'Shell:',fcPkg:'Client',fcInstalled:'installed',fcNotInstalled:'not installed – downloaded when you add the uplink',fcInstall:'Install now',fcInstalling:'installing',fcStep_start:'starting',fcStep_apk:'system packages (gcompat)',fcStep_download:'download and check',fcStep_install:'unpacking',fcStep_shim:'building the glibc shim',fcInstallFail:'Installation failed:',fcUnsupported:'no client for this CPU',fcByHand:'installed by hand',fcWaitInstall:'Installing the client, then adding the uplink …',fcLogin:'Log in',fcLoginNeeded:'Not logged in.',fcLoginOpen:'Open the link and log in with the provider:',fcLoginWait:'Waiting for the login in the browser …',fcLoginDone:'Logged in – the client connects.',fcLoginFail:'Login failed:',fcExit:'Exit',
  cnT_tailscale:'Tailscale / Headscale',cnS_tailscale:'Exit through an exit node of your tailnet – logged in at your Headscale server or at Tailscale',cnF_tailscale:'[Tailscale] profiles (text file with LoginServer = …, AuthKey = …, ExitNode = …).',
  cnTsHint:'MPVPN starts a tailscaled of its own for this uplink (userspace, no interface of its own), logs it in at your Headscale server or at Tailscale with the pre-auth key and sends the traffic through the chosen exit node. Needs the tailscale package (Alpine: apk add tailscale; included in the RAM-disk image). Without a pre-auth key the login link shows under Uplinks after creating it. The exit node must be approved in the tailnet (Headscale: headscale nodes approve-routes).',
  cnTsServer:'Login server (Headscale URL, empty = Tailscale)',cnTsKey:'Pre-auth key',cnTsExit:'Exit node (name or 100.x address)',cnTsHost:'Name in the tailnet',cnTsEph:'Ephemeral node (state in RAM only)',tsExit:'Exit node',tsOffline:'offline',tsLogin:'Login needed:',
@@ -149,26 +147,78 @@ async function addTailscale(){const g=id=>{const e=document.getElementById(id);r
   conf+='ExitNode = '+exit+'\n';if(g('ts-host'))conf+='Hostname = '+g('ts-host')+'\n';if(g('ts-eph')==='yes')conf+='Ephemeral = yes\n';
   const r=await send('POST','/api/uplinks',{name,conf,weight:parseInt(g('nu-w'))||100,enabled:true,mtu:0,type:'tailscale'});
   if(!r.ok){msg('nu-err',r.error);return}cnDone(t('cnCreated')+' '+name)}
-// Provider client uplink: fields, conf in the [Client] format
-const FC_PROTO={adguard:['auto','http2','quic'],nordvpn:['nordwhisper','nordlynx','openvpn_udp','openvpn_tcp']};
+// Provider client uplink: fields, conf in the [Client] format; MPVPN installs
+// the client itself (/api/clients/packages) before it adds the uplink.
+const FC_PROTO={adguard:['auto','http2','quic'],nordvpn:['nordwhisper','nordlynx','openvpn_udp','openvpn_tcp'],surfshark:['dausos']};
+let FC_PKG={};
 function cnClient(){let h='<p class="hint">'+t('cnFcHint')+'</p><div class="form-grid three">';
   h+='<label>'+t('upName')+'<input id="nu-name" placeholder="adguard-de" autocomplete="off" spellcheck="false"></label>';
   h+='<label>'+t('wprompt')+'<input id="nu-w" type="number" min="1" max="100" value="100"></label>';
-  h+='<label><span>'+t('cnFcPreset')+'</span><select id="fc-preset" onchange="cnFcProto()"><option value="adguard">AdGuard VPN</option><option value="nordvpn">NordVPN</option></select></label>';
-  h+='<label><span>'+t('cnFcLoc')+' <span class="muted">('+t('optional')+')</span></span><input id="fc-loc" placeholder="de · Frankfurt" autocomplete="off" spellcheck="false"></label>';
+  h+='<label><span>'+t('cnFcPreset')+'</span><select id="fc-preset" onchange="cnFcProto()"><option value="adguard">AdGuard VPN</option><option value="nordvpn">NordVPN</option><option value="surfshark">Surfshark (Dausos)</option></select></label>';
+  h+='<p id="fc-pkg" class="small full" aria-live="polite"></p>';
+  h+='<label><span id="fc-loc-t">'+t('cnFcLoc')+'</span><input id="fc-loc" placeholder="de · Frankfurt" autocomplete="off" spellcheck="false"></label>';
   h+='<label><span>'+t('cnFcProto')+'</span><select id="fc-proto"></select></label>';
   h+='<label id="fc-token-l"><span>'+t('cnFcToken')+'</span><input id="fc-token" type="password" autocomplete="new-password" spellcheck="false"></label>';
+  h+='<label id="fc-user-l"><span>'+t('cnFcUser')+'</span><input id="fc-user" autocomplete="off" spellcheck="false"></label>';
+  h+='<label id="fc-pass-l"><span>'+t('cnFcPass')+'</span><input id="fc-pass" type="password" autocomplete="new-password" spellcheck="false"></label>';
+  h+='<p id="fc-help" class="small muted full"></p>';
   h+='<label class="full"><span>'+t('cnFcBin')+' <span class="muted">('+t('optional')+')</span></span><input id="fc-bin" placeholder="'+t('cnFcDefault')+': /etc/mpvpn/fremd/bin/…" autocomplete="off" spellcheck="false"></label>';
-  h+='</div><div class="form-actions"><span id="nu-err" class="err" role="alert"></span><button class="btn" onclick="addClient()">'+t('cnAdd')+'</button></div>';
-  setTimeout(cnFcProto,0);return h}
+  h+='</div><div class="form-actions"><span id="nu-err" class="err" role="alert"></span><button class="btn" id="fc-add" onclick="addClient()">'+t('cnAdd')+'</button></div>';
+  setTimeout(()=>{cnFcProto();fcPkgLoad()},0);return h}
 function cnFcProto(){const p=(document.getElementById('fc-preset')||{}).value||'adguard',s=document.getElementById('fc-proto');if(!s)return;
-  s.innerHTML=FC_PROTO[p].map(x=>'<option value="'+x+'">'+x+'</option>').join('');const tl=document.getElementById('fc-token-l');if(tl)tl.style.display=p==='nordvpn'?'':'none'}
+  s.innerHTML=FC_PROTO[p].map(x=>'<option value="'+x+'">'+x+'</option>').join('');
+  const show=(id,on)=>{const e=document.getElementById(id);if(e)e.style.display=on?'':'none'};
+  show('fc-token-l',p==='nordvpn');show('fc-user-l',p==='surfshark');show('fc-pass-l',p==='surfshark');
+  const lt=document.getElementById('fc-loc-t');if(lt)lt.innerHTML=p==='surfshark'?t('cnFcLocSS'):t('cnFcLoc')+' <span class="muted">('+t('optional')+')</span>';
+  const li=document.getElementById('fc-loc');if(li)li.placeholder=p==='surfshark'?'de-fra':'de · Frankfurt';
+  const hp=document.getElementById('fc-help');if(hp)hp.textContent=p==='nordvpn'?t('cnFcTokenHelp'):p==='surfshark'?t('cnFcSSHelp'):'';
+  fcPkgShow()}
+async function fcPkgLoad(){const r=await api('/api/clients/packages');if(Array.isArray(r)){FC_PKG={};for(const p of r)FC_PKG[p.preset]=p}fcPkgShow();
+  if(Object.values(FC_PKG).some(p=>p.busy)&&document.getElementById('fc-pkg'))setTimeout(fcPkgLoad,1500)}
+function fcPkgText(p){if(!p)return '';const n=esc(p.name+' '+p.version);
+  if(p.busy)return n+': '+t('fcInstalling')+' ('+esc(t('fcStep_'+p.step)||p.step)+') …';
+  if(p.error)return '<span class="err">'+t('fcInstallFail')+' '+esc(p.error)+'</span> <button class="btn btn-sm" onclick="fcInstall()">'+t('fcInstall')+'</button>';
+  if(p.installed)return esc(p.name)+' '+esc(p.installed==='unknown'?t('fcByHand'):p.installed)+': <span class="badge ok">'+t('fcInstalled')+'</span>';
+  if(!p.supported)return n+': <span class="badge warn">'+t('fcUnsupported')+'</span>';
+  return n+': '+t('fcNotInstalled')+' <button class="btn btn-sm" onclick="fcInstall()">'+t('fcInstall')+'</button>'}
+function fcPkgShow(){const e=document.getElementById('fc-pkg');if(!e)return;const p=(document.getElementById('fc-preset')||{}).value||'adguard';e.innerHTML=t('fcPkg')+': '+fcPkgText(FC_PKG[p])}
+async function fcInstall(){const p=(document.getElementById('fc-preset')||{}).value||'adguard';const r=await send('POST','/api/clients/packages',{preset:p});
+  if(!r.ok){msg('nu-err',r.error);return false}FC_PKG[p]=r.data||FC_PKG[p];fcPkgShow();setTimeout(fcPkgLoad,1000);return true}
+// waits until the client of preset p is installed (true) or failed (false)
+async function fcWaitInstalled(p){for(let i=0;i<900;i++){await new Promise(r=>setTimeout(r,1500));await fcPkgLoad();const s=FC_PKG[p];if(!s)return false;if(s.installed&&!s.busy)return true;if(s.error&&!s.busy)return false}return false}
 async function addClient(){const g=id=>{const e=document.getElementById(id);return e?e.value.trim():''};const name=g('nu-name'),preset=g('fc-preset');
   if(!name||!preset){msg('nu-err',t('upMissing'));return}
+  if(preset==='surfshark'&&(!g('fc-loc')||!g('fc-user')||!document.getElementById('fc-pass').value)){msg('nu-err',t('upMissing'));return}
   let conf='[Client]\nPreset = '+preset+'\n';if(g('fc-loc'))conf+='Location = '+g('fc-loc')+'\n';if(g('fc-proto'))conf+='Protocol = '+g('fc-proto')+'\n';
-  if(preset==='nordvpn'&&g('fc-token'))conf+='Token = '+g('fc-token')+'\n';if(g('fc-bin'))conf+='Binary = '+g('fc-bin')+'\n';
+  if(preset==='nordvpn'&&g('fc-token'))conf+='Token = '+g('fc-token')+'\n';
+  if(preset==='surfshark')conf+='Username = '+g('fc-user')+'\nPassword = '+document.getElementById('fc-pass').value+'\n';
+  if(g('fc-bin'))conf+='Binary = '+g('fc-bin')+'\n';
+  const pk=FC_PKG[preset],btn=document.getElementById('fc-add');
+  if(!g('fc-bin')&&pk&&pk.supported&&!pk.installed){
+    if(btn)btn.disabled=true;msg('nu-err','');const hint=document.getElementById('fc-pkg');
+    if(!pk.busy&&!(await fcInstall())){if(btn)btn.disabled=false;return}
+    if(hint)hint.insertAdjacentHTML('beforeend',' · '+esc(t('fcWaitInstall')));
+    const ok=await fcWaitInstalled(preset);if(btn)btn.disabled=false;
+    if(!ok){msg('nu-err',t('fcInstallFail')+' '+((FC_PKG[preset]||{}).error||''));return}}
   const r=await send('POST','/api/uplinks',{name,conf,weight:parseInt(g('nu-w'))||100,enabled:true,mtu:0,type:'client'});
   if(!r.ok){msg('nu-err',r.error);return}cnDone(t('cnCreated')+' '+name)}
+// Dashboard: log in to a provider client (link for the browser)
+async function fcLogin(name){const r=await send('POST','/api/clients/login',{uplink:name});const e=document.getElementById('fcl-'+name);
+  if(!r.ok){if(e)e.innerHTML='<span class="err">'+esc(r.error)+'</span>';return}FC_LOGIN[name]=r.data;if(e)e.innerHTML=fcLoginHTML(name,r.data)}
+const FC_LOGIN={};
+function fcLoginHTML(name,l){if(!l||!l.state)return '';
+  if(l.state==='waiting'&&l.url&&/^https:\/\//.test(l.url))return t('fcLoginOpen')+' <a href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer">'+esc(l.url)+'</a><br><span class="muted">'+t('fcLoginWait')+'</span>';
+  if(l.state==='starting')return t('fcLoginWait');
+  if(l.state==='done')return '<span class="badge ok">'+t('fcLoginDone')+'</span>';
+  if(l.state==='failed')return '<span class="err">'+t('fcLoginFail')+' '+esc(l.error||'')+'</span> <button class="btn btn-sm" onclick="fcLogin(\''+esc(name)+'\')">'+t('fcLogin')+'</button>';
+  return ''}
+function fcCard(u,dts){const fc=dts.client||{};let h=stat(t('cnFcPreset'),esc(dts.preset+(dts.protocol?' · '+dts.protocol:'')+(dts.location?' · '+dts.location:'')))+stat(t('fcRunning'),fc.running?(fc.connected?t('fcConnected'):'<span class="badge warn">'+t('fcNotConnected')+'</span>'):'<span class="badge warn">'+t('fcStopped')+'</span>');
+  const ex=dts.exit;if(ex&&ex.ip)h+=stat(t('fcExit'),esc(ex.ip)+(ex.city||ex.country?' · '+esc([ex.city,ex.country].filter(Boolean).join(', ')):''));
+  if(fc.error&&!u.healthy)h+='<p class="err small">'+esc(fc.error)+'</p>';
+  const l=fc.login||FC_LOGIN[u.name];
+  if(fc.can_login&&(l&&l.state&&l.state!=='done'||fc.needs_login||!u.healthy)){h+='<p class="small" id="fcl-'+esc(u.name)+'">';
+    h+=(l&&l.state&&l.state!=='done')?fcLoginHTML(u.name,l):(fc.needs_login?t('fcLoginNeeded')+' ':'')+'<button class="btn btn-sm" onclick="fcLogin(\''+esc(u.name)+'\')">'+t('fcLogin')+'</button>';h+='</p>'}
+  return h}
 // OpenVPN: put user name and password into the profile (inline <auth-user-pass>)
 function ovpnCreds(conf,user,pass){if(!user)return conf;const lines=conf.replace(/\r\n/g,'\n').split('\n').map(l=>/^\s*auth-user-pass\b/i.test(l)?'auth-user-pass':l);
   return lines.join('\n').replace(/\n+$/,'')+'\n<auth-user-pass>\n'+user+'\n'+pass+'\n</auth-user-pass>\n'}

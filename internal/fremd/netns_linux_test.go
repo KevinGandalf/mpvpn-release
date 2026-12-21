@@ -27,6 +27,27 @@ func TestMain(m *testing.M) {
 		fakeSOCKS(os.Args[2])
 		return
 	}
+	// fake-agclient DIR: like AdGuard's connect: ends "not logged in"
+	// until DIR/logged-in exists
+	if len(os.Args) > 2 && os.Args[1] == "fake-agclient" {
+		if _, err := os.Stat(filepath.Join(os.Args[2], "logged-in")); err != nil {
+			os.Stdout.WriteString("You are not logged in\n")
+			os.Exit(1)
+		}
+		fakeSOCKS("127.0.0.1:1080")
+		return
+	}
+	// fake-login DIR: prints a link, waits for DIR/go, logs in
+	if len(os.Args) > 2 && os.Args[1] == "fake-login" {
+		os.Stdout.WriteString("You need to authorize in your browser. The following link will be available for 600 seconds: https://auth.example.net/device?code=XY12\n")
+		for {
+			if _, err := os.Stat(filepath.Join(os.Args[2], "go")); err == nil {
+				_ = os.WriteFile(filepath.Join(os.Args[2], "logged-in"), nil, 0o600)
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 	os.Exit(m.Run())
 }
 
@@ -204,6 +225,63 @@ func TestClientNamespace(t *testing.T) {
 	}
 	if err := exec.Command("ip", "link", "show", ns.Host).Run(); err == nil {
 		t.Fatal("veth left behind")
+	}
+}
+
+// TestClientLogin: a client that is not logged in is reported so, the login
+// from the admin UI shows the client's link and, once done, the client is
+// started again right away and gets ready.
+func TestClientLogin(t *testing.T) {
+	needRoot(t)
+	tmp := t.TempDir()
+	BinDir, DataDir, RunDir = filepath.Join(tmp, "bin"), filepath.Join(tmp, "data"), filepath.Join(tmp, "run")
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	flag := filepath.Join(tmp, "flags")
+	if err := os.MkdirAll(flag, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Parse("[Client]\nPreset = custom\nStart = " + self + " fake-agclient " + flag + "\nMode = socks\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planHook = func(p *Plan) {
+		p.Login = []string{self, "fake-login", flag}
+		p.LoginNeeded = "not logged in"
+	}
+	defer func() { planHook = nil }()
+	inst, err := Start("t2", c, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	waitFor(t, "needs login", func() bool { return inst.Status().NeedsLogin })
+	if st := inst.Status(); !st.CanLogin || !strings.Contains(st.Error, "not logged in") {
+		t.Fatalf("status %+v", st)
+	}
+	ls, err := inst.StartLogin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ls.State != "waiting" || ls.URL != "https://auth.example.net/device?code=XY12" {
+		t.Fatalf("login %+v", ls)
+	}
+	if again, _ := inst.StartLogin(); again.URL != ls.URL {
+		t.Fatal("a second login did not return the running one")
+	}
+	// the backoff has grown meanwhile; the login must start the client now
+	time.Sleep(3 * time.Second)
+	_ = os.WriteFile(filepath.Join(flag, "go"), nil, 0o600)
+	start := time.Now()
+	waitFor(t, "login done", func() bool { return inst.Login().State == "done" })
+	waitFor(t, "client ready after login", func() bool { return inst.Ready() == nil })
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("client started %v after the login", d)
+	}
+	if st := inst.Status(); st.NeedsLogin || st.Error != "" {
+		t.Fatalf("status after login %+v", st)
 	}
 }
 

@@ -349,6 +349,13 @@ func main() {
 	var names []string
 	uplinksPending := false
 	uplinkRetry := make(chan struct{}, 1)
+	// a client installed from the admin UI: start the uplinks waiting for it
+	fremd.OnInstalled = func(string) {
+		select {
+		case uplinkRetry <- struct{}{}:
+		default:
+		}
+	}
 	if cfg.TUN.CaptureDefault {
 		// After a restart or crash the capture rules and kill switch of the
 		// previous run are still active. Replies to the (fwmarked) endpoint

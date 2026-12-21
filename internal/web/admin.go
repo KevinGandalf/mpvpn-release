@@ -266,6 +266,8 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/uplinks/ipsec", s.handleIPsecUplink)
 	mux.HandleFunc("/api/uplinks/ipsec/test", s.handleIPsecUplink)
 	mux.HandleFunc("/api/uplinks/", s.handleUplinkByID)
+	mux.HandleFunc("/api/clients/packages", s.handleClientPackages)
+	mux.HandleFunc("/api/clients/login", s.handleClientLogin)
 	mux.HandleFunc("/api/rules", s.handleRules)
 	mux.HandleFunc("/api/rules/", s.handleRuleByID)
 	mux.HandleFunc("/api/lists", s.handleLists)
@@ -997,6 +999,16 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		var detail map[string]any
 		if d, ok := u.(interface{ Status() map[string]any }); ok {
 			detail = d.Status()
+		}
+		if detail != nil && detail["type"] == "client" && s.geo != nil {
+			// provider client: show where its traffic leaves (cached lookup)
+			var dial geo.DialFunc
+			if u.Healthy() {
+				dial = u.DialContext
+			}
+			if info, _ := s.geo.Get("uplink:"+u.Name(), dial); info != nil {
+				detail["exit"] = info
+			}
 		}
 		st.Uplinks = append(st.Uplinks, UplinkStatus{
 			Detail:   detail,

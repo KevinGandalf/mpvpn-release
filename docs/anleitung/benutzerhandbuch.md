@@ -179,7 +179,7 @@ Unterwegs über die Box ins Internet: Einstellungen → **Fernzugang** → **Zug
 
 ### AdGuard VPN, NordWhisper und andere Anbieter-Apps
 
-Manche Anbieter haben eigene Protokolle, die es nur in ihrer App gibt. MPVPN kann die offizielle Linux-App des Anbieters abgeschottet starten und deren Tunnel wie einen normalen Uplink nutzen: Verbindung → **Anbieter-Client**, Anbieter und Ort wählen. Die App muss einmal auf der Box installiert werden. Anleitung: [docs/fremd-client.md](../fremd-client.md).
+Manche Anbieter haben eigene Protokolle, die es nur in ihrer App gibt. MPVPN kann die offizielle Linux-App des Anbieters abgeschottet starten und deren Tunnel wie einen normalen Uplink nutzen: Verbindung → **Anbieter-Client**, Anbieter (AdGuard VPN, NordVPN, Surfshark) und Ort wählen, bei NordVPN das Access-Token, bei Surfshark die Dienst-Zugangsdaten eintragen, **Hinzufügen**. Die App lädt MPVPN dabei selbst herunter und prüft sie. AdGuard meldest du danach auf der **Übersicht** mit **Anmelden** an: Es erscheint ein Link, den du im Browser öffnest. Die Karte des Uplinks zeigt dann „verbunden“ und den Ausgang (IP und Ort). Mehr: [docs/fremd-client.md](../fremd-client.md).
 
 ### Unterwegs den ganzen Verkehr über MPVPN (Tailscale/Headscale)
 

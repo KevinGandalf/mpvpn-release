@@ -27,6 +27,9 @@ import (
 // replaced the file, too).
 var selfExe = "/proc/self/exe"
 
+// planHook changes the plan of the next Start (tests).
+var planHook func(*Plan)
+
 // ErrMissing: the client is not installed.
 var ErrMissing = errors.New("client not installed")
 
@@ -49,6 +52,9 @@ type Instance struct {
 	started   time.Time
 	stop      chan struct{}
 	done      chan struct{}
+	kick      chan struct{} // restart the client now (after a login)
+	needLogin bool
+	login     *loginRun
 }
 
 // Status is what the admin UI and the shell show.
@@ -60,6 +66,10 @@ type Status struct {
 	Since     time.Time `json:"since,omitempty"`
 	Namespace string    `json:"namespace"`
 	Log       []string  `json:"log,omitempty"`
+	// NeedsLogin: the client said it is not logged in (admin UI: "Anmelden").
+	NeedsLogin bool        `json:"needs_login,omitempty"`
+	CanLogin   bool        `json:"can_login,omitempty"`
+	Login      *LoginState `json:"login,omitempty"`
 }
 
 // runSpec lets "mpvpn -client-run" start commands in a running client's
@@ -77,11 +87,30 @@ type runSpec struct {
 // and before the client starts (host firewall).
 func Start(name string, c *Config, resolvers []netip.Addr, onNS func(*Namespace)) (*Instance, error) {
 	p := PlanFor(name, c)
+	if planHook != nil {
+		planHook(&p)
+	}
 	if len(p.Daemon) == 0 {
 		return nil, errors.New("client uplink: no command")
 	}
 	if _, err := os.Stat(p.Daemon[0]); err != nil {
-		return nil, fmt.Errorf("%w: %s missing – see docs/fremd-client.md (Installation)", ErrMissing, p.Daemon[0])
+		return nil, fmt.Errorf("%w: %s missing – install it in the admin UI (Verbindung → Anbieter-Client) or see docs/fremd-client.md", ErrMissing, p.Daemon[0])
+	}
+	if p.Glibc && isMusl() && !glibcLoader() {
+		// gcompat (Alpine) – e.g. after a reboot of a system that lost it
+		var pkgs []string
+		if pk := Packages[c.Preset]; pk != nil {
+			pkgs = pk.Apk
+		}
+		if len(pkgs) == 0 {
+			pkgs = []string{"gcompat"}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		err := apkAdd(ctx, pkgs...)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("%w: the client needs gcompat (%v)", ErrMissing, err)
+		}
 	}
 	for _, b := range p.Binds {
 		if strings.HasPrefix(b.Src, DataDir) {
@@ -102,6 +131,11 @@ func Start(name string, c *Config, resolvers []netip.Addr, onNS func(*Namespace)
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return nil, err
 	}
+	for _, sd := range p.Seed {
+		if err := seedDir(sd.Src, sd.Dst); err != nil {
+			slog.Warn("client uplink: cannot copy the client's data", "uplink", name, "from", sd.Src, "error", err)
+		}
+	}
 	run := runDir(name)
 	if err := os.MkdirAll(filepath.Join(run, "run"), 0o755); err != nil {
 		return nil, err
@@ -118,7 +152,13 @@ func Start(name string, c *Config, resolvers []netip.Addr, onNS func(*Namespace)
 	if err != nil {
 		return nil, fmt.Errorf("client uplink %s: %w", name, err)
 	}
-	i := &Instance{name: name, cfg: c, plan: p, ns: ns, run: run, stop: make(chan struct{}), done: make(chan struct{})}
+	if p.Prepare != nil {
+		if err := p.Prepare(ns.Peer); err != nil {
+			_ = ns.Close()
+			return nil, fmt.Errorf("client uplink %s: %w", name, err)
+		}
+	}
+	i := &Instance{name: name, cfg: c, plan: p, ns: ns, run: run, stop: make(chan struct{}), done: make(chan struct{}), kick: make(chan struct{}, 1)}
 	// /run first: /etc/resolv.conf may be a link into /run (systemd-resolved)
 	i.binds = append([]Bind{
 		{Src: filepath.Join(run, "run"), Dst: "/run"},
@@ -132,6 +172,45 @@ func Start(name string, c *Config, resolvers []netip.Addr, onNS func(*Namespace)
 	go i.supervise()
 	go i.watch()
 	return i, nil
+}
+
+// glibcLoader: a glibc program can start (gcompat installed on musl).
+func glibcLoader() bool {
+	for _, p := range []string{"/lib64/ld-linux-x86-64.so.2", "/lib/ld-linux-x86-64.so.2", "/lib/ld-linux-aarch64.so.1", "/lib/ld-linux-armhf.so.3"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// seedDir copies the files of src into dst when dst does not exist yet.
+func seedDir(src, dst string) error {
+	if _, err := os.Stat(dst); err == nil {
+		return nil
+	}
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		f, err := os.Open(filepath.Join(src, e.Name()))
+		if err != nil {
+			return err
+		}
+		err = writeAtomic(filepath.Join(dst, e.Name()), f, 0o644)
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func resolvConf(rs []netip.Addr) string {
@@ -224,13 +303,20 @@ func (i *Instance) supervise() {
 		if time.Since(started) > 2*time.Minute {
 			backoff = 2 * time.Second
 		}
+		last := i.lastLines(5)
 		i.mu.Lock()
 		i.lastErr = fmt.Sprintf("client ended: %v", err)
+		if i.plan.LoginNeeded != "" && strings.Contains(strings.ToLower(last), i.plan.LoginNeeded) {
+			i.needLogin = true
+			i.lastErr = "not logged in – log in in the admin UI (Anmelden)"
+		}
 		i.mu.Unlock()
-		slog.Warn("client uplink: client ended – restarting", "uplink", i.name, "error", err, "in", backoff, "last_output", i.lastLines(3))
+		slog.Warn("client uplink: client ended – restarting", "uplink", i.name, "error", err, "in", backoff, "last_output", last)
 		select {
 		case <-i.stop:
 			return
+		case <-i.kick:
+			backoff = 2 * time.Second
 		case <-time.After(backoff):
 		}
 		if backoff < 2*time.Minute {
@@ -431,7 +517,11 @@ func (i *Instance) Ready() error {
 func (i *Instance) Status() Status {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	st := Status{Running: i.proc != nil, Setup: i.upDone, Error: i.lastErr, Namespace: i.ns.Name}
+	st := Status{Running: i.proc != nil, Setup: i.upDone, Error: i.lastErr, Namespace: i.ns.Name, NeedsLogin: i.needLogin, CanLogin: len(i.plan.Login) > 0}
+	if i.login != nil {
+		ls := i.login.state()
+		st.Login = &ls
+	}
 	st.Connected = st.Running && st.Setup && (len(i.plan.Ready) == 0 || i.connected)
 	if st.Running {
 		st.Since = i.started

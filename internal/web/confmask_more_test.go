@@ -35,3 +35,19 @@ func TestMaskTransportAndMoreSecrets(t *testing.T) {
 		t.Fatalf("SIP002:\n%s", mm)
 	}
 }
+
+func TestMaskClientConf(t *testing.T) {
+	stored := "[Client]\nPreset = surfshark\nLocation = de-fra\nUsername = svc\nPassword = p#s w\n"
+	m := maskConf(stored)
+	if strings.Contains(m, "p#s w") || !strings.Contains(m, "Username = svc") || !strings.Contains(m, "Password = "+keyMask) {
+		t.Fatalf("masked: %q", m)
+	}
+	edited := strings.Replace(m, "de-fra", "nl-ams", 1)
+	if got := unmaskConf(edited, stored); got != strings.Replace(stored, "de-fra", "nl-ams", 1) {
+		t.Fatalf("unmasked: %q", got)
+	}
+	nord := "[Client]\nPreset = nordvpn\nToken = abcdef123456\n"
+	if strings.Contains(maskConf(nord), "abcdef123456") || unmaskConf(maskConf(nord), nord) != nord {
+		t.Fatal("nordvpn token")
+	}
+}

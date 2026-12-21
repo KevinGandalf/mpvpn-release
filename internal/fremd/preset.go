@@ -1,8 +1,11 @@
 package fremd
 
 import (
+	_ "embed"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/statedir"
 )
@@ -54,6 +57,19 @@ type Plan struct {
 	Links []Bind
 	// RunDirs are created in the client's /run before it starts.
 	RunDirs []string
+	// Seed: directories copied into the data directory when missing there
+	// (files the package ships where the data directory is mounted).
+	Seed []Bind
+	// Prepare writes the client's files once the namespace exists; iface is
+	// the namespace's veth (the client's way out).
+	Prepare func(iface string) error
+	// Login is the command that starts an interactive login and prints a
+	// link for the browser (admin UI: "Anmelden"). LoginNeeded: client
+	// output that says the client is not logged in.
+	Login       []string
+	LoginNeeded string
+	// Glibc: the client is linked against glibc (on musl it needs gcompat).
+	Glibc bool
 }
 
 func uplinkDir(name string) string { return filepath.Join(DataDir, "uplink-"+name) }
@@ -91,6 +107,8 @@ func PlanFor(name string, c *Config) Plan {
 		} else {
 			p.Daemon = append(p.Daemon, "-f")
 		}
+		p.Login = []string{bin, "login"}
+		p.LoginNeeded = "not logged in"
 		return p
 	case "nordvpn":
 		root := c.Binary
@@ -116,7 +134,11 @@ func PlanFor(name string, c *Config) Plan {
 		// the Nord libraries ask for "libsqlite3.so" (Alpine: sqlite-libs has .so.0)
 		p.RunDirs = []string{"nordvpn"} // its socket; the init script would create it
 		p.Links = []Bind{{Src: "/usr/lib/libsqlite3.so.0", Dst: filepath.Join(root, "usr", "lib", "nordvpn", "libsqlite3.so")}}
-		if shim := filepath.Join(BinDir, ShimName); fileExists(shim) {
+		// countries, servers, the OpenVPN template: shipped below
+		// /var/lib/nordvpn, where the data directory is mounted
+		p.Seed = []Bind{{Src: filepath.Join(root, "var", "lib", "nordvpn", "data"), Dst: filepath.Join(data, "data")}}
+		p.Glibc = true
+		if shim := ShimPath(); shim != "" {
 			p.Env = append(p.Env, "LD_PRELOAD="+shim)
 		}
 		if p.DNS == "" {
@@ -145,6 +167,8 @@ func PlanFor(name string, c *Config) Plan {
 		}
 		p.Up = append(p.Up, Step{Args: conn, OKIf: "already connected"})
 		return p
+	case "surfshark":
+		return surfsharkPlan(name, c, data)
 	default: // custom
 		return Plan{
 			Mode:   c.Mode,
@@ -160,4 +184,81 @@ func PlanFor(name string, c *Config) Plan {
 func fileExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
+}
+
+// Surfshark: Dausos (Surfshark's open protocol, github.com/surfshark/dausos)
+// with Surfshark's command-line client dausos-cli. Values from the dausos
+// README ("Connecting to Surfshark's servers").
+const (
+	surfsharkPort  = 17000
+	surfsharkALPN  = "dausos-pq/1"
+	surfsharkLabel = "some_sort_of_shared_secret_v1"
+	surfsharkDNS   = "162.252.172.57"
+)
+
+// surfsharkRoot is Surfshark's ML-DSA-87 root certificate from the dausos
+// repository (SHA-256 fingerprint 34:CF:5B:8B:…:8F:93:E9, checked by a test).
+//
+//go:embed surfshark-ml-dsa-root.pem
+var surfsharkRoot []byte
+
+// SurfsharkServer is the server of a Location ("de-fra" →
+// "de-fra.prod.surfshark.com").
+func SurfsharkServer(loc string) string {
+	if strings.Contains(loc, ".") {
+		return loc
+	}
+	return loc + ".prod.surfshark.com"
+}
+
+func surfsharkPlan(name string, c *Config, data string) Plan {
+	bin := c.Binary
+	if bin == "" {
+		bin = filepath.Join(BinDir, "dausos-cli")
+	}
+	dns := c.DNS
+	if dns == "" {
+		dns = surfsharkDNS
+	}
+	stub := filepath.Join(data, "bin")
+	p := Plan{
+		Mode:   "tun",
+		Daemon: []string{bin, "-options", filepath.Join(data, "options.json"), "-auth", filepath.Join(data, "auth.json")},
+		// dausos-cli sets DNS with resolvectl; the namespace has its own
+		// resolv.conf, so a stub that does nothing stands in for it
+		Env:    []string{"HOME=" + data, "PATH=" + stub + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
+		DNS:    dns,
+		Secret: c.Password,
+		Path:   []string{filepath.Dir(bin)},
+		Glibc:  true,
+	}
+	p.Prepare = func(iface string) error {
+		if err := os.MkdirAll(stub, 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(stub, "resolvectl"), []byte("#!/bin/sh\n# MPVPN: DNS is set by the namespace's resolv.conf\nexit 0\n"), 0o755); err != nil {
+			return err
+		}
+		root := filepath.Join(data, "surfshark-ml-dsa-root.pem")
+		if err := os.WriteFile(root, surfsharkRoot, 0o644); err != nil {
+			return err
+		}
+		opts, _ := json.MarshalIndent(map[string]any{
+			"server_hostname":   SurfsharkServer(c.Location),
+			"server_port":       surfsharkPort,
+			"alpn":              []string{surfsharkALPN},
+			"pqs_root_file":     root,
+			"shared_aead_label": surfsharkLabel,
+			"gateway_interface": iface,
+			"dns":               []string{dns},
+			"firewall":          false, // MPVPN's kill switch in the namespace
+			"tun_name":          "dausos0",
+		}, "", "  ")
+		if err := os.WriteFile(filepath.Join(data, "options.json"), opts, 0o600); err != nil {
+			return err
+		}
+		auth, _ := json.Marshal(map[string]string{"username": c.Username, "password": c.Password})
+		return os.WriteFile(filepath.Join(data, "auth.json"), auth, 0o600)
+	}
+	return p
 }

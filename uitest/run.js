@@ -73,7 +73,10 @@ function load(file, url, routes, lang = 'de') {
     const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
       { name: 'mv-pq', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, detail: { type: 'wireguard', pq_required: true, pq: true, group: 'ML-KEM-1024' } },
       { name: 'sf-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519MLKEM768', pq: true, ip: '10.8.8.3' } },
-      { name: 'old-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519', pq: false } }] };
+      { name: 'old-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519', pq: false } },
+      { name: 'ag-de', healthy: false, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 0, weight: 100, detail: { type: 'client', preset: 'adguard', location: 'de', client: { running: false, error: 'not logged in – log in in the admin UI (Anmelden)', needs_login: true, can_login: true } } },
+      { name: 'ss-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 30, weight: 100, detail: { type: 'client', preset: 'surfshark', location: 'de-fra', client: { running: true, connected: true }, exit: { ip: '185.1.2.3', city: 'Frankfurt', country: 'DE' } } }] };
+    let fcInstalled = false;
     const routes = {
       '/api/status': () => [200, status],
       'PUT /api/uplinks/3': () => [200, { status: 'updated' }],
@@ -128,6 +131,9 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/mgmtwg': (b) => b.mgmt_wg_lan === 'no' && b.mgmt_wg === 'no' ? [400, { error: 'the admin UI can only be locked to the management tunnel when it is on and has at least one device' }] : [200, { status: 'saved' }],
       'POST /api/mgmtwg/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.77.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.77.3/32\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false }],
       'DELETE /api/mgmtwg/devices': () => [200, { status: 'removed' }],
+      'GET /api/clients/packages': () => [200, [{ preset: 'adguard', name: 'AdGuard VPN CLI', version: '1.9.3', supported: true, installed: fcInstalled ? '1.9.3' : '' }, { preset: 'nordvpn', name: 'NordVPN', version: '6.2.0', supported: true, installed: 'unknown' }, { preset: 'surfshark', name: 'Surfshark Dausos (dausos-cli)', version: '1.1.0', supported: true, installed: '1.1.0' }]],
+      'POST /api/clients/packages': (b) => { fcInstalled = b.preset === 'adguard'; return [200, { preset: b.preset, name: 'AdGuard VPN CLI', version: '1.9.3', supported: true, busy: true, step: 'download' }]; },
+      'POST /api/clients/login': (b) => b.uplink === 'ag-de' ? [200, { state: 'waiting', url: 'https://auth.adguard.example/device?code=AB12' }] : [404, { error: 'no running provider-client uplink' }],
       'GET /api/tailscale': () => [200, { settings: { tailscale: 'yes', tailscale_server: 'https://hs.example.org', tailscale_hostname: 'mpvpn', tailscale_exit_node: 'yes', tailscale_routes: 'none', tailscale_snat: 'yes', tailscale_port: '41641', tailscale_admin: 'no', tailscale_ephemeral: 'no' },
         running: true, capture: true, key_set: true, error: '', status: { running: true, backend_state: 'Running', hostname: 'mpvpn', ips: ['100.64.0.7'], peers: 3, peers_online: 2 } }],
       'PUT /api/tailscale': () => [200, { status: 'saved' }],
@@ -220,6 +226,10 @@ function load(file, url, routes, lang = 'de') {
     }
     { const bb = d.getElementById('build-badge'); ok(bb && !bb.hidden && /MPVPN 2026\.11\.30\.2 · abc1234 · 30\.11\.2026/.test(bb.textContent) && /releases\/tag\/v2026\.11\.30\.2$/.test(bb.href) && bb.rel.includes('noopener'), 'build badge: version, commit, date, release link ' + (bb && bb.textContent)); }
     ok(/Selbstheilungen/.test((w.showTab('dashboard'), await tick(150), d.getElementById('app').textContent)), 'spa: dashboard shows self-heals');
+    { const cards = [...d.querySelectorAll('#app .card')]; const ag = cards.find(h => /ag-de/.test(h.textContent)); const ss = cards.find(h => /ss-fra/.test(h.textContent));
+      ok(ag && /Nicht angemeldet/.test(ag.textContent) && ag.querySelector('#fcl-ag-de button') && ss && /185\.1\.2\.3 · Frankfurt, DE/.test(ss.textContent) && !ss.querySelector('button'), 'dashboard: provider client shows login button and exit IP');
+      await w.fcLogin('ag-de'); await tick(20);
+      const a = d.querySelector('#fcl-ag-de a'); ok(a && a.href === 'https://auth.adguard.example/device?code=AB12' && a.target === '_blank' && /noopener/.test(a.rel), 'dashboard: login link from the client shown'); }
     { const tx = d.getElementById('app').textContent; ok(/Top-Domains/.test(tx) && /netflix\.com/.test(tx) && /direct 12/.test(tx), 'spa: dashboard shows top domains with their paths'); }
     { const cards = Array.from(d.querySelectorAll('#app .card h3')); const sf = cards.find(h => /sf-ovpn/.test(h.textContent)), old = cards.find(h => /old-ovpn/.test(h.textContent)), wg = cards.find(h => /mullvad-fra/.test(h.textContent));
       ok(sf && sf.querySelector('.badge.pq') && /X25519MLKEM768/.test(sf.querySelector('.badge.pq').title) && old && /kein PQ/.test(old.textContent) && wg && !wg.querySelector('.badge.pq,.badge.nopq'), 'dashboard: PQ badge for OpenVPN uplinks (hybrid / classic), none for classic WireGuard');
@@ -329,13 +339,28 @@ function load(file, url, routes, lang = 'de') {
       ok(pt.body.type === 'tailscale' && pt.body.conf === '[Tailscale]\nLoginServer = https://hs.example.org\nAuthKey = hskey-auth-abc123\nExitNode = exit-fra\n', 'connection: Tailscale uplink posted in the [Tailscale] format'); }
     w.showTab('connection'); await tick(150);
     d.getElementById('cn-client').open = true; w.cnToggle(d.getElementById('cn-client'), 'client'); await tick(150);
-    ok(d.getElementById('fc-preset') && /client-run/.test(d.getElementById('cn-body-client').textContent) && d.getElementById('fc-token-l').style.display === 'none' && [...d.getElementById('fc-proto').options].map(o => o.value).join() === 'auto,http2,quic', 'connection: provider client section (AdGuard: protocols, no token field, login hint)');
+    ok(d.getElementById('fc-preset') && d.getElementById('fc-token-l').style.display === 'none' && d.getElementById('fc-user-l').style.display === 'none' && [...d.getElementById('fc-proto').options].map(o => o.value).join() === 'auto,http2,quic', 'connection: provider client section (AdGuard: protocols, no token field)');
+    ok(/AdGuard VPN CLI 1\.9\.3: nicht installiert/.test(d.getElementById('fc-pkg').textContent) && d.getElementById('fc-pkg').querySelector('button'), 'connection: provider client shows that the client is not installed yet');
     d.getElementById('fc-preset').value = 'nordvpn'; w.cnFcProto(); await tick(20);
-    ok(d.getElementById('fc-token-l').style.display === '' && d.getElementById('fc-proto').value === 'nordwhisper', 'connection: provider client NordVPN shows the token field and NordWhisper first');
+    ok(d.getElementById('fc-token-l').style.display === '' && d.getElementById('fc-proto').value === 'nordwhisper' && /von Hand installiert/.test(d.getElementById('fc-pkg').textContent) && /nordaccount/.test(d.getElementById('fc-help').textContent), 'connection: provider client NordVPN shows the token field and NordWhisper first');
     d.getElementById('nu-name').value = 'nord-whisper'; d.getElementById('fc-loc').value = 'de'; d.getElementById('fc-token').value = 'tok123456789';
     await w.addClient(); await tick(100);
     { const pc = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
       ok(pc.body.type === 'client' && pc.body.conf === '[Client]\nPreset = nordvpn\nLocation = de\nProtocol = nordwhisper\nToken = tok123456789\n', 'connection: provider client uplink posted in the [Client] format'); }
+    w.showTab('connection'); await tick(150);
+    d.getElementById('cn-client').open = true; w.cnToggle(d.getElementById('cn-client'), 'client'); await tick(150);
+    d.getElementById('fc-preset').value = 'surfshark'; w.cnFcProto(); await tick(20);
+    ok(d.getElementById('fc-user-l').style.display === '' && d.getElementById('fc-pass-l').style.display === '' && d.getElementById('fc-token-l').style.display === 'none' && d.getElementById('fc-proto').value === 'dausos' && /installiert/.test(d.getElementById('fc-pkg').textContent), 'connection: provider client Surfshark asks for the service credentials (Dausos)');
+    d.getElementById('nu-name').value = 'ss-fra'; d.getElementById('fc-loc').value = 'de-fra'; d.getElementById('fc-user').value = 'svc'; d.getElementById('fc-pass').value = 'p#1';
+    await w.addClient(); await tick(100);
+    { const pc = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
+      ok(pc.body.conf === '[Client]\nPreset = surfshark\nLocation = de-fra\nProtocol = dausos\nUsername = svc\nPassword = p#1\n', 'connection: Surfshark uplink posted with Username/Password'); }
+    w.showTab('connection'); await tick(150);
+    d.getElementById('cn-client').open = true; w.cnToggle(d.getElementById('cn-client'), 'client'); await tick(150);
+    d.getElementById('nu-name').value = 'ag-de'; d.getElementById('fc-loc').value = 'de';
+    await w.addClient(); await tick(100);
+    { const inst = sent.filter(x => x.m === 'POST' && x.p === '/api/clients/packages').pop(); const pc = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
+      ok(inst && inst.body.preset === 'adguard' && pc.body.conf === '[Client]\nPreset = adguard\nLocation = de\nProtocol = auto\n' && sent.indexOf(inst) < sent.indexOf(pc), 'connection: AdGuard client installed first, then the uplink added'); }
     await w.editUplink(1); await tick();
     ok(/Endpoint = 1\.2\.3\.4/.test(d.getElementById('ec-1').value) && /••••/.test(d.getElementById('ec-1').value), 'uplinks: edit shows the whole config, key masked');
     d.getElementById('ew-1').value = '70'; await w.saveUplink(1); await tick();

@@ -49,11 +49,12 @@ tailscale:
 
 # Provider clients as uplinks ("Fremd-Client", docs/fremd-client.md): an uplink
 # with a [Client] conf runs the provider's own Linux client (AdGuard VPN,
-# NordVPN/NordWhisper, …) in a network namespace of its own, e.g.
+# NordVPN/NordWhisper, Surfshark/Dausos, …) in a network namespace of its own, e.g.
 #   [Client]
 #   Preset   = adguard
 #   Location = de
-# The clients are installed below /etc/mpvpn/fremd/bin (not part of MPVPN).
+# The clients are installed below /etc/mpvpn/fremd/bin (not part of MPVPN;
+# the admin UI downloads and checks them: Connection → Provider client).
 
 # Access on the move (road warrior): own phones/laptops send all their traffic
 # through the box and its uplinks (docs/roadwarrior.md; devices: admin UI →

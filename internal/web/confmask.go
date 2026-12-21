@@ -118,11 +118,12 @@ func unmaskConf(edited, stored string) string {
 
 // More secrets in a wg-quick file, masked the same way: per-peer
 // PresharedKey, the AmneziaWG HeaderProtectionKey, the [Obfuscation] Token,
+// the [Client] Token/Password (provider clients),
 // and the passwords inside the [Transport] URLs (ss://method:PASS@host,
 // SIP002 ss://BASE64@host, socks5://user:PASS@host). Host and method stay
 // visible. Each kind is restored by position from the stored conf.
 var (
-	lineSecret = regexp.MustCompile(`(?im)^(\s*(presharedkey|preshared_key|headerprotectionkey|header_protection_key|token|authkey|auth_key)[ \t]*=[ \t]*)(.+?)[ \t]*$`)
+	lineSecret = regexp.MustCompile(`(?im)^(\s*(presharedkey|preshared_key|headerprotectionkey|header_protection_key|token|authkey|auth_key|password)[ \t]*=[ \t]*)(.+?)[ \t]*$`)
 	urlSecret  = regexp.MustCompile(`(?im)^(\s*(shadowsocks|ss|socks5|socks)[ \t]*=[ \t]*)(.+?)[ \t]*$`)
 )
 

@@ -29,10 +29,12 @@ import (
 // Config is a parsed [Client] section (an uplink's conf):
 //
 //	[Client]
-//	Preset   = adguard            (adguard | nordvpn | custom)
+//	Preset   = adguard            (adguard | nordvpn | surfshark | custom)
 //	Location = de                 (passed to the client: country, city or server)
 //	Protocol = nordwhisper        (nordvpn: nordlynx, nordwhisper, openvpn_udp, openvpn_tcp; adguard: auto, http2, quic)
 //	Token    = …                  (nordvpn: access token of the Nord account)
+//	Username = …                  (surfshark: service credentials, my.surfshark.com → manual setup)
+//	Password = …
 //	Binary   = /path              (where the client is installed; default per preset)
 //	DNS      = 103.86.96.100      (tun mode: resolver inside the tunnel)
 //	UDP      = auto               (socks mode: auto, proxy, off)
@@ -45,6 +47,8 @@ type Config struct {
 	Location string
 	Protocol string
 	Token    string
+	Username string
+	Password string
 	Binary   string
 	DNS      string
 	UDP      string
@@ -54,7 +58,7 @@ type Config struct {
 }
 
 // Presets are the clients MPVPN knows how to drive.
-var Presets = []string{"adguard", "nordvpn", "custom"}
+var Presets = []string{"adguard", "nordvpn", "surfshark", "custom"}
 
 // IsClient reports whether conf is a [Client] uplink.
 func IsClient(conf string) bool {
@@ -70,6 +74,7 @@ var (
 	locationRe = regexp.MustCompile(`^[\p{L}0-9][\p{L}0-9 ._,'()-]{0,63}$`)
 	protocolRe = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 	tokenRe    = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{8,512}$`)
+	serverRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9]([a-z0-9-]{0,62}))*$`)
 )
 
 // Parse reads the [Client] section.
@@ -106,6 +111,10 @@ func Parse(conf string) (*Config, error) {
 			c.Protocol = strings.ToLower(v)
 		case "token":
 			c.Token = v
+		case "username":
+			c.Username = v
+		case "password":
+			c.Password = v
 		case "binary":
 			c.Binary = v
 		case "dns":
@@ -119,11 +128,11 @@ func Parse(conf string) (*Config, error) {
 		case "socks":
 			c.Socks = v
 		default:
-			return nil, fmt.Errorf("client uplink: unknown key %q (Preset, Location, Protocol, Token, Binary, DNS, UDP, Start, Mode, Socks)", k)
+			return nil, fmt.Errorf("client uplink: unknown key %q (Preset, Location, Protocol, Token, Username, Password, Binary, DNS, UDP, Start, Mode, Socks)", k)
 		}
 	}
 	if c.Preset == "" {
-		return nil, errors.New("client uplink: Preset is missing (adguard, nordvpn, custom)")
+		return nil, errors.New("client uplink: Preset is missing (adguard, nordvpn, surfshark, custom)")
 	}
 	if c.Location != "" && !locationRe.MatchString(c.Location) {
 		return nil, fmt.Errorf("client uplink: Location %q: letters, digits, space and . _ , ' ( ) -", c.Location)
@@ -168,6 +177,23 @@ func Parse(conf string) (*Config, error) {
 		default:
 			return nil, fmt.Errorf("client uplink: NordVPN Protocol %q (nordlynx, nordwhisper, openvpn_udp, openvpn_tcp)", c.Protocol)
 		}
+	case "surfshark":
+		c.Location = strings.ToLower(c.Location)
+		if c.Location == "" {
+			return nil, errors.New("client uplink: Surfshark needs Location = <server>, e.g. de-fra or de-fra.prod.surfshark.com")
+		}
+		if !serverRe.MatchString(c.Location) {
+			return nil, fmt.Errorf("client uplink: Surfshark Location %q: a server name such as de-fra", c.Location)
+		}
+		if c.Username == "" || c.Password == "" {
+			return nil, errors.New("client uplink: Surfshark needs Username and Password (service credentials: my.surfshark.com → VPN → Manual setup)")
+		}
+		if c.Protocol != "" && c.Protocol != "dausos" {
+			return nil, fmt.Errorf("client uplink: Surfshark Protocol %q (dausos)", c.Protocol)
+		}
+		if c.Token != "" {
+			return nil, errors.New("client uplink: Surfshark has no Token – use Username and Password")
+		}
 	case "custom":
 		if len(c.Start) == 0 {
 			return nil, errors.New("client uplink: custom needs Start = <command that runs the client in the foreground>")
@@ -185,10 +211,16 @@ func Parse(conf string) (*Config, error) {
 			return nil, errors.New("client uplink: custom needs Mode = tun or socks")
 		}
 	default:
-		return nil, fmt.Errorf("client uplink: unknown Preset %q (adguard, nordvpn, custom)", c.Preset)
+		return nil, fmt.Errorf("client uplink: unknown Preset %q (adguard, nordvpn, surfshark, custom)", c.Preset)
 	}
 	if c.Preset != "custom" && (len(c.Start) > 0 || c.Mode != "" || c.Socks != "") {
 		return nil, errors.New("client uplink: Start, Mode and Socks are only for Preset = custom")
+	}
+	if c.Preset != "surfshark" && (c.Username != "" || c.Password != "") {
+		return nil, errors.New("client uplink: Username and Password are only for Preset = surfshark")
+	}
+	if strings.ContainsAny(c.Username+c.Password, "\x00\r\n") || len(c.Username) > 256 || len(c.Password) > 256 {
+		return nil, errors.New("client uplink: Username/Password too long or with line breaks")
 	}
 	if c.Socks != "" {
 		h, p, err := net.SplitHostPort(c.Socks)
