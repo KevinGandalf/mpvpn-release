@@ -29,6 +29,7 @@ import (
 	mpvcrypto "github.com/KevinGandalf/mpvpn-Full/internal/crypto"
 	"github.com/KevinGandalf/mpvpn-Full/internal/dhcp"
 	"github.com/KevinGandalf/mpvpn-Full/internal/dns"
+	"github.com/KevinGandalf/mpvpn-Full/internal/fremd"
 	"github.com/KevinGandalf/mpvpn-Full/internal/geo"
 	"github.com/KevinGandalf/mpvpn-Full/internal/hostcfg"
 	"github.com/KevinGandalf/mpvpn-Full/internal/limiter"
@@ -59,6 +60,7 @@ var (
 )
 
 func main() {
+	fremd.MaybeWrap() // started as the wrapper of a provider's client: never returns
 	cfgPath := flag.String("config", "config.yaml", "path to config file or .vault")
 	showVersion := flag.Bool("version", false, "show version and exit")
 	doInstall := flag.Bool("install", false, "install this binary as a service on this box (packages, OpenRC/systemd, IPv6 off) and exit; needs root")
@@ -79,6 +81,7 @@ func main() {
 	mgmtRemove := flag.String("mgmt-remove", "", "management WireGuard: remove an admin device")
 	mgmtList := flag.Bool("mgmt-list", false, "management WireGuard: show the tunnel and its devices")
 	tsKey := flag.String("tailscale-key", "", "Tailscale/Headscale exit node: store its pre-auth key encrypted (KEY, - reads it from stdin, none removes it) – docs/tailscale.md")
+	clientRun := flag.String("client-run", "", "client uplink: run a command in the namespace of the running provider client of uplink NAME, e.g. -client-run adguard-de -- adguardvpn-cli login (docs/fremd-client.md)")
 	tsStatus := flag.Bool("tailscale-status", false, "Tailscale/Headscale: status of the exit node and the Tailscale uplinks")
 	rwAdd := flag.String("rw-add", "", "road-warrior access: add a device (phone, laptop) and print its WireGuard file")
 	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
@@ -129,6 +132,9 @@ func main() {
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {
 		os.Exit(runMgmtCLI(*cfgPath, *mgmtAdd, *mgmtRemove, *mgmtList))
 	}
+	if *clientRun != "" {
+		os.Exit(runClientCLI(*clientRun, flag.Args()))
+	}
 	if *tsKey != "" || *tsStatus {
 		os.Exit(runTailscaleCLI(*cfgPath, *tsKey, *tsStatus))
 	}
@@ -140,9 +146,9 @@ func main() {
 	}
 	switch {
 	case *provLocations != "":
-		os.Exit(runProviderLocations(*cfgPath, *provLocations))
+		os.Exit(runProviderLocations(*provLocations))
 	case *provServers != "":
-		os.Exit(runProviderServers(*cfgPath, *provServers, *provProto))
+		os.Exit(runProviderServers(*provServers, *provProto))
 	case *provAdd != "":
 		os.Exit(runProviderAdd(*cfgPath, *provAdd, *provCount, *provPick, *provProto))
 	case *provRefresh != "":
@@ -335,6 +341,7 @@ func main() {
 
 	globalMetrics := &metrics.Counter{}
 	initTailscale(cfg) // state dir of the Tailscale uplinks, firewall marks
+	initClients()      // client uplinks: host firewall for their namespaces
 	upSet := uplink.NewSet(nil)
 	uplink.Lookup = upSet.Get // SOCKS5 uplinks reach their proxy through another uplink (Via)
 	picker := balancer.NewPicker(cfg.Strategy, balancer.NewStrategy(cfg.Strategy))
@@ -909,8 +916,6 @@ func applyStoredSettings(db *store.Store, cfg *config.Config) {
 	if cfg.Obfuscation.Enabled && cfg.Obfuscation.Mode == "" {
 		cfg.Obfuscation.Mode = "websocket"
 	}
-	// provider assistant: Mullvad API switch (setting mullvad_api), live
-	providers.SetMullvadAPI(cfg.MullvadAPIOn())
 }
 
 // logHealthEvent reports uplink failover/failback; used for every uplink,

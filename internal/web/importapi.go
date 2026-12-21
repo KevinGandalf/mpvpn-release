@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/fremd"
 	"github.com/KevinGandalf/mpvpn-Full/internal/ikev2conf"
 	"github.com/KevinGandalf/mpvpn-Full/internal/openvpn"
 	"github.com/KevinGandalf/mpvpn-Full/internal/store"
@@ -224,6 +225,17 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 				res.Server += fmt.Sprintf(" (+%d)", len(c.Remotes)-1)
 			}
 			res.Warnings = c.Unsupported
+		case uplink.IsClient(conf):
+			res.Type = "client"
+			c, err := fremd.Parse(conf)
+			if err != nil {
+				res.Error = err.Error()
+				break
+			}
+			res.Server = c.Preset
+			if c.Location != "" {
+				res.Server += " · " + c.Location
+			}
 		case uplink.IsTailscale(conf):
 			res.Type = "tailscale"
 			c, err := tailnet.ParseUplink(conf)

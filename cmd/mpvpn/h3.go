@@ -1,15 +1,11 @@
 package main
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
-	"fmt"
 	"log/slog"
 	"net"
-	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -49,65 +45,17 @@ func (h *h3Access) auth(pw string) (string, bool) {
 	return dev, ok
 }
 
-// h3TokenName is the encrypted admin-database secret with the API token of
-// the DNS provider (ACME dns-01).
-const h3TokenName = "rw_h3_dns_token"
-
-func h3Options(c *config.Config, db *store.Store) (hy2.Options, bool) {
+func h3Options(c *config.Config) (hy2.Options, bool) {
 	h := c.RoadWarrior.HTTP3.WithDefaults()
-	tok := ""
-	if db != nil {
-		tok, _ = db.GetSecret(h3TokenName)
-	}
-	if tok == "" && h.DNSTokenFile != "" {
-		if b, err := os.ReadFile(h.DNSTokenFile); err == nil {
-			tok = strings.TrimSpace(string(b))
-		} else {
-			slog.Warn("http3 access: DNS token file", "error", err)
-		}
-	}
-	self := h.Domain
-	if self == "" {
-		self = rwHost(c)
-	}
 	return hy2.Options{
-		Listen:       net.JoinHostPort("", strconv.Itoa(h.Port)),
-		HTTPS:        h.HTTPSOn(),
-		Domain:       h.Domain,
-		CacheDir:     filepath.Join(statedir.Dir(), "h3"),
-		Masquerade:   h.Masquerade,
-		ErrorPage:    h.ErrorPage,
-		ServerHeader: h.ServerHeader,
-		Cert: hy2.CertOptions{
-			Challenge: h.Challenge(),
-			Email:     h.Email,
-			Staging:   h.Staging,
-			DNS:       hy2.DNSOptions{Provider: h.DNSProvider, Token: tok, Hook: h.DNSHook},
-			CertFile:  h.CertFile,
-			KeyFile:   h.KeyFile,
-			SelfName:  self,
-		},
-		AllowLAN: c.RoadWarrior.LANAccess,
-		Mark:     stack.PolicyMark,
+		Listen:     net.JoinHostPort("", strconv.Itoa(h.Port)),
+		HTTPS:      h.HTTPSOn(),
+		Domain:     h.Domain,
+		CacheDir:   filepath.Join(statedir.Dir(), "h3"),
+		Masquerade: h.Masquerade,
+		AllowLAN:   c.RoadWarrior.LANAccess,
+		Mark:       stack.PolicyMark,
 	}, c.RoadWarrior.Enabled && h.Enabled
-}
-
-// rwHost is the public host name of the box from the road-warrior
-// endpoint (without port), "" if unset.
-func rwHost(c *config.Config) string {
-	ep := c.RoadWarrior.Endpoint
-	if host, _, err := net.SplitHostPort(ep); err == nil {
-		return host
-	}
-	return ep
-}
-
-// h3Key changes whenever the server has to be restarted (the DNS token only
-// as a hash).
-func h3Key(o hy2.Options) string {
-	o.Auth = nil
-	o.Cert.DNS.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(o.Cert.DNS.Token)))
-	return fmt.Sprintf("%+v", o)
 }
 
 // apply starts, restarts or stops the server for the live config.
@@ -117,10 +65,10 @@ func (h *h3Access) apply(c *config.Config, db *store.Store) {
 	}
 	m := mgmtwg.RWH3Hashes(db)
 	h.hashes.Store(&m)
-	o, on := h3Options(c, db)
+	o, on := h3Options(c)
 	key := ""
 	if on {
-		key = h3Key(o)
+		key = o.Listen + "|" + strconv.FormatBool(o.HTTPS) + "|" + o.Domain + "|" + o.Masquerade + "|" + strconv.FormatBool(o.AllowLAN)
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -157,7 +105,6 @@ func (h *h3Access) Status() map[string]any {
 		st["fingerprint"] = h.srv.Fingerprint()
 		st["devices"] = h.srv.Devices()
 		st["port"] = h.opts.Listen
-		st["cert"] = h.srv.CertStatus()
 	}
 	return st
 }

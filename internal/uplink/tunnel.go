@@ -162,6 +162,14 @@ func New(name, conf string, localIP netip.Addr, mtu, weight int, requirePQ bool)
 		}
 		return NewTailscaleUplink(name, conf, weight)
 	}
+	if IsClient(conf) {
+		// Provider's own Linux client in a network namespace (AdGuard VPN,
+		// NordVPN/NordWhisper, …): docs/fremd-client.md.
+		if requirePQ {
+			return nil, fmt.Errorf("uplink %s: MPVPN cannot check the key exchange of a provider's client – turn off \"PQ required\"", name)
+		}
+		return NewClientUplink(name, conf, weight)
+	}
 	if IsProxy(conf) {
 		// SOCKS5 proxy uplinks (also Mullvad's proxies through a tunnel).
 		if requirePQ {

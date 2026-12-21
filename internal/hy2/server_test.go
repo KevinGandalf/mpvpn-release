@@ -149,7 +149,7 @@ func TestServerEndToEnd(t *testing.T) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	r.Body.Close()
-	if !strings.Contains(string(body), "Welcome to nginx!") || !strings.Contains(r.Header.Get("Alt-Svc"), "h3=") {
+	if !strings.Contains(string(body), "Willkommen") || !strings.Contains(r.Header.Get("Alt-Svc"), "h3=") {
 		t.Fatalf("https masquerade: %v %q", r.Header, body)
 	}
 
@@ -157,7 +157,7 @@ func TestServerEndToEnd(t *testing.T) {
 	// a browser / active probe over HTTP/3 sees the same website
 	r = c.do(t, "GET", "example.org", "/", "")
 	body, _ = io.ReadAll(r.Body)
-	if r.StatusCode != 200 || !strings.Contains(string(body), "Welcome to nginx!") {
+	if r.StatusCode != 200 || !strings.Contains(string(body), "Willkommen") {
 		t.Fatalf("h3 masquerade %d %q", r.StatusCode, body)
 	}
 	// a wrong password is answered like any other request (no hint)

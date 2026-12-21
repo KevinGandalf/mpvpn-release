@@ -69,9 +69,6 @@ func guardRW(g *stack.InputGuard, c *config.Config) {
 		if h.HTTPSOn() {
 			g.InboundTCP = append(g.InboundTCP, h.Port)
 		}
-		if h.Domain != "" && h.CertFile == "" && h.Challenge() == "http" {
-			g.InboundTCP = append(g.InboundTCP, 80) // ACME HTTP-01
-		}
 	}
 }
 
@@ -153,27 +150,6 @@ func runRWCLI(cfgPath, add, remove, link string, list bool) int {
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		h := cfg.RoadWarrior.HTTP3.WithDefaults()
 		fmt.Printf("http3 access: %v, UDP/TCP %d, domain %q, masquerade %q\n", h.Enabled, h.Port, h.Domain, h.Masquerade)
-		if h.Enabled {
-			o, _ := h3Options(cfg, nil)
-			cs := hy2.CachedCertStatus(o)
-			line := "certificate: " + cs.Source
-			if cs.Challenge != "" {
-				line += " (" + cs.Challenge + ")"
-			}
-			if cs.Domain != "" {
-				line += ", " + cs.Domain
-			}
-			if cs.Issuer != "" {
-				line += ", issuer " + cs.Issuer
-			}
-			if !cs.NotAfter.IsZero() {
-				line += ", valid until " + cs.NotAfter.Local().Format("2006-01-02 15:04")
-			}
-			if cs.Error != "" {
-				line += " – " + cs.Error
-			}
-			fmt.Println(line)
-		}
 		hs := mgmtwg.RWH3Hashes(db)
 		fmt.Fprintln(tw, "DEVICE\tADDRESS\tPSK\tHTTP/3\tADDED")
 		for _, p := range mgmtwg.RWPeers(db) {
@@ -209,7 +185,7 @@ func h3CLILink(cfg *config.Config, db *store.Store, name string) (string, error)
 		if hh, _, err := net.SplitHostPort(host); err == nil {
 			host = hh
 		}
-		o, _ := h3Options(cfg, nil)
+		o, _ := h3Options(cfg)
 		if pin = hy2.PinFromCache(o.CacheDir); pin == "" {
 			fmt.Fprintln(os.Stderr, "note: no certificate yet (start the HTTP/3 access first) – the link lacks the pin")
 		}

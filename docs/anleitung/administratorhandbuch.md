@@ -357,6 +357,12 @@ Zwei getrennte Funktionen, beide mit dem Alpine-Paket `tailscale` (im RAM-Disk-I
 
 Firewall: Tabellen `inet mpvpn_ts` (fwmark für die eigenen Pakete von `tailscaled`) und `ip mpvpn_ts_nat` (SNAT ins LAN), Kill-Switch-Regeln für `tailscale0`. Details: [docs/tailscale.md](../tailscale.md).
 
+## 10a''. Anbieter-Client als Uplink (optional)
+
+Für Anbieter mit eigenen Protokollen (AdGuard VPN, NordVPN mit NordWhisper) startet MPVPN den offiziellen Linux-Client des Anbieters in einem eigenen Netzwerk-Namespace und nimmt dessen Tunnel als Uplink: Uplink mit `[Client]`-Profil (`Preset = adguard|nordvpn|custom`, `Location`, `Protocol`, bei NordVPN `Token`). Webinterface: Verbindung → Anbieter-Client. Die Clients installiert der Admin nach `/etc/mpvpn/fremd/bin/` (AdGuard: eine Datei; NordVPN: entpacktes `.deb`, dazu `gcompat` und ein kleiner Shim). AdGuard einmal anmelden: `mpvpn-pro -client-run <uplink> -- adguardvpn-cli login`.
+
+Firewall: im Namespace Tabelle `inet mpvpn_fcns` (MPVPNs Verbindungen nur durch den Tunnel des Clients), auf der Box `inet mpvpn_fc` und `ip mpvpn_fc_nat` (Client-Pakete mit fwmark direkt ins WAN, NAT, keine Dienste der Box für die Namespaces). Details: [docs/fremd-client.md](../fremd-client.md).
+
 ## 10b. VLANs, Routing je VLAN, Geräteerkennung
 
 
@@ -431,8 +437,6 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 
 **Post-Quantum automatisch (`pq_auto`, Standard an):** OpenVPN bietet X25519MLKEM768 immer zuerst an; WireGuard-Uplinks zu Mullvad (Tunneladresse 10.64.0.0/10 oder DNS 10.64.0.1) handeln den ML-KEM-1024-Schlüssel von selbst aus, warten darauf bis zu 30 s und laufen danach notfalls klassisch weiter (Log: „Mullvad relay detected …“, „post-quantum pre-shared key active“). Andere WireGuard-Anbieter werden nicht angefragt. Abschalten: `mpvpn-pro -set pq_auto=no` bzw. `pq_auto: false` (nach Dienst-Neustart).
 
-**Mullvad im Anbieter-Assistenten (`mullvad_api`, Standard an):** erlaubt dem Assistenten Mullvads API (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste). Abschalten: `mpvpn-pro -set mullvad_api=no` bzw. `mullvad_api: false`, gilt sofort; bestehende Mullvad-Uplinks laufen weiter – [docs/anbieter-assistent.md](../anbieter-assistent.md).
-
 **Uplink mit „Post-Quantum erzwingen“ kommt nicht hoch.** Der Server bietet keinen hybriden Schlüsselaustausch an (OpenVPN) bzw. ist kein Mullvad-Server (WireGuard). Option abschalten oder anderen Server wählen.
 
 **RAM-Disk ist „flüchtig“.** `mpvpn-persist-status --long` nennt den Grund: kein Schlüssel beim Boot, Passphrase falsch, Netz-Tresor (nur lesend).
@@ -458,9 +462,10 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-paranoid-new-key` | neuen Klopf-Schlüssel für den Paranoid-Modus erzeugen und ausgeben |
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
+| `-client-run UPLINK -- BEFEHL …` | Anbieter-Client-Uplink: Befehl im Namespace des laufenden Clients ausführen (Anmeldung, Status) – [docs/fremd-client.md](../fremd-client.md) |
 | `-tailscale-key KEY\|-\|none`, `-tailscale-status` | Tailscale/Headscale: Pre-Auth-Key des Exit-Nodes verschlüsselt speichern; Status von Exit-Node und Tailscale-Uplinks – [docs/tailscale.md](../tailscale.md) |
 | `-mgmt-add NAME`, `-mgmt-list`, `-mgmt-remove NAME` | Management-WireGuard: Gerät anlegen (gibt die WireGuard-Datei aus), auflisten, entfernen – [docs/management-wireguard.md](../management-wireguard.md) |
-| `-rw-add NAME`, `-rw-list`, `-rw-remove NAME`, `-rw-link NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen; neuer HTTP/3-Link (hysteria2://) für die Tarnung als HTTPS; `-rw-list` zeigt auch das Zertifikat (Let's Encrypt, Ablauf). Zertifikat per `-set rw_h3_acme=…`, DNS-Token per `-set rw_h3_dns_token=…` (verschlüsselt) – [docs/roadwarrior.md](../roadwarrior.md) |
+| `-rw-add NAME`, `-rw-list`, `-rw-remove NAME`, `-rw-link NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen; neuer HTTP/3-Link (hysteria2://) für die Tarnung als HTTPS – [docs/roadwarrior.md](../roadwarrior.md) |
 | `-set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` | VLANs setzen (JSON, ersetzt die Liste der Datei; leer = Datei) – [docs/vlan.md](../vlan.md) |
 | `-set clients_log=no` | Verlauf der Geräteerkennung aus (`clients_discovery`, `clients_scan` ebenso) |
 | `-provider-locations ID`, `-provider-servers ID/LAND[/STADT] [-provider-proto P]` | Anbieter-Assistent: Länder/Städte bzw. Server anzeigen (`nordvpn`, `pia`, `mullvad`, `ivpn`, `azirevpn`, `surfshark`) |

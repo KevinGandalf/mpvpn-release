@@ -20,7 +20,7 @@
 #
 # Usage: sudo ./build/build-image.sh [--out dist] [--alpine latest-stable|v3.24] [--with-ssh] [--without-tailscale]
 # Env:   ARCH, ALPINE_BRANCH, MIRROR, OUT_DIR, WORKDIR, MPVPN_SRC,
-#        EXTRA_PKGS, FIRMWARE (apk names), KERNEL_FLAVOR, MPVPN_WITH_SSH=yes, MPVPN_WITH_TAILSCALE=no
+#        EXTRA_PKGS, FIRMWARE (apk names), KERNEL_FLAVOR, MPVPN_WITH_SSH=yes, MPVPN_WITH_TAILSCALE=no, MPVPN_WITH_FREMD=no
 set -euo pipefail
 
 ARCH="${ARCH:-x86_64}"
@@ -40,6 +40,7 @@ fi
 EXTRA_PKGS="${EXTRA_PKGS:-}"
 MPVPN_WITH_SSH="${MPVPN_WITH_SSH:-no}"
 MPVPN_WITH_TAILSCALE="${MPVPN_WITH_TAILSCALE:-yes}"
+MPVPN_WITH_FREMD="${MPVPN_WITH_FREMD:-yes}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -49,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     --workdir) WORKDIR="$2"; shift 2 ;;
     --with-ssh) MPVPN_WITH_SSH=yes; shift ;;
     --without-tailscale) MPVPN_WITH_TAILSCALE=no; shift ;;
+    --without-fremd) MPVPN_WITH_FREMD=no; shift ;;
     -h | --help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
     esac

@@ -133,9 +133,9 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/tailscale': () => [200, { status: 'saved' }],
       'POST /api/tailscale/key': () => [200, { status: 'saved', key_set: true }],
       'POST /api/tailscale/logout': () => [200, { status: 'logged out' }],
-      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes', rw_h3_acme: 'auto', rw_h3_server: 'nginx', rw_h3_dns_token: 'set' },
+      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes' },
         status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] },
-        h3: { running: true, fingerprint: 'ab12cd', cert: { source: 'self-signed', domain: 'home.example.org', not_after: new Date(Date.now() + 864e5 * 300).toISOString() }, devices: { 'Pixel <b>': { last_seen: new Date().toISOString(), active: 1 } }, with_password: ['Pixel <b>'] } }],
+        h3: { running: true, fingerprint: 'ab12cd', devices: { 'Pixel <b>': { last_seen: new Date().toISOString(), active: 1 } }, with_password: ['Pixel <b>'] } }],
       'POST /api/roadwarrior/h3link': (b) => [200, { h3_link: 'hysteria2://pw@home.example.org:443/?insecure=1&pinSHA256=ab12cd#' + b.name, h3_qr: 'data:image/png;base64,AAAA' }],
       'PUT /api/roadwarrior': (b) => b.rw_wg_mtu === '900' ? [400, { error: 'rw_wg_mtu: 1280 to 1420' }] : [200, { status: 'saved' }],
       'POST /api/roadwarrior/devices': (b) => !b.name ? [400, { error: 'device name: letters, digits, space . _ - (max. 32)' }] : [200, { device: { name: b.name, ip: '10.255.78.3' }, config: '[Interface]\nPrivateKey = cHJpdg==\nAddress = 10.255.78.3/32\nMTU = 1280\n[Peer]\nPresharedKey = cHNr\nAllowedIPs = 0.0.0.0/0, ::/0\n', qr: 'data:image/png;base64,AAAA', endpoint_missing: false, h3_link: 'hysteria2://pw@home.example.org:443/#' + b.name, h3_qr: 'data:image/png;base64,AAAA' }],
@@ -266,7 +266,7 @@ function load(file, url, routes, lang = 'de') {
     d.querySelector('.up-addlink .btn').click(); await tick(150);
     ok(d.getElementById('nav-connection').classList.contains('active') && /Verbindung/.test(d.getElementById('nav-connection').textContent), 'connection: own menu item, reached from Uplinks');
     const cns = [...d.querySelectorAll('#cn-add details.cn-type')];
-    ok(cns.length === 6 && cns.map(x => x.querySelector('.cn-name').textContent).join() === 'WireGuard,OpenVPN,IPsec/IKEv2,AmneziaWG,SOCKS5-Proxy,Tailscale / Headscale' && !cns.some(x => x.open), 'connection: one collapsible section per type, all closed');
+    ok(cns.length === 7 && cns.map(x => x.querySelector('.cn-name').textContent).join() === 'WireGuard,OpenVPN,IPsec/IKEv2,AmneziaWG,SOCKS5-Proxy,Tailscale / Headscale,Anbieter-Client' && !cns.some(x => x.open), 'connection: one collapsible section per type, all closed');
     w.cnToggleAdd(); ok(d.getElementById('cn-add').classList.contains('closed'), 'connection: "Uplink hinzufügen" collapses'); w.cnToggleAdd();
     d.getElementById('cn-wireguard').open = true; w.cnToggle(d.getElementById('cn-wireguard'), 'wireguard'); await tick(50);
     ok(d.getElementById('imp-files') && d.getElementById('imp-files').multiple && d.getElementById('imp-files').accept.startsWith('.conf') && /optional/.test(d.getElementById('cn-body-wireguard').textContent) && d.getElementById('nu-ip'), 'connection: WireGuard with optional file chooser and fields');
@@ -327,6 +327,15 @@ function load(file, url, routes, lang = 'de') {
     await w.addTailscale(); await tick(100);
     { const pt = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
       ok(pt.body.type === 'tailscale' && pt.body.conf === '[Tailscale]\nLoginServer = https://hs.example.org\nAuthKey = hskey-auth-abc123\nExitNode = exit-fra\n', 'connection: Tailscale uplink posted in the [Tailscale] format'); }
+    w.showTab('connection'); await tick(150);
+    d.getElementById('cn-client').open = true; w.cnToggle(d.getElementById('cn-client'), 'client'); await tick(150);
+    ok(d.getElementById('fc-preset') && /client-run/.test(d.getElementById('cn-body-client').textContent) && d.getElementById('fc-token-l').style.display === 'none' && [...d.getElementById('fc-proto').options].map(o => o.value).join() === 'auto,http2,quic', 'connection: provider client section (AdGuard: protocols, no token field, login hint)');
+    d.getElementById('fc-preset').value = 'nordvpn'; w.cnFcProto(); await tick(20);
+    ok(d.getElementById('fc-token-l').style.display === '' && d.getElementById('fc-proto').value === 'nordwhisper', 'connection: provider client NordVPN shows the token field and NordWhisper first');
+    d.getElementById('nu-name').value = 'nord-whisper'; d.getElementById('fc-loc').value = 'de'; d.getElementById('fc-token').value = 'tok123456789';
+    await w.addClient(); await tick(100);
+    { const pc = sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop();
+      ok(pc.body.type === 'client' && pc.body.conf === '[Client]\nPreset = nordvpn\nLocation = de\nProtocol = nordwhisper\nToken = tok123456789\n', 'connection: provider client uplink posted in the [Client] format'); }
     await w.editUplink(1); await tick();
     ok(/Endpoint = 1\.2\.3\.4/.test(d.getElementById('ec-1').value) && /••••/.test(d.getElementById('ec-1').value), 'uplinks: edit shows the whole config, key masked');
     d.getElementById('ew-1').value = '70'; await w.saveUplink(1); await tick();
@@ -557,8 +566,6 @@ function load(file, url, routes, lang = 'de') {
       ok(rp && rp.body.rw_wg === 'yes' && rp.body.rw_wg_dns === 'box' && rp.body.rw_wg_lan === 'no' && rp.body.rw_wg_endpoint === 'home.example.org', 'road warrior: settings saved, empty DNS = box');
       ok(rp && rp.body.rw_h3 === 'yes' && rp.body.rw_h3_domain === 'none' && rp.body.rw_h3_masquerade === 'builtin' && rp.body.rw_h3_port === '443', 'road warrior: HTTP/3 settings saved, empty = self-signed/built-in');
       ok(/ab12cd/.test(d.getElementById('rw-body').textContent) && d.querySelector('.rw-h3'), 'road warrior: HTTP/3 pin and link button shown');
-      ok(rp && rp.body.rw_h3_acme === 'auto' && rp.body.rw_h3_dns === 'none' && rp.body.rw_h3_dns_token === '' && rp.body.rw_h3_error_page === 'none' && rp.body.rw_h3_server === 'nginx', 'road warrior: certificate settings saved, empty token field keeps the stored token');
-      ok(d.getElementById('h3-cert') && /home\.example\.org/.test(d.getElementById('h3-cert').textContent) && /gespeichert|stored/.test(d.getElementById('h3-tok').placeholder), 'road warrior: certificate status and stored-token hint shown');
       d.getElementById('rw-name').value = 'iPhone'; d.getElementById('rw-add').click(); await tick(150);
       const nb = d.getElementById('rw-new');
       ok(nb && nb.querySelector('img.rw-qr') && /PresharedKey/.test(nb.querySelector('textarea').value) && d.getElementById('rw-dl'), 'road warrior: file with PSK, QR and download shown once');
@@ -765,10 +772,10 @@ function load(file, url, routes, lang = 'de') {
       await w.mvSocksCreate(d.getElementById('mv-create')); await tick(80);
       { const ms = sent.filter(x => x.m === 'POST' && x.p === '/api/providers/mullvad/socks').pop();
         ok(ms && ms.body.via === 'mullvad-fra' && ms.body.servers.join() === 'se-sto-wg-002' && /mullvad-socks-se-sto-002/.test(d.getElementById('mv-res').textContent), 'mullvad: SOCKS5 uplinks created through the chosen tunnel'); }
-      // Mullvad switched off (mullvad_api=no): the notice instead of the assistant
+      // Mullvad declined API use through MPVPN: the notice instead of the assistant
       w.eval("PV.data.providers.find(p => p.id === 'mullvad').unavailable = 'declined'");
       d.getElementById('pv-mullvad').open = false; w.pvToggle(d.getElementById('pv-mullvad'), 'mullvad'); d.getElementById('pv-mullvad').open = true; w.pvToggle(d.getElementById('pv-mullvad'), 'mullvad'); await tick(200);
-      ok(d.querySelector('#pv-body-mullvad .pv-declined') && /Mullvad/.test(d.querySelector('#pv-body-mullvad .pv-declined').textContent) && !d.getElementById('pv-entry') && !d.getElementById('mv-socks') && d.getElementById('pv-managed'), 'mullvad: switched-off notice instead of login, servers and SOCKS5; managed uplinks still listed');
+      ok(d.querySelector('#pv-body-mullvad .pv-declined') && /Mullvad/.test(d.querySelector('#pv-body-mullvad .pv-declined').textContent) && !d.getElementById('pv-entry') && !d.getElementById('mv-socks') && d.getElementById('pv-managed'), 'mullvad: declined notice instead of login, servers and SOCKS5; managed uplinks still listed');
       w.eval("delete PV.data.providers.find(p => p.id === 'mullvad').unavailable");
       // Surfshark: one collapsible section per protocol, each with its fields and servers
       d.getElementById('pv-surfshark').open = true; w.pvToggle(d.getElementById('pv-surfshark'), 'surfshark'); await tick(300);

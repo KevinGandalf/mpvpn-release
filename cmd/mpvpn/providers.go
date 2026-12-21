@@ -43,8 +43,7 @@ func provSpec(spec string) (providers.Provider, string, string, error) {
 	return p, country, city, nil
 }
 
-func runProviderLocations(cfgPath, id string) int {
-	providerSwitches(cfgPath)
+func runProviderLocations(id string) int {
 	p, _, _, err := provSpec(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -68,8 +67,7 @@ func runProviderLocations(cfgPath, id string) int {
 	return 0
 }
 
-func runProviderServers(cfgPath, spec, proto string) int {
-	providerSwitches(cfgPath)
+func runProviderServers(spec, proto string) int {
 	p, country, city, err := provSpec(spec)
 	if err == nil && country == "" {
 		err = fmt.Errorf("PROVIDER/COUNTRY[/CITY-ID], e.g. nordvpn/DE")
@@ -120,19 +118,7 @@ func openProviderDB(cfgPath string) (*store.Store, error) {
 		return nil, fmt.Errorf("master key: %w", err)
 	}
 	db.SetMasterKey(key)
-	applyStoredSettings(db, cfg) // provider switches such as mullvad_api
 	return db, nil
-}
-
-// providerSwitches applies the provider settings of the config file and the
-// admin database (mullvad_api) for the shell commands that need neither
-// otherwise. Best effort: without them the defaults apply.
-func providerSwitches(cfgPath string) {
-	if db, err := openProviderDB(cfgPath); err == nil {
-		db.Close()
-	} else if cfg, err := config.LoadWithPassword(cfgPath, config.PasswordFromEnv(cfgPath)); err == nil {
-		providers.SetMullvadAPI(cfg.MullvadAPIOn())
-	}
 }
 
 func signalRunning() {

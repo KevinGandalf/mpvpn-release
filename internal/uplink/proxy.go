@@ -127,10 +127,15 @@ var Lookup func(name string) Uplink
 // ProxyUplink is a SOCKS5 proxy, optionally reached through another uplink.
 type ProxyUplink struct {
 	tunnel
-	cfg    *ProxyConfig
-	udpOK  atomic.Int32 // 0 unknown, 1 the proxy relays UDP, 2 it does not
-	closed chan struct{}
-	once   sync.Once
+	cfg *ProxyConfig
+	// base / baseUDP reach the proxy server another way than Via or the
+	// WAN: client uplinks reach their client's SOCKS5 server inside its
+	// network namespace (fremd.go).
+	base    func(ctx context.Context, network, addr string) (net.Conn, error)
+	baseUDP func(ctx context.Context) (net.PacketConn, error)
+	udpOK   atomic.Int32 // 0 unknown, 1 the proxy relays UDP, 2 it does not
+	closed  chan struct{}
+	once    sync.Once
 }
 
 // NewProxyUplink starts a SOCKS5 proxy uplink (nothing is opened before the
@@ -202,6 +207,9 @@ func (f forward) Dial(network, addr string) (net.Conn, error) {
 }
 
 func (f forward) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	if f.u.base != nil {
+		return f.u.base(ctx, network, addr)
+	}
 	v, err := f.u.via()
 	if err != nil {
 		return nil, err
@@ -331,6 +339,9 @@ func (u *ProxyUplink) associate(ctx context.Context, addr string) (net.Conn, err
 // listenUDP opens the datagram socket towards the relay: in the Via
 // uplink's stack, or a marked host socket.
 func (u *ProxyUplink) listenUDP(ctx context.Context, relay netip.AddrPort) (net.PacketConn, error) {
+	if u.baseUDP != nil {
+		return u.baseUDP(ctx)
+	}
 	v, err := u.via()
 	if err != nil {
 		return nil, err

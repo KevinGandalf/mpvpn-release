@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/KevinGandalf/mpvpn-Full/internal/fremd"
 	"github.com/KevinGandalf/mpvpn-Full/internal/ikev2conf"
 	"github.com/KevinGandalf/mpvpn-Full/internal/stack"
 	"github.com/KevinGandalf/mpvpn-Full/internal/transport"
@@ -1192,6 +1193,8 @@ func typeLabel(t string) string {
 		return "SOCKS5"
 	case "tailscale":
 		return "Tailscale"
+	case "client":
+		return "Provider client"
 	}
 	return "WireGuard"
 }
@@ -1217,6 +1220,14 @@ func checkUplinkRow(u *store.UplinkRow) error {
 		// IPsec/IKEv2: the server assigns the tunnel address
 		if _, err := ikev2conf.Parse(u.Conf); err != nil {
 			return fmt.Errorf("IKEv2 profile: %w", err)
+		}
+		u.LocalIP = ""
+		return nil
+	}
+	if uplink.IsClient(u.Conf) {
+		// provider's own client (docs/fremd-client.md): no address of its own
+		if _, err := fremd.Parse(u.Conf); err != nil {
+			return err
 		}
 		u.LocalIP = ""
 		return nil

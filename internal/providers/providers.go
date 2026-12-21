@@ -260,8 +260,8 @@ func wgConf(priv, addr string, dns []string, pub, endpoint string) string {
 	return b.String()
 }
 
-// UnavailableReason is non-empty for a provider whose API is switched off
-// (Mullvad: mullvad_api=no); the assistant shows it instead of the form.
+// UnavailableReason is non-empty for a provider whose API MPVPN may not use
+// (the provider declined); the assistant shows it instead of the form.
 func UnavailableReason(id string) string {
 	if u, ok := All[id].(interface{ Unavailable() string }); ok {
 		return u.Unavailable()

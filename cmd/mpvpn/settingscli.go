@@ -23,7 +23,6 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 //	mpvpn-pro -get
 //	mpvpn-pro -set deadman_days=7 -set paranoid=yes -set paranoid_interval=6h
 //	mpvpn-pro -paranoid-new-key
-//	mpvpn-pro -set rw_h3_dns_token=…   (DNS API token, stored encrypted)
 //
 // Values are checked like in the web UI, stored in the admin database and the
 // running service is told (SIGHUP) to apply them live.
@@ -56,22 +55,6 @@ func runSettingsCLI(cfgPath string, sets []string, get, newKey bool) int {
 	for _, kv := range sets {
 		k, v, ok := strings.Cut(kv, "=")
 		k = strings.TrimSpace(k)
-		if ok && k == h3TokenName {
-			// API token of the DNS provider: an encrypted secret, never a
-			// plain setting ("none" deletes it).
-			v = strings.TrimSpace(v)
-			if v == "none" {
-				v = ""
-			}
-			if err := db.SetSecret(h3TokenName, v); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			_ = db.LogAudit("update", "setting", k, "DNS API token changed from the shell")
-			fmt.Println(k + "=(stored encrypted)")
-			changed = true
-			continue
-		}
 		known := false
 		for _, s := range config.SettingKeys {
 			known = known || s == k

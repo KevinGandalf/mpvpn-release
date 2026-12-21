@@ -153,9 +153,7 @@ func loadOrCreateSelfSigned(certFile, keyFile string) (tls.Certificate, error) {
 	if c, err := tls.LoadX509KeyPair(certFile, keyFile); err == nil {
 		return c, nil
 	}
-	// neutral: no product name, host name or LAN addresses in a certificate
-	// that every visitor of the relay sees
-	cert, certPEM, keyPEM, err := tlsutil.GenerateNeutral("localhost")
+	cert, certPEM, keyPEM, err := tlsutil.GenerateSelfSigned()
 	if err != nil {
 		return tls.Certificate{}, err
 	}

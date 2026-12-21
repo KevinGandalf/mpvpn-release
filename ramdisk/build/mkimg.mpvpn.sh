@@ -25,6 +25,12 @@
 # package's own OpenRC service stays off. MPVPN_WITH_TAILSCALE=no leaves it
 # out (about 30 MB less in RAM).
 : "${MPVPN_WITH_TAILSCALE:=yes}"
+# Provider clients as uplinks (docs/fremd-client.md): the clients themselves
+# are not in the image (non-free, installed by the admin below
+# /etc/mpvpn/fremd/bin); glibc clients such as NordVPN's need gcompat and
+# these libraries (all Alpine main, about 4 MB). MPVPN_WITH_FREMD=no leaves
+# them out (AdGuard's static client still works).
+: "${MPVPN_WITH_FREMD:=yes}"
 # NIC firmware; Intel e1000e/igb/ixgbe, virtio, ... need none.
 : "${MPVPN_FIRMWARE:=linux-firmware-rtl_nic linux-firmware-bnx2}"
 
@@ -40,6 +46,9 @@ if [ "$MPVPN_WITH_SSH" = yes ]; then
 fi
 if [ "$MPVPN_WITH_TAILSCALE" = yes ]; then
 	MPVPN_PACKAGES="$MPVPN_PACKAGES tailscale"
+fi
+if [ "$MPVPN_WITH_FREMD" = yes ]; then
+	MPVPN_PACKAGES="$MPVPN_PACKAGES gcompat libgcc libidn2 libnl3 sqlite-libs libxslt"
 fi
 
 # Kernel command line: IPv6 off in the kernel (in addition to the sysctl file

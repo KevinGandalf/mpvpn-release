@@ -24,7 +24,7 @@ type providerInfo struct {
 	Stored       []string          `json:"stored,omitempty"` // fields that hold a value (never the values of secrets)
 	Protocols    []string          `json:"protocols"`        // what the provider offers and the license allows
 	RefreshHours int               `json:"refresh_hours"`
-	Unavailable  string            `json:"unavailable,omitempty"` // the provider is switched off (Mullvad: setting mullvad_api=no)
+	Unavailable  string            `json:"unavailable,omitempty"` // the provider declined API use through MPVPN
 }
 
 type managedInfo struct {

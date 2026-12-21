@@ -114,6 +114,7 @@ var fw struct {
 	kill     bool
 	ttl      int // IPv4 TTL to normalise outbound packets to (0 = off)
 	tailnet  TailnetFirewall
+	clients  []string // host veths of the client uplinks' namespaces (fremd.go)
 }
 
 // SetNormalizeTTL sets the fixed outbound IPv4 TTL (0 disables it) and, when
@@ -271,6 +272,9 @@ func firewallRulesetTTL(tunName string, killSwitch bool, g InputGuard, ttl int) 
 }
 
 func firewallRulesetFull(tunName string, killSwitch bool, g InputGuard, ttl int, ts TailnetFirewall) string {
+	fw.mu.Lock()
+	cl := append([]string(nil), fw.clients...)
+	fw.mu.Unlock()
 	var b strings.Builder
 	b.WriteString("# MPVPN firewall - written by mpvpn-pro, loaded at boot by mpvpn-firewall.\n")
 	b.WriteString("add table inet mpvpn_ipv6\ndelete table inet mpvpn_ipv6\n")
@@ -297,6 +301,7 @@ func firewallRulesetFull(tunName string, killSwitch bool, g InputGuard, ttl int,
 	b.WriteString("add table inet mpvpn\ndelete table inet mpvpn\n")
 	if killSwitch {
 		tsOut, tsFwd := tailnetKillSwitch(ts)
+		tsFwd += clientKillSwitch(cl)
 		fmt.Fprintf(&b, `table inet mpvpn {
 	set local4 { type ipv4_addr; flags interval; elements = { %s } }
 	chain output {
@@ -319,6 +324,7 @@ func firewallRulesetFull(tunName string, killSwitch bool, g InputGuard, ttl int,
 	}
 	b.WriteString(guardRulesetTS(tunName, g, ts))
 	b.WriteString(tailnetRuleset(ts, tunName))
+	b.WriteString(clientRuleset(cl))
 	return b.String()
 }
 

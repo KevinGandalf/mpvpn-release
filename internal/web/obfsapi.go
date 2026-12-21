@@ -26,6 +26,9 @@ func uplinkType(conf string) string {
 	if uplink.IsTailscale(conf) {
 		return "tailscale"
 	}
+	if uplink.IsClient(conf) {
+		return "client"
+	}
 	if uplink.IsProxy(conf) {
 		return "socks5"
 	}
