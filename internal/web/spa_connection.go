@@ -212,8 +212,10 @@ function fcLoginHTML(name,l){if(!l||!l.state)return '';
   if(l.state==='done')return '<span class="badge ok">'+t('fcLoginDone')+'</span>';
   if(l.state==='failed')return '<span class="err">'+t('fcLoginFail')+' '+esc(l.error||'')+'</span> <button class="btn btn-sm" onclick="fcLogin(\''+esc(name)+'\')">'+t('fcLogin')+'</button>';
   return ''}
-function fcCard(u,dts){const fc=dts.client||{};let h=stat(t('cnFcPreset'),esc(dts.preset+(dts.protocol?' · '+dts.protocol:'')+(dts.location?' · '+dts.location:'')))+stat(t('fcRunning'),fc.running?(fc.connected?t('fcConnected'):'<span class="badge warn">'+t('fcNotConnected')+'</span>'):'<span class="badge warn">'+t('fcStopped')+'</span>');
-  const ex=dts.exit;if(ex&&ex.ip)h+=stat(t('fcExit'),esc(ex.ip)+(ex.city||ex.country?' · '+esc([ex.city,ex.country].filter(Boolean).join(', ')):''));
+// statH: a stat row whose value is HTML (stat escapes its value)
+function statH(k,html){return '<div class="stat"><span>'+k+'</span><span>'+html+'</span></div>'}
+function fcCard(u,dts){const fc=dts.client||{};let h=stat(t('cnFcPreset'),dts.preset+(dts.protocol?' · '+dts.protocol:'')+(dts.location?' · '+dts.location:''))+statH(t('fcRunning'),fc.running?(fc.connected?esc(t('fcConnected')):'<span class="badge warn">'+esc(t('fcNotConnected'))+'</span>'):'<span class="badge warn">'+esc(t('fcStopped'))+'</span>');
+  const ex=dts.exit;if(ex&&ex.ip)h+=stat(t('fcExit'),ex.ip+(ex.city||ex.country?' · '+[ex.city,ex.country].filter(Boolean).join(', '):''));
   if(fc.error&&!u.healthy)h+='<p class="err small">'+esc(fc.error)+'</p>';
   const l=fc.login||FC_LOGIN[u.name];
   if(fc.can_login&&(l&&l.state&&l.state!=='done'||fc.needs_login||!u.healthy)){h+='<p class="small" id="fcl-'+esc(u.name)+'">';

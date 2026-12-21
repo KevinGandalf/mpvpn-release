@@ -227,7 +227,7 @@ function load(file, url, routes, lang = 'de') {
     { const bb = d.getElementById('build-badge'); ok(bb && !bb.hidden && /MPVPN 2026\.11\.30\.2 · abc1234 · 30\.11\.2026/.test(bb.textContent) && /releases\/tag\/v2026\.11\.30\.2$/.test(bb.href) && bb.rel.includes('noopener'), 'build badge: version, commit, date, release link ' + (bb && bb.textContent)); }
     ok(/Selbstheilungen/.test((w.showTab('dashboard'), await tick(150), d.getElementById('app').textContent)), 'spa: dashboard shows self-heals');
     { const cards = [...d.querySelectorAll('#app .card')]; const ag = cards.find(h => /ag-de/.test(h.textContent)); const ss = cards.find(h => /ss-fra/.test(h.textContent));
-      ok(ag && /Nicht angemeldet/.test(ag.textContent) && ag.querySelector('#fcl-ag-de button') && ss && /185\.1\.2\.3 · Frankfurt, DE/.test(ss.textContent) && !ss.querySelector('button'), 'dashboard: provider client shows login button and exit IP');
+      ok(ag && /Nicht angemeldet/.test(ag.textContent) && !/<span/.test(ag.textContent) && ag.querySelector('.badge.warn') && /gestoppt/.test(ag.querySelector('.badge.warn').textContent) && ag.querySelector('#fcl-ag-de button') && ss && /185\.1\.2\.3 · Frankfurt, DE/.test(ss.textContent) && !ss.querySelector('button'), 'dashboard: provider client shows login button and exit IP');
       await w.fcLogin('ag-de'); await tick(20);
       const a = d.querySelector('#fcl-ag-de a'); ok(a && a.href === 'https://auth.adguard.example/device?code=AB12' && a.target === '_blank' && /noopener/.test(a.rel), 'dashboard: login link from the client shown'); }
     { const tx = d.getElementById('app').textContent; ok(/Top-Domains/.test(tx) && /netflix\.com/.test(tx) && /direct 12/.test(tx), 'spa: dashboard shows top domains with their paths'); }

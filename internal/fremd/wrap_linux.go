@@ -48,9 +48,20 @@ func wrap(spec string) error {
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_SLAVE, ""); err != nil {
 		return fmt.Errorf("make / slave: %w", err)
 	}
-	for _, b := range s.Binds {
-		if err := bindMount(b.Src, b.Dst); err != nil {
-			return err
+	// open every source before the first mount: a source below /run
+	// (RunDir) is hidden once the client's own /run is mounted
+	srcs := make([]string, len(s.Binds))
+	for i, b := range s.Binds {
+		fd, err := unix.Open(b.Src, unix.O_PATH|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return fmt.Errorf("bind %s: %w", b.Src, err)
+		}
+		defer unix.Close(fd)
+		srcs[i] = fmt.Sprintf("/proc/self/fd/%d", fd)
+	}
+	for i, b := range s.Binds {
+		if err := bindMount(srcs[i], b.Dst); err != nil {
+			return fmt.Errorf("%w (source %s)", err, b.Src)
 		}
 	}
 	env := make([]string, 0, len(os.Environ()))

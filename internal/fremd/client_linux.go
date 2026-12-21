@@ -303,9 +303,12 @@ func (i *Instance) supervise() {
 		if time.Since(started) > 2*time.Minute {
 			backoff = 2 * time.Second
 		}
-		last := i.lastLines(5)
+		last, l := i.lastLines(5), i.lastLines(1)
 		i.mu.Lock()
 		i.lastErr = fmt.Sprintf("client ended: %v", err)
+		if l != "" {
+			i.lastErr += ": " + l // the client's (or the wrapper's) last words
+		}
 		if i.plan.LoginNeeded != "" && strings.Contains(strings.ToLower(last), i.plan.LoginNeeded) {
 			i.needLogin = true
 			i.lastErr = "not logged in – log in in the admin UI (Anmelden)"

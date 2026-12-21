@@ -109,7 +109,8 @@ func needRoot(t *testing.T) {
 func TestClientNamespace(t *testing.T) {
 	needRoot(t)
 	tmp := t.TempDir()
-	BinDir, DataDir, RunDir = filepath.Join(tmp, "bin"), filepath.Join(tmp, "data"), filepath.Join(tmp, "run")
+	// RunDir below /run, as in production: the client's /run hides it
+	BinDir, DataDir, RunDir = filepath.Join(tmp, "bin"), filepath.Join(tmp, "data"), testRunDir(t)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -283,6 +284,15 @@ func TestClientLogin(t *testing.T) {
 	if st := inst.Status(); st.NeedsLogin || st.Error != "" {
 		t.Fatalf("status after login %+v", st)
 	}
+}
+
+func testRunDir(t *testing.T) string {
+	d, err := os.MkdirTemp("/run", "mpvpn-fremd-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
 }
 
 type dialerFunc func(ctx context.Context, network, addr string) (net.Conn, error)
