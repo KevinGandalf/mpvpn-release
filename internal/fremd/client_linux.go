@@ -119,9 +119,10 @@ func Start(name string, c *Config, resolvers []netip.Addr, onNS func(*Namespace)
 		return nil, fmt.Errorf("client uplink %s: %w", name, err)
 	}
 	i := &Instance{name: name, cfg: c, plan: p, ns: ns, run: run, stop: make(chan struct{}), done: make(chan struct{})}
+	// /run first: /etc/resolv.conf may be a link into /run (systemd-resolved)
 	i.binds = append([]Bind{
-		{Src: filepath.Join(run, "resolv.conf"), Dst: "/etc/resolv.conf"},
 		{Src: filepath.Join(run, "run"), Dst: "/run"},
+		{Src: filepath.Join(run, "resolv.conf"), Dst: "/etc/resolv.conf"},
 	}, p.Binds...)
 	spec, _ := json.Marshal(runSpec{NS: ns.Name, Binds: i.binds, Env: p.Env, Path: p.Path})
 	_ = os.WriteFile(filepath.Join(run, "spec.json"), spec, 0o600)

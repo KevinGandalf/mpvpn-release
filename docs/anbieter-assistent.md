@@ -1,6 +1,6 @@
 # Anbieter-Assistent
 
-> Stand 17.11.2026. Uplinks direkt beim VPN-Anbieter anlegen – anmelden, Land, Stadt, Protokoll und Server wählen, fertig. Keine Skripte: Die Anbieter-APIs sind in Go eingebaut (`internal/providers`).
+> Stand 21.12.2026. Uplinks direkt beim VPN-Anbieter anlegen – anmelden, Land, Stadt, Protokoll und Server wählen, fertig. Keine Skripte: Die Anbieter-APIs sind in Go eingebaut (`internal/providers`).
 
 Teil des Webinterfaces. Die Shell-Befehle laufen auch ohne Webinterface, brauchen aber die Admin-Datenbank.
 
@@ -45,7 +45,13 @@ Bei Mullvad, IVPN und AzireVPN meldet MPVPN **einen** WireGuard-Schlüssel für 
 
 ## Mullvad
 
-> **Stand 20.11.2026:** Mullvad hat einer Nutzung seiner API über MPVPN nicht zugestimmt. Der Assistent zeigt für Mullvad nur diesen Hinweis; MPVPN ruft keine Mullvad-API mehr auf (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste – Sperre `MullvadAPIAllowed` in `internal/providers/mullvad.go`, der Code bleibt erhalten). Mullvad-WireGuard funktioniert weiter: bestehende Uplinks laufen, neue Konfigurationen erzeugt der Nutzer bei Mullvad selbst und importiert sie unter **Verbindung**.
+> **Stand 21.12.2026:** Mullvad ist im Assistenten wieder aktiv (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste). Mullvad hatte einer Nutzung seiner API über MPVPN am 20.11.2026 nicht zugestimmt; MPVPN nutzt sie trotzdem, so wie Mullvads eigenes `mullvad-wg.sh`. Abschaltbar ist das jederzeit und sofort wirksam:
+>
+> - Webinterface: Einstellungen → Routing → „Mullvad im Anbieter-Assistenten“
+> - Shell: `mpvpn-pro -set mullvad_api=no` (wieder an: `=yes`; leer = Wert aus der Konfigurationsdatei)
+> - Konfigurationsdatei: `mullvad_api: false` (Standard `true`)
+>
+> Ausgeschaltet zeigt der Assistent für Mullvad nur einen Hinweis und ruft keine Mullvad-API auf. Mullvad-WireGuard läuft in beiden Fällen: bestehende Uplinks und unter **Verbindung** importierte Konfigurationen brauchen die API nicht.
 
 - **Zugang:** die 16-stellige Kontonummer (Leerzeichen egal). Wie [mullvad-wg.sh](https://github.com/mullvad/mullvad-wg.sh) (nachgebaut, nicht kopiert – das Skript ist GPLv2): `POST api.mullvad.net/wg` mit Kontonummer und öffentlichem Schlüssel → Tunnel-Adresse aus 10.64.0.0/10. Höchstens 5 Geräte je Konto; ist das Konto voll, meldet Mullvad das und man entfernt ein Gerät im Konto.
 - Relays aus der öffentlichen Liste `api.mullvad.net/public/relays/wireguard/v1/` (Länder, Städte, Server-Schlüssel). Profil: DNS `10.64.0.1`, Port 51820.

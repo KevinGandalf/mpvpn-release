@@ -578,18 +578,27 @@ func airClientCert(t *testing.T) string {
 	return "<cert>\n" + string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})) + "</cert>\n<key>\n" + string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd})) + "</key>\n"
 }
 
-// mullvadAllowedForTest lifts the API gate for one test: the assistant code
-// stays tested although Mullvad declined its use through MPVPN.
+// mullvadAllowedForTest makes sure the API switch is on for one test.
 func mullvadAllowedForTest(t *testing.T) {
-	old := MullvadAPIAllowed
-	MullvadAPIAllowed = true
-	t.Cleanup(func() { MullvadAPIAllowed = old })
+	old := MullvadAPIAllowed()
+	SetMullvadAPI(true)
+	t.Cleanup(func() { SetMullvadAPI(old) })
 }
 
-// TestMullvadDeclined: by default no Mullvad API call happens – relay list,
-// account check, config and SOCKS5 list are refused with the reason, and the
-// provider reports it for the assistant.
-func TestMullvadDeclined(t *testing.T) {
+// TestMullvadAPIDefaultOn: the Mullvad assistant is available by default.
+func TestMullvadAPIDefaultOn(t *testing.T) {
+	if !MullvadAPIAllowed() || UnavailableReason("mullvad") != "" {
+		t.Fatal("Mullvad API should be on by default")
+	}
+}
+
+// TestMullvadSwitchOff: with mullvad_api=no no Mullvad API call happens –
+// relay list, account check, config and SOCKS5 list are refused with the
+// reason, and the provider reports it for the assistant.
+func TestMullvadSwitchOff(t *testing.T) {
+	old := MullvadAPIAllowed()
+	SetMullvadAPI(false)
+	t.Cleanup(func() { SetMullvadAPI(old) })
 	calls := 0
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls++ }))
 	t.Cleanup(s.Close)
@@ -598,19 +607,19 @@ func TestMullvadDeclined(t *testing.T) {
 	t.Cleanup(func() { MullvadRelays, MullvadWG = oldR, oldW })
 	m := &mullvad{}
 	ctx := context.Background()
-	if _, err := m.Locations(ctx); !errors.Is(err, ErrMullvadDeclined) {
+	if _, err := m.Locations(ctx); !errors.Is(err, ErrMullvadOff) {
 		t.Fatalf("locations: %v", err)
 	}
-	if _, err := m.Servers(ctx, "DE", "", ProtoWireGuard, 3); !errors.Is(err, ErrMullvadDeclined) {
+	if _, err := m.Servers(ctx, "DE", "", ProtoWireGuard, 3); !errors.Is(err, ErrMullvadOff) {
 		t.Fatalf("servers: %v", err)
 	}
-	if _, err := m.CheckAccount(ctx, Account{"account": "1234567890123456"}); !errors.Is(err, ErrMullvadDeclined) {
+	if _, err := m.CheckAccount(ctx, Account{"account": "1234567890123456"}); !errors.Is(err, ErrMullvadOff) {
 		t.Fatalf("account: %v", err)
 	}
-	if _, err := m.Config(ctx, Account{"account": "1234567890123456", "_wgkey": "k", "_addr": "10.64.0.2/32"}, Server{Host: "de-fra-wg-001"}, ""); !errors.Is(err, ErrMullvadDeclined) {
+	if _, err := m.Config(ctx, Account{"account": "1234567890123456", "_wgkey": "k", "_addr": "10.64.0.2/32"}, Server{Host: "de-fra-wg-001"}, ""); !errors.Is(err, ErrMullvadOff) {
 		t.Fatalf("config: %v", err)
 	}
-	if _, err := SOCKSRelays(ctx, "DE", ""); !errors.Is(err, ErrMullvadDeclined) {
+	if _, err := SOCKSRelays(ctx, "DE", ""); !errors.Is(err, ErrMullvadOff) {
 		t.Fatalf("socks: %v", err)
 	}
 	if calls != 0 {

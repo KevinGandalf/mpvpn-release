@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,29 +43,42 @@ func (*mullvad) RefreshEvery() time.Duration { return 0 }
 func (*mullvad) Protocols() []string         { return []string{ProtoWireGuard} }
 func (*mullvad) SharedKey() bool             { return true }
 
-// Mullvad has not agreed to the use of its API through MPVPN (reply of
-// 20.11.2026). The assistant code stays, but every call to Mullvad's API –
-// relay list, key registration, multihop, SOCKS5 list – is refused while
-// MullvadAPIAllowed is false. WireGuard uplinks with Mullvad keep working:
-// a running tunnel or an imported .conf needs no API call.
-var MullvadAPIAllowed = false
+// Mullvad's API (relay list, key registration, multihop, SOCKS5 list) can
+// be switched off: mullvad_api in the config, or -set mullvad_api=no
+// (docs/anbieter-assistent.md). Default on. Mullvad did not agree to the use
+// of its API through MPVPN (reply of 20.11.2026); from 20.12.2026 the
+// assistant uses it anyway, as its own app and mullvad-wg.sh do, and the
+// switch turns it off at once should that be needed. WireGuard uplinks with
+// Mullvad work either way: a running tunnel or an imported .conf needs no
+// API call.
+var mullvadAPI atomic.Bool
 
-// ErrMullvadDeclined is returned instead of any Mullvad API call.
-var ErrMullvadDeclined = errors.New("Mullvad has not agreed to the use of its API through MPVPN")
+func init() { mullvadAPI.Store(true) }
+
+// SetMullvadAPI switches the use of Mullvad's API on or off (setting
+// mullvad_api).
+func SetMullvadAPI(on bool) { mullvadAPI.Store(on) }
+
+// MullvadAPIAllowed reports whether the assistant may call Mullvad's API.
+func MullvadAPIAllowed() bool { return mullvadAPI.Load() }
+
+// ErrMullvadOff is returned instead of any Mullvad API call while the
+// switch is off.
+var ErrMullvadOff = errors.New("Mullvad API switched off (setting mullvad_api=no)")
 
 // Unavailable is shown in the provider list instead of the assistant.
 func (*mullvad) Unavailable() string {
-	if MullvadAPIAllowed {
+	if MullvadAPIAllowed() {
 		return ""
 	}
-	return ErrMullvadDeclined.Error()
+	return ErrMullvadOff.Error()
 }
 
 func mullvadGate() error {
-	if MullvadAPIAllowed {
+	if MullvadAPIAllowed() {
 		return nil
 	}
-	return ErrMullvadDeclined
+	return ErrMullvadOff
 }
 
 // mullvadRelay is one WireGuard relay of the public list.

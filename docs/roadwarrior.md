@@ -80,7 +80,7 @@ Normales WireGuard ist verschlüsselt und für Portscanner stumm, per DPI aber a
 
 **Apps:** sing-box (iOS, Android, macOS, Windows, Linux), Shadowrocket und Stash (iOS), Hiddify, v2rayNG/NekoBox (Android), die offizielle Hysteria-App. Link oder QR-Code importieren (`hysteria2://passwort@host:443/?sni=…#Name`). Die WireGuard-App kann das nicht – dafür bleibt der normale Zugang.
 
-**Router:** UDP **und** TCP 443 an die Box weiterleiten (TCP für die Webseite und die Let's-Encrypt-Prüfung). Steht schon ein Webserver auf 443, einen anderen Port wählen (dann sieht es weniger nach Webseite aus).
+**Router:** UDP **und** TCP 443 an die Box weiterleiten (TCP für die Webseite und die Let's-Encrypt-Prüfung per TLS-ALPN). Steht schon ein Webserver auf 443, einen anderen Port wählen (dann sieht es weniger nach Webseite aus) und das Zertifikat per HTTP oder DNS prüfen lassen (siehe unten).
 
 Einrichten: Einstellungen → Fernzugang → Zugang für unterwegs → **Tarnung als HTTPS**: an, Domain, Webseite, Speichern. Neue Geräte zeigen dann neben dem WireGuard-QR-Code auch den HTTP/3-QR-Code; bestehende Geräte über „Neuen HTTP/3-Link erzeugen“.
 
@@ -99,10 +99,69 @@ roadwarrior:
     port: 443            # UDP (QUIC) und TCP (HTTPS)
     domain: ""           # Let's-Encrypt-Name; leer = selbst signiert
     masquerade: ""       # leer = eingebaute Seite, https://… = durchreichen, /pfad = Verzeichnis
-    https: true          # Webseite auch über TCP (für Let's Encrypt nötig)
+    https: true          # Webseite auch über TCP (für TLS-ALPN nötig)
+    acme: ""             # tls-alpn | http | dns; leer = tls-alpn auf 443, sonst http
+    email: ""            # optional, für Ablauf-Hinweise von Let's Encrypt
+    staging: false       # Testzertifikate (zum Ausprobieren)
+    dns_provider: ""     # bei acme: dns – cloudflare | desec | duckdns | hook
+    dns_token_file: ""   # Datei mit dem API-Token (oder verschlüsselt: -set rw_h3_dns_token=…)
+    dns_hook: ""         # Skript für dns_provider: hook
+    cert_file: ""        # eigenes Zertifikat (z. B. von certbot) statt Let's Encrypt
+    key_file: ""
+    error_page: ""       # eigene Fehlerseite (HTML); leer = wie nginx
+    server_header: ""    # leer = nginx, "-" = keine Server-Kopfzeile
 ```
 
-Einstellungen: `rw_h3`, `rw_h3_port`, `rw_h3_domain` (`none` = leer), `rw_h3_masquerade` (`builtin` = leer), `rw_h3_https`. API: `POST /api/roadwarrior/h3link` (`{"name"}` → Link + QR). Zertifikate und ACME-Konto liegen unter `<Statusverzeichnis>/h3`. Die Firewall markiert eingehende Verbindungen auf UDP/TCP 443, damit die Antworten über das WAN statt in den Tunnel gehen.
+Einstellungen: `rw_h3`, `rw_h3_port`, `rw_h3_domain` (`none` = leer), `rw_h3_masquerade` (`builtin` = leer), `rw_h3_https`, `rw_h3_acme` (`auto`), `rw_h3_email`, `rw_h3_staging`, `rw_h3_dns`, `rw_h3_dns_hook`, `rw_h3_cert`, `rw_h3_key`, `rw_h3_error_page` (Pfade: `none` = leer), `rw_h3_server` (`nginx` = Standard, `-` = keine); dazu das Geheimnis `rw_h3_dns_token` (nur schreibbar, verschlüsselt gespeichert, `none` löscht). API: `POST /api/roadwarrior/h3link` (`{"name"}` → Link + QR). Zertifikate und ACME-Konto liegen unter `<Statusverzeichnis>/h3`. Die Firewall markiert eingehende Verbindungen auf UDP/TCP 443 (bei der HTTP-Prüfung auch TCP 80), damit die Antworten über das WAN statt in den Tunnel gehen.
+
+### Echtes Zertifikat (Let's Encrypt)
+
+Voraussetzung: ein Name, der auf die öffentliche Adresse zeigt (DynDNS, z. B. `home.example.org` oder `meinebox.duckdns.org`), eingetragen als **Domain**. Die Box holt das Zertifikat beim Start selbst, zeigt Aussteller und Ablaufdatum an (Webinterface und `-rw-list`) und erneuert es rechtzeitig (30 Tage vor Ablauf). Schlägt es fehl, steht der Grund im Status, und die Box versucht es mit wachsendem Abstand erneut (5 Minuten bis 1 Stunde); bis zum ersten Zertifikat kommen keine TLS-Verbindungen zustande.
+
+Wie Let's Encrypt prüft, dass dir der Name gehört (**Prüfung durch Let's Encrypt** bzw. `rw_h3_acme`):
+
+| Prüfweg | Was offen sein muss | Wann |
+|---|---|---|
+| `tls-alpn` | TCP 443 → Box | Standard, wenn der Zugang auf Port 443 läuft |
+| `http` | TCP 80 → Box | anderer Port als 443 oder TCP 443 belegt; die Box beantwortet auf Port 80 nur die Prüfung und leitet sonst auf https um |
+| `dns` | **nichts** | hinter **CGNAT/DS-Lite**, ohne TCP-Weiterleitung, oder wenn nur UDP 443 offen sein soll |
+
+**DNS-Prüfung:** Die Box legt den TXT-Eintrag `_acme-challenge.<domain>` selbst an und entfernt ihn danach. Unterstützt:
+
+- **Cloudflare** – API-Token mit Recht „Zone → DNS → Bearbeiten“ für die Zone.
+- **deSEC** (`desec.io`, kostenlos, auch DynDNS unter `dedyn.io`) – Token aus dem Konto.
+- **DuckDNS** (`*.duckdns.org`) – der Konto-Token.
+- **Eigenes Skript** (`hook`) für jeden anderen Anbieter: wird als `skript present _acme-challenge.<domain> <wert>` und `skript cleanup …` aufgerufen; Exit-Code 0 = ok.
+
+```sh
+# DynDNS bei deSEC, nichts am Router freigeben außer UDP 443:
+mpvpn-pro -set rw_h3_domain=meinebox.dedyn.io -set rw_h3_acme=dns -set rw_h3_dns=desec
+mpvpn-pro -set rw_h3_dns_token=DEIN_TOKEN      # verschlüsselt gespeichert, nie wieder angezeigt
+mpvpn-pro -set rw_h3_email=ich@example.org     # optional
+mpvpn-pro -rw-list                             # zeigt: certificate: letsencrypt (dns), …, valid until …
+
+# Zum Ausprobieren erst mit Testzertifikaten (keine Limits), danach wieder aus:
+mpvpn-pro -set rw_h3_staging=yes
+mpvpn-pro -set rw_h3_staging=no
+
+# Eigenes Zertifikat (z. B. von certbot auf einem anderen Rechner); wird bei Änderung neu geladen:
+mpvpn-pro -set rw_h3_cert=/etc/ssl/fullchain.pem -set rw_h3_key=/etc/ssl/privkey.pem
+```
+
+Nach einem Wechsel auf das echte Zertifikat die HTTP/3-Links der Geräte **neu erzeugen** – die alten tragen den Pin des selbst signierten Zertifikats.
+
+### Keine Spuren von MPVPN
+
+Wer die Adresse im Browser öffnet, scannt oder sich mit falschem Passwort anzumelden versucht, sieht eine gewöhnliche nginx-Webseite:
+
+- **Eingebaute Seite** = die Standardseite „Welcome to nginx!“, Kopfzeile `Server: nginx`; andere Methoden als GET/HEAD → 405 wie bei nginx.
+- **Fehlerseiten** (404, 405, 502 …) im nginx-Stil – oder deine **eigene Fehlerseite**: eine HTML-Datei (`rw_h3_error_page`), `{{status}}` wird durch den Code ersetzt. Gilt für die eingebaute Seite und für ein Verzeichnis; bei einer durchgereichten Webseite kommen deren eigene Fehlerseiten, nur wenn sie nicht erreichbar ist, die eigene 502.
+- **Verzeichnis als Webseite:** keine Verzeichnislisten, Verzeichnisse ohne `index.html` → 404.
+- **Server-Kopfzeile** frei wählbar (`rw_h3_server`, z. B. `Apache`, oder `-` für keine).
+- **Anmeldung:** ein falsches Passwort wird genau wie eine normale Anfrage an die Webseite beantwortet – nicht von „kein Passwort“ unterscheidbar.
+- **Zertifikat:** das echte von Let's Encrypt; das selbst signierte enthält nur den öffentlichen Namen (kein „MPVPN“, kein Hostname, keine LAN-Adressen, zufälliges Ausstellungsdatum). Ältere selbst signierte Zertifikate mit solchen Angaben werden beim Start automatisch ersetzt (dann Links neu erzeugen). Dasselbe gilt für neu erzeugte Zertifikate des Obfuscation-Relays.
+
+Was bleibt: Wer sehr genau hinsieht, kann am TLS- und QUIC-Verhalten erkennen, dass ein Go-Programm antwortet (wie bei Caddy oder anderen Go-Webservern) – nicht aber, dass es MPVPN ist.
 
 Grenzen: Netze, die UDP/QUIC ganz sperren, lassen nur noch TCP 443 durch – dort gibt es bisher nur die Webseite, keinen Tunnel (Ausweichweg über TCP ist ein offener Roadmap-Punkt). Für Laptops gibt es zusätzlich `mpvpn-obfs` ([obfuscation-mac.md](obfuscation-mac.md)).
 
@@ -114,4 +173,6 @@ Grenzen: Netze, die UDP/QUIC ganz sperren, lassen nur noch TCP 443 durch – dor
 - UI-Test: Karte, Hinweis ohne Capture, Speichern, Gerät mit QR, PSK und Download, entfernen.
 - `internal/hy2`: Varint, TCP-Anfrage, UDP-Fragmente (auch ungeordnet); Ende zu Ende mit eigenem Client: Webseite über HTTPS (mit Alt-Svc) und HTTP/3, falsches Passwort sieht nur die Webseite, TCP vor der Anmeldung wird nicht weitergeleitet, Anmeldung (233), TCP-Echo, LAN-Ziel abgewiesen, UDP-Echo mit 3000 Bytes (fragmentiert in beide Richtungen).
 - Interop (20.12.2026) mit dem offiziellen Client `github.com/apernet/hysteria/core/v2` v2.14.1: Anmeldung, TCP-Echo, UDP 3000 Bytes fragmentiert – alles ok; falsches Passwort → „authentication error, HTTP 404“ (also nur die Webseite). Manuell: `HY2_INTEROP=1 go test -run TestRunServer ./internal/hy2`.
+- `internal/hy2` Tarnung: keine Antwort (eingebaute Seite, Verzeichnis mit eigener Fehlerseite, falsches Passwort über HTTP/3) enthält „mpvpn“, „hysteria“, Go-Fehlertexte oder den Hostnamen; Fehler im nginx-Stil, keine Verzeichnisliste, POST → 405; das selbst signierte Zertifikat enthält nur den Namen; alte Zertifikate werden ersetzt.
+- Let's Encrypt gegen den ACME-Testserver Pebble (21.12.2026): TLS-ALPN, HTTP und DNS (über ein Hook-Skript) stellen jeweils ein Zertifikat aus. Manuell: `HY2_PEBBLE=<pebble-bin> HY2_PEBBLE_SRC=<pebble-quelle> go test -run ACMEPebble ./internal/hy2`.
 - Noch offen: Live-Test auf Alpine mit echtem Handy über Mobilfunk (WireGuard-App und sing-box).

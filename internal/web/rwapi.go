@@ -17,13 +17,18 @@ import (
 // Road-warrior access (own devices on the move, all traffic through the box):
 //
 //	GET    /api/roadwarrior                 settings, server and device status
-//	PUT    /api/roadwarrior                 settings (rw_wg, _port, _address, _endpoint, _mtu, _dns, _keepalive, _lan) – live
+//	PUT    /api/roadwarrior                 settings (rw_wg*, rw_h3*; rw_h3_dns_token is write-only, "none" deletes) – live
 //	POST   /api/roadwarrior/devices         {"name"} → new device: WireGuard file + QR code (shown once)
 //	DELETE /api/roadwarrior/devices?name=…  remove a device
 //	POST   /api/roadwarrior/h3link          {"name"} → new HTTP/3 password: hysteria2:// link + QR (shown once)
 
 var rwKeys = []string{"rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan",
-	"rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https"}
+	"rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https",
+	"rw_h3_acme", "rw_h3_email", "rw_h3_staging", "rw_h3_dns", "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page", "rw_h3_server"}
+
+// rwH3TokenName: the API token of the DNS provider (ACME dns-01), an
+// encrypted secret. Write-only: the UI only learns whether one is set.
+const rwH3TokenName = "rw_h3_dns_token"
 
 // HTTP3Access is the running HTTP/3 access (cmd/mpvpn).
 type HTTP3Access interface {
@@ -39,7 +44,7 @@ func (s *AdminServer) rwReady(w http.ResponseWriter) bool {
 	return true
 }
 
-func (s *AdminServer) rwSettings() (map[string]string, *config.Config) {
+func (s *AdminServer) rwSettings() (map[string]any, *config.Config) {
 	cur := config.Config{}
 	if s.running != nil {
 		cur = *s.running
@@ -49,7 +54,7 @@ func (s *AdminServer) rwSettings() (map[string]string, *config.Config) {
 			_ = config.ApplySetting(&cur, k, v)
 		}
 	}
-	out := map[string]string{}
+	out := map[string]any{}
 	for _, k := range rwKeys {
 		out[k] = config.SettingValue(&cur, k)
 	}
@@ -76,6 +81,10 @@ func (s *AdminServer) handleRW(w http.ResponseWriter, r *http.Request) {
 			}
 			ps.PSK = "" // never sent to the browser
 			st.Peers = append(st.Peers, ps)
+		}
+		set["rw_h3_dns_token"] = ""
+		if tok, _ := s.store.GetSecret(rwH3TokenName); tok != "" {
+			set["rw_h3_dns_token"] = "set"
 		}
 		out := map[string]any{"settings": set, "status": st, "capture": cur.TUN.CaptureDefault}
 		if s.h3 != nil {
@@ -104,6 +113,10 @@ func (s *AdminServer) handleRW(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if v := strings.TrimSpace(req[rwH3TokenName]); len(v) > 512 || strings.ContainsAny(v, " \t\r\n") {
+			jsonError(w, "rw_h3_dns_token: one line without spaces", http.StatusBadRequest)
+			return
+		}
 		// the two tunnel networks must not overlap
 		if rw, mg := probe.RoadWarrior.WithDefaults(), probe.Admin.ManagementWG.WithDefaults(); rw.Enabled && mg.Enabled {
 			if overlap(rw.Address, mg.Address) {
@@ -121,6 +134,16 @@ func (s *AdminServer) handleRW(w http.ResponseWriter, r *http.Request) {
 					jsonError(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
+			}
+		}
+		if v, ok := req[rwH3TokenName]; ok && strings.TrimSpace(v) != "" {
+			v = strings.TrimSpace(v)
+			if v == "none" {
+				v = ""
+			}
+			if err := s.store.SetSecret(rwH3TokenName, v); err != nil {
+				jsonError(w, err.Error(), http.StatusInternalServerError)
+				return
 			}
 		}
 		_ = s.store.LogAudit("update", "rw_wg", "settings", "road-warrior settings changed")

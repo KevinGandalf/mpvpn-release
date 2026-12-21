@@ -72,7 +72,17 @@ roadwarrior:
     port: 443                          # UDP (QUIC) + TCP (HTTPS) – forward both
     domain: ""                         # Let's Encrypt name; empty: self-signed (links carry the pin)
     masquerade: ""                     # empty: built-in page, https://… proxied, /dir static files
-    https: true                        # website over TCP too (needed for Let's Encrypt)
+    https: true                        # website over TCP too (needed for the tls-alpn check)
+    acme: ""                           # Let's Encrypt check: tls-alpn (TCP 443) | http (TCP 80) | dns (no open port, CGNAT)
+    email: ""                          # optional ACME contact
+    staging: false                     # Let's Encrypt test certificates
+    dns_provider: ""                   # acme: dns – cloudflare | desec | duckdns | hook
+    dns_token_file: ""                 # file with the API token (or encrypted: -set rw_h3_dns_token=…)
+    dns_hook: ""                       # script: present|cleanup _acme-challenge.<domain> <value>
+    cert_file: ""                      # own certificate instead of Let's Encrypt (reloaded on change)
+    key_file: ""
+    error_page: ""                     # own HTML error page ({{status}} = code); empty: nginx-style
+    server_header: ""                  # empty: nginx, "-": none
 
 logging:
   level: info
@@ -176,6 +186,11 @@ rotation:
 # whose server offers it (Mullvad: tunnel address 10.64.0.0/10 / DNS 10.64.0.1).
 # OpenVPN always offers X25519MLKEM768 first. Per uplink "pq: true" requires PQ.
 pq_auto: true
+
+# Provider assistant: may use Mullvad's API (relay list, key registration,
+# multihop, SOCKS5 list). false: only a note for Mullvad, no API calls;
+# existing Mullvad uplinks keep running. Shell: -set mullvad_api=no|yes.
+mullvad_api: true
 
 # VLANs (802.1Q, docs/vlan.md): MPVPN creates the interfaces on the LAN NIC
 # (switch port = trunk, VLANs tagged) and is gateway/DNS in each. Clients of a

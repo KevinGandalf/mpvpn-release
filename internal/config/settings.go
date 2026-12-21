@@ -55,6 +55,7 @@ var settingNeedsRestart = map[string]bool{
 	"rotation_unit":      false,
 	"rotation_groups":    false,
 	"pq_auto":            true,
+	"mullvad_api":        false,
 	"mgmt_wg":            false,
 	"mgmt_wg_port":       false,
 	"mgmt_wg_address":    false,
@@ -71,6 +72,15 @@ var settingNeedsRestart = map[string]bool{
 	"rw_h3_domain":       false,
 	"rw_h3_masquerade":   false,
 	"rw_h3_https":        false,
+	"rw_h3_acme":         false,
+	"rw_h3_email":        false,
+	"rw_h3_staging":      false,
+	"rw_h3_dns":          false,
+	"rw_h3_dns_hook":     false,
+	"rw_h3_cert":         false,
+	"rw_h3_key":          false,
+	"rw_h3_error_page":   false,
+	"rw_h3_server":       false,
 	"mgmt_wg_endpoint":   false,
 	"mgmt_wg_lan":        false,
 	"update_auto":        false,
@@ -101,7 +111,7 @@ var settingNeedsRestart = map[string]bool{
 var hostnameRE = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mullvad_api", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "rw_h3_acme", "rw_h3_email", "rw_h3_staging", "rw_h3_dns", "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page", "rw_h3_server", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -346,16 +356,69 @@ func ApplySetting(c *Config, key, val string) error {
 		} else {
 			c.RoadWarrior.LANAccess = val == "yes"
 		}
-	case "rw_h3", "rw_h3_https":
+	case "rw_h3", "rw_h3_https", "rw_h3_staging":
 		if val != "yes" && val != "no" {
 			return fmt.Errorf("%s: yes or no", key)
 		}
 		if key == "rw_h3" {
 			c.RoadWarrior.HTTP3.Enabled = val == "yes"
+		} else if key == "rw_h3_staging" {
+			c.RoadWarrior.HTTP3.Staging = val == "yes"
 		} else {
 			on := val == "yes"
 			c.RoadWarrior.HTTP3.HTTPS = &on
 		}
+	case "rw_h3_acme":
+		switch val {
+		case "auto":
+			val = ""
+		case "tls-alpn", "http", "dns":
+		default:
+			return fmt.Errorf("rw_h3_acme: auto, tls-alpn, http or dns")
+		}
+		c.RoadWarrior.HTTP3.ACME = val
+	case "rw_h3_email":
+		if val == "none" {
+			val = ""
+		}
+		if val != "" && (!strings.Contains(val, "@") || strings.ContainsAny(val, " \t\n<>,;")) {
+			return fmt.Errorf("rw_h3_email: an e-mail address (none = without)")
+		}
+		c.RoadWarrior.HTTP3.Email = val
+	case "rw_h3_dns":
+		switch val {
+		case "none":
+			val = ""
+		case "cloudflare", "desec", "duckdns", "hook":
+		default:
+			return fmt.Errorf("rw_h3_dns: cloudflare, desec, duckdns, hook or none")
+		}
+		c.RoadWarrior.HTTP3.DNSProvider = val
+	case "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page":
+		if val == "none" {
+			val = ""
+		}
+		if val != "" && (!strings.HasPrefix(val, "/") || strings.ContainsAny(val, " \t\n")) {
+			return fmt.Errorf("%s: an absolute path without spaces (none = off)", key)
+		}
+		switch key {
+		case "rw_h3_dns_hook":
+			c.RoadWarrior.HTTP3.DNSHook = val
+		case "rw_h3_cert":
+			c.RoadWarrior.HTTP3.CertFile = val
+		case "rw_h3_key":
+			c.RoadWarrior.HTTP3.KeyFile = val
+		default:
+			c.RoadWarrior.HTTP3.ErrorPage = val
+		}
+	case "rw_h3_server":
+		if val == "nginx" {
+			val = ""
+		}
+		if len(val) > 64 || strings.ContainsAny(val, "\r\n") {
+			return fmt.Errorf("rw_h3_server: at most 64 characters on one line (- = no header)")
+		}
+		c.RoadWarrior.HTTP3.ServerHeader = val
 	case "rw_h3_port":
 		n, err := strconv.Atoi(val)
 		if err != nil || n < 1 || n > 65535 {
@@ -429,6 +492,12 @@ func ApplySetting(c *Config, key, val string) error {
 		}
 		on := val == "yes"
 		c.PQAuto = &on
+	case "mullvad_api":
+		if val != "yes" && val != "no" {
+			return fmt.Errorf("mullvad_api: yes or no")
+		}
+		on := val == "yes"
+		c.MullvadAPI = &on
 	case "rotation_unit":
 		if val != "uplink" && val != "provider" {
 			return fmt.Errorf("rotation_unit: uplink or provider")
@@ -698,6 +767,33 @@ func SettingValue(c *Config, key string) string {
 		return c.RoadWarrior.HTTP3.Domain
 	case "rw_h3_masquerade":
 		return c.RoadWarrior.HTTP3.Masquerade
+	case "rw_h3_acme":
+		if c.RoadWarrior.HTTP3.ACME == "" {
+			return "auto"
+		}
+		return c.RoadWarrior.HTTP3.ACME
+	case "rw_h3_email":
+		return c.RoadWarrior.HTTP3.Email
+	case "rw_h3_staging":
+		if c.RoadWarrior.HTTP3.Staging {
+			return "yes"
+		}
+		return "no"
+	case "rw_h3_dns":
+		return c.RoadWarrior.HTTP3.DNSProvider
+	case "rw_h3_dns_hook":
+		return c.RoadWarrior.HTTP3.DNSHook
+	case "rw_h3_cert":
+		return c.RoadWarrior.HTTP3.CertFile
+	case "rw_h3_key":
+		return c.RoadWarrior.HTTP3.KeyFile
+	case "rw_h3_error_page":
+		return c.RoadWarrior.HTTP3.ErrorPage
+	case "rw_h3_server":
+		if c.RoadWarrior.HTTP3.ServerHeader == "" {
+			return "nginx"
+		}
+		return c.RoadWarrior.HTTP3.ServerHeader
 	case "rw_wg_port":
 		return strconv.Itoa(c.RoadWarrior.WithDefaults().Port)
 	case "rw_wg_address":
@@ -712,6 +808,11 @@ func SettingValue(c *Config, key string) string {
 		return strconv.Itoa(c.RoadWarrior.WithDefaults().Keepalive)
 	case "pq_auto":
 		if c.PQAutoOn() {
+			return "yes"
+		}
+		return "no"
+	case "mullvad_api":
+		if c.MullvadAPIOn() {
 			return "yes"
 		}
 		return "no"

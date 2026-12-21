@@ -41,10 +41,14 @@ type Config struct {
 	// PQAuto: negotiate the post-quantum key automatically on WireGuard
 	// uplinks whose server offers it (Mullvad), without the per-uplink
 	// switch. Default on.
-	PQAuto    *bool           `yaml:"pq_auto"`
-	Emergency EmergencyConfig `yaml:"emergency"`
-	Rules     []RuleConfig    `yaml:"rules"`
-	Lists     []ListConfig    `yaml:"lists"`
+	PQAuto *bool `yaml:"pq_auto"`
+	// MullvadAPI: the provider assistant may use Mullvad's API (relay list,
+	// key registration, multihop, SOCKS5 list). Default on; off shows only
+	// a note for Mullvad (docs/anbieter-assistent.md).
+	MullvadAPI *bool           `yaml:"mullvad_api"`
+	Emergency  EmergencyConfig `yaml:"emergency"`
+	Rules      []RuleConfig    `yaml:"rules"`
+	Lists      []ListConfig    `yaml:"lists"`
 	// SplitDNS is the same as Lists (the UI calls them Split DNS); both
 	// keys may be used, entries are merged into Lists on load.
 	SplitDNS []ListConfig   `yaml:"split_dns,omitempty"`
@@ -169,6 +173,44 @@ type HTTP3Config struct {
 	Masquerade string `yaml:"masquerade,omitempty"`
 	// HTTPS: also serve the website over TCP (default true; ACME needs it).
 	HTTPS *bool `yaml:"https,omitempty"`
+	// ACME is how Let's Encrypt checks the domain: tls-alpn (TCP 443),
+	// http (TCP 80) or dns (a TXT record – works behind CGNAT and without
+	// any open TCP port). Empty: tls-alpn on port 443, otherwise http.
+	ACME string `yaml:"acme,omitempty"`
+	// Email for the Let's Encrypt account (expiry notices), optional.
+	Email string `yaml:"email,omitempty"`
+	// Staging uses the Let's Encrypt test CA (untrusted test certificates,
+	// generous limits) – for trying out the setup.
+	Staging bool `yaml:"staging,omitempty"`
+	// DNSProvider for acme: dns – cloudflare, desec, duckdns or hook.
+	DNSProvider string `yaml:"dns_provider,omitempty"`
+	// DNSTokenFile holds the API token of the DNS provider. Alternatively
+	// set it encrypted in the admin database (web UI or
+	// -set rw_h3_dns_token=…), which wins.
+	DNSTokenFile string `yaml:"dns_token_file,omitempty"`
+	// DNSHook: script for dns_provider hook, called as
+	// "script present|cleanup _acme-challenge.<domain> <value>".
+	DNSHook string `yaml:"dns_hook,omitempty"`
+	// CertFile/KeyFile: own certificate (e.g. from certbot or the router),
+	// reloaded when the file changes; replaces ACME and self-signed.
+	CertFile string `yaml:"cert_file,omitempty"`
+	KeyFile  string `yaml:"key_file,omitempty"`
+	// ErrorPage: an HTML file shown for every error (404, 405, 502 …) of the
+	// website; {{status}} is replaced by the code. Empty: nginx-style pages.
+	ErrorPage string `yaml:"error_page,omitempty"`
+	// ServerHeader: the "Server:" header (default nginx; "-" = none).
+	ServerHeader string `yaml:"server_header,omitempty"`
+}
+
+// Challenge is the ACME challenge in use (see ACME).
+func (h HTTP3Config) Challenge() string {
+	if h.ACME != "" {
+		return h.ACME
+	}
+	if h.WithDefaults().Port == 443 && h.HTTPSOn() {
+		return "tls-alpn"
+	}
+	return "http"
 }
 
 // WithDefaults fills the port.
@@ -284,6 +326,9 @@ type RotationConfig struct {
 
 // PQAutoOn: automatic post-quantum for WireGuard (default on).
 func (c *Config) PQAutoOn() bool { return c.PQAuto == nil || *c.PQAuto }
+
+// MullvadAPIOn: the provider assistant may use Mullvad's API (default on).
+func (c *Config) MullvadAPIOn() bool { return c.MullvadAPI == nil || *c.MullvadAPI }
 
 // ActiveN: units active at a time (default 1, 0 = all).
 func (r RotationConfig) ActiveN() int {
