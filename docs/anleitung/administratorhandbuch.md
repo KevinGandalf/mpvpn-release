@@ -431,6 +431,8 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 
 **Post-Quantum automatisch (`pq_auto`, Standard an):** OpenVPN bietet X25519MLKEM768 immer zuerst an; WireGuard-Uplinks zu Mullvad (Tunneladresse 10.64.0.0/10 oder DNS 10.64.0.1) handeln den ML-KEM-1024-Schlüssel von selbst aus, warten darauf bis zu 30 s und laufen danach notfalls klassisch weiter (Log: „Mullvad relay detected …“, „post-quantum pre-shared key active“). Andere WireGuard-Anbieter werden nicht angefragt. Abschalten: `mpvpn-pro -set pq_auto=no` bzw. `pq_auto: false` (nach Dienst-Neustart).
 
+**Mullvad im Anbieter-Assistenten (`mullvad_api`, Standard an):** erlaubt dem Assistenten Mullvads API (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste). Abschalten: `mpvpn-pro -set mullvad_api=no` bzw. `mullvad_api: false`, gilt sofort; bestehende Mullvad-Uplinks laufen weiter – [docs/anbieter-assistent.md](../anbieter-assistent.md).
+
 **Uplink mit „Post-Quantum erzwingen“ kommt nicht hoch.** Der Server bietet keinen hybriden Schlüsselaustausch an (OpenVPN) bzw. ist kein Mullvad-Server (WireGuard). Option abschalten oder anderen Server wählen.
 
 **RAM-Disk ist „flüchtig“.** `mpvpn-persist-status --long` nennt den Grund: kein Schlüssel beim Boot, Passphrase falsch, Netz-Tresor (nur lesend).

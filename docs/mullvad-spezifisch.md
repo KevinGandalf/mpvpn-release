@@ -1,6 +1,12 @@
 # Mullvad-spezifisch
 
-> **Stand 20.11.2026:** Mullvad hat einer Nutzung seiner API über MPVPN nicht zugestimmt. Der Assistent zeigt für Mullvad nur diesen Hinweis; MPVPN ruft keine Mullvad-API mehr auf (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste – Sperre `MullvadAPIAllowed` in `internal/providers/mullvad.go`, der Code bleibt erhalten). Mullvad-WireGuard funktioniert weiter: bestehende Uplinks laufen, neue Konfigurationen erzeugt der Nutzer bei Mullvad selbst und importiert sie unter **Verbindung**.
+> **Stand 21.12.2026:** Mullvad ist im Assistenten wieder aktiv (Serverliste, Schlüsselanmeldung, Multihop, SOCKS5-Liste). Mullvad hatte einer Nutzung seiner API über MPVPN am 20.11.2026 nicht zugestimmt; MPVPN nutzt sie trotzdem, so wie Mullvads eigenes `mullvad-wg.sh`. Abschaltbar ist das jederzeit und sofort wirksam:
+>
+> - Webinterface: Einstellungen → Routing → „Mullvad im Anbieter-Assistenten“
+> - Shell: `mpvpn-pro -set mullvad_api=no` (wieder an: `=yes`; leer = Wert aus der Konfigurationsdatei)
+> - Konfigurationsdatei: `mullvad_api: false` (Standard `true`)
+>
+> Ausgeschaltet zeigt der Assistent für Mullvad nur einen Hinweis und ruft keine Mullvad-API auf. Mullvad-WireGuard läuft in beiden Fällen: bestehende Uplinks und unter **Verbindung** importierte Konfigurationen brauchen die API nicht.
 
 > Stand 11.11.2026 · Quellen: öffentliche Relay-Liste `api.mullvad.net/www/relays/wireguard/`, [Mullvad: SOCKS5-Proxy](https://mullvad.net/de/help/socks5-proxy)
 

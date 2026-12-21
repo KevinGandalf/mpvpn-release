@@ -55,6 +55,7 @@ var settingNeedsRestart = map[string]bool{
 	"rotation_unit":      false,
 	"rotation_groups":    false,
 	"pq_auto":            true,
+	"mullvad_api":        false,
 	"mgmt_wg":            false,
 	"mgmt_wg_port":       false,
 	"mgmt_wg_address":    false,
@@ -101,7 +102,7 @@ var settingNeedsRestart = map[string]bool{
 var hostnameRE = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mullvad_api", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -429,6 +430,12 @@ func ApplySetting(c *Config, key, val string) error {
 		}
 		on := val == "yes"
 		c.PQAuto = &on
+	case "mullvad_api":
+		if val != "yes" && val != "no" {
+			return fmt.Errorf("mullvad_api: yes or no")
+		}
+		on := val == "yes"
+		c.MullvadAPI = &on
 	case "rotation_unit":
 		if val != "uplink" && val != "provider" {
 			return fmt.Errorf("rotation_unit: uplink or provider")
@@ -712,6 +719,11 @@ func SettingValue(c *Config, key string) string {
 		return strconv.Itoa(c.RoadWarrior.WithDefaults().Keepalive)
 	case "pq_auto":
 		if c.PQAutoOn() {
+			return "yes"
+		}
+		return "no"
+	case "mullvad_api":
+		if c.MullvadAPIOn() {
 			return "yes"
 		}
 		return "no"

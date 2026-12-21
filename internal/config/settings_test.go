@@ -1,6 +1,7 @@
 package config
 
 import (
+	"gopkg.in/yaml.v3"
 	"testing"
 	"time"
 )
@@ -121,5 +122,30 @@ func TestClientsNotifySettings(t *testing.T) {
 	c.Clients.Log = &off
 	if c.Clients.NotifyOn(false) {
 		t.Fatal("notify without history")
+	}
+}
+
+// TestMullvadAPISetting: mullvad_api is on by default, yes/no switch it,
+// and the config file key works the same way.
+func TestMullvadAPISetting(t *testing.T) {
+	var c Config
+	if !c.MullvadAPIOn() || SettingValue(&c, "mullvad_api") != "yes" {
+		t.Fatal("mullvad_api should default to on")
+	}
+	if err := ApplySetting(&c, "mullvad_api", "no"); err != nil || c.MullvadAPIOn() || SettingValue(&c, "mullvad_api") != "no" {
+		t.Fatalf("mullvad_api=no: %v", err)
+	}
+	if err := ApplySetting(&c, "mullvad_api", "yes"); err != nil || !c.MullvadAPIOn() {
+		t.Fatalf("mullvad_api=yes: %v", err)
+	}
+	if err := ApplySetting(&c, "mullvad_api", "maybe"); err == nil {
+		t.Fatal("mullvad_api=maybe accepted")
+	}
+	if SettingNeedsRestart("mullvad_api") {
+		t.Fatal("mullvad_api applies live")
+	}
+	var f Config
+	if err := yaml.Unmarshal([]byte("mullvad_api: false\n"), &f); err != nil || f.MullvadAPIOn() {
+		t.Fatalf("config file mullvad_api: false: %v", err)
 	}
 }

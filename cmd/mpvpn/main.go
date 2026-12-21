@@ -140,9 +140,9 @@ func main() {
 	}
 	switch {
 	case *provLocations != "":
-		os.Exit(runProviderLocations(*provLocations))
+		os.Exit(runProviderLocations(*cfgPath, *provLocations))
 	case *provServers != "":
-		os.Exit(runProviderServers(*provServers, *provProto))
+		os.Exit(runProviderServers(*cfgPath, *provServers, *provProto))
 	case *provAdd != "":
 		os.Exit(runProviderAdd(*cfgPath, *provAdd, *provCount, *provPick, *provProto))
 	case *provRefresh != "":
@@ -909,6 +909,8 @@ func applyStoredSettings(db *store.Store, cfg *config.Config) {
 	if cfg.Obfuscation.Enabled && cfg.Obfuscation.Mode == "" {
 		cfg.Obfuscation.Mode = "websocket"
 	}
+	// provider assistant: Mullvad API switch (setting mullvad_api), live
+	providers.SetMullvadAPI(cfg.MullvadAPIOn())
 }
 
 // logHealthEvent reports uplink failover/failback; used for every uplink,

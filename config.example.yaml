@@ -169,6 +169,11 @@ rotation:
 # OpenVPN always offers X25519MLKEM768 first. Per uplink "pq: true" requires PQ.
 pq_auto: true
 
+# Provider assistant: may use Mullvad's API (relay list, key registration,
+# multihop, SOCKS5 list). false: only a note for Mullvad, no API calls;
+# existing Mullvad uplinks keep running. Shell: -set mullvad_api=no|yes.
+mullvad_api: true
+
 # VLANs (802.1Q, docs/vlan.md): MPVPN creates the interfaces on the LAN NIC
 # (switch port = trunk, VLANs tagged) and is gateway/DNS in each. Clients of a
 # VLAN use only its uplinks (empty = all, [direct] = no VPN); with all of them

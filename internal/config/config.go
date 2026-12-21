@@ -41,10 +41,14 @@ type Config struct {
 	// PQAuto: negotiate the post-quantum key automatically on WireGuard
 	// uplinks whose server offers it (Mullvad), without the per-uplink
 	// switch. Default on.
-	PQAuto    *bool           `yaml:"pq_auto"`
-	Emergency EmergencyConfig `yaml:"emergency"`
-	Rules     []RuleConfig    `yaml:"rules"`
-	Lists     []ListConfig    `yaml:"lists"`
+	PQAuto *bool `yaml:"pq_auto"`
+	// MullvadAPI: the provider assistant may use Mullvad's API (relay list,
+	// key registration, multihop, SOCKS5 list). Default on; off shows only
+	// a note for Mullvad (docs/anbieter-assistent.md).
+	MullvadAPI *bool           `yaml:"mullvad_api"`
+	Emergency  EmergencyConfig `yaml:"emergency"`
+	Rules      []RuleConfig    `yaml:"rules"`
+	Lists      []ListConfig    `yaml:"lists"`
 	// SplitDNS is the same as Lists (the UI calls them Split DNS); both
 	// keys may be used, entries are merged into Lists on load.
 	SplitDNS []ListConfig   `yaml:"split_dns,omitempty"`
@@ -284,6 +288,9 @@ type RotationConfig struct {
 
 // PQAutoOn: automatic post-quantum for WireGuard (default on).
 func (c *Config) PQAutoOn() bool { return c.PQAuto == nil || *c.PQAuto }
+
+// MullvadAPIOn: the provider assistant may use Mullvad's API (default on).
+func (c *Config) MullvadAPIOn() bool { return c.MullvadAPI == nil || *c.MullvadAPI }
 
 // ActiveN: units active at a time (default 1, 0 = all).
 func (r RotationConfig) ActiveN() int {

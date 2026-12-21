@@ -763,10 +763,10 @@ function load(file, url, routes, lang = 'de') {
       await w.mvSocksCreate(d.getElementById('mv-create')); await tick(80);
       { const ms = sent.filter(x => x.m === 'POST' && x.p === '/api/providers/mullvad/socks').pop();
         ok(ms && ms.body.via === 'mullvad-fra' && ms.body.servers.join() === 'se-sto-wg-002' && /mullvad-socks-se-sto-002/.test(d.getElementById('mv-res').textContent), 'mullvad: SOCKS5 uplinks created through the chosen tunnel'); }
-      // Mullvad declined API use through MPVPN: the notice instead of the assistant
+      // Mullvad switched off (mullvad_api=no): the notice instead of the assistant
       w.eval("PV.data.providers.find(p => p.id === 'mullvad').unavailable = 'declined'");
       d.getElementById('pv-mullvad').open = false; w.pvToggle(d.getElementById('pv-mullvad'), 'mullvad'); d.getElementById('pv-mullvad').open = true; w.pvToggle(d.getElementById('pv-mullvad'), 'mullvad'); await tick(200);
-      ok(d.querySelector('#pv-body-mullvad .pv-declined') && /Mullvad/.test(d.querySelector('#pv-body-mullvad .pv-declined').textContent) && !d.getElementById('pv-entry') && !d.getElementById('mv-socks') && d.getElementById('pv-managed'), 'mullvad: declined notice instead of login, servers and SOCKS5; managed uplinks still listed');
+      ok(d.querySelector('#pv-body-mullvad .pv-declined') && /Mullvad/.test(d.querySelector('#pv-body-mullvad .pv-declined').textContent) && !d.getElementById('pv-entry') && !d.getElementById('mv-socks') && d.getElementById('pv-managed'), 'mullvad: switched-off notice instead of login, servers and SOCKS5; managed uplinks still listed');
       w.eval("delete PV.data.providers.find(p => p.id === 'mullvad').unavailable");
       // Surfshark: one collapsible section per protocol, each with its fields and servers
       d.getElementById('pv-surfshark').open = true; w.pvToggle(d.getElementById('pv-surfshark'), 'surfshark'); await tick(300);

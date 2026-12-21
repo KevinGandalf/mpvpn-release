@@ -189,9 +189,8 @@ Im Menü **Anbieter** legst du Uplinks direkt beim VPN-Anbieter an – ohne Date
 2. **Zugang** eintragen und **Prüfen und speichern**:
    - NordVPN: Access-Token (Nord Account → NordVPN → „NordVPN manuell einrichten“ → Token generieren).
    - PIA, AzireVPN: Benutzername und Passwort.
-   - Mullvad: nicht über den Assistenten – Mullvad hat der API-Nutzung durch MPVPN nicht zugestimmt. Die WireGuard-Konfiguration bei Mullvad selbst erzeugen und unter **Verbindung** importieren.
    - AirVPN: den API-Schlüssel (Client Area → API, Zugriff aktivieren), optional ein Gerät aus Client Area → Geräte; WireGuard oder OpenVPN UDP/TCP.
-   - Mullvad: die 16-stellige Kontonummer. IVPN: die Konto-ID `i-XXXX-XXXX-XXXX`. MPVPN meldet dafür einen WireGuard-Schlüssel an (ein Gerät im Konto) und nutzt ihn für alle Uplinks.
+   - Mullvad: die 16-stellige Kontonummer (abschaltbar unter Einstellungen → Routing → „Mullvad im Anbieter-Assistenten“ bzw. `mpvpn-pro -set mullvad_api=no`; dann Mullvad-Konfigurationen selbst erzeugen und unter **Verbindung** importieren). IVPN: die Konto-ID `i-XXXX-XXXX-XXXX`. MPVPN meldet dafür einen WireGuard-Schlüssel an (ein Gerät im Konto) und nutzt ihn für alle Uplinks.
    - Surfshark: hier gibt es drei eigene Abschnitte **WireGuard**, **OpenVPN** und **IPsec/IKEv2** zum Aufklappen, jeder mit seinen Feldern, seiner Server-Auswahl und seinen Uplinks. WireGuard braucht den Privatschlüssel (my.surfshark.com → VPN → Manuelle Einrichtung → Schlüsselpaar erzeugen), OpenVPN und IPsec die Dienst-Zugangsdaten von dort (nicht E-Mail/Passwort), IPsec optional das Zertifikat `surfshark_ikev2.crt`. Richte nur ein, was du brauchst; leere Passwortfelder behalten den gespeicherten Wert.
    MPVPN prüft den Zugang (soweit der Anbieter das erlaubt) und speichert ihn verschlüsselt.
 3. **Land**, **Stadt** und – bei NordVPN und Surfshark – das **Protokoll** wählen (WireGuard, OpenVPN UDP/TCP, bei Surfshark auch IPsec/IKEv2). Die Serverliste zeigt die Auslastung, wo der Anbieter sie liefert. Server anhaken oder nur die Anzahl setzen (dann die am wenigsten ausgelasteten).
