@@ -173,6 +173,44 @@ type HTTP3Config struct {
 	Masquerade string `yaml:"masquerade,omitempty"`
 	// HTTPS: also serve the website over TCP (default true; ACME needs it).
 	HTTPS *bool `yaml:"https,omitempty"`
+	// ACME is how Let's Encrypt checks the domain: tls-alpn (TCP 443),
+	// http (TCP 80) or dns (a TXT record – works behind CGNAT and without
+	// any open TCP port). Empty: tls-alpn on port 443, otherwise http.
+	ACME string `yaml:"acme,omitempty"`
+	// Email for the Let's Encrypt account (expiry notices), optional.
+	Email string `yaml:"email,omitempty"`
+	// Staging uses the Let's Encrypt test CA (untrusted test certificates,
+	// generous limits) – for trying out the setup.
+	Staging bool `yaml:"staging,omitempty"`
+	// DNSProvider for acme: dns – cloudflare, desec, duckdns or hook.
+	DNSProvider string `yaml:"dns_provider,omitempty"`
+	// DNSTokenFile holds the API token of the DNS provider. Alternatively
+	// set it encrypted in the admin database (web UI or
+	// -set rw_h3_dns_token=…), which wins.
+	DNSTokenFile string `yaml:"dns_token_file,omitempty"`
+	// DNSHook: script for dns_provider hook, called as
+	// "script present|cleanup _acme-challenge.<domain> <value>".
+	DNSHook string `yaml:"dns_hook,omitempty"`
+	// CertFile/KeyFile: own certificate (e.g. from certbot or the router),
+	// reloaded when the file changes; replaces ACME and self-signed.
+	CertFile string `yaml:"cert_file,omitempty"`
+	KeyFile  string `yaml:"key_file,omitempty"`
+	// ErrorPage: an HTML file shown for every error (404, 405, 502 …) of the
+	// website; {{status}} is replaced by the code. Empty: nginx-style pages.
+	ErrorPage string `yaml:"error_page,omitempty"`
+	// ServerHeader: the "Server:" header (default nginx; "-" = none).
+	ServerHeader string `yaml:"server_header,omitempty"`
+}
+
+// Challenge is the ACME challenge in use (see ACME).
+func (h HTTP3Config) Challenge() string {
+	if h.ACME != "" {
+		return h.ACME
+	}
+	if h.WithDefaults().Port == 443 && h.HTTPSOn() {
+		return "tls-alpn"
+	}
+	return "http"
 }
 
 // WithDefaults fills the port.

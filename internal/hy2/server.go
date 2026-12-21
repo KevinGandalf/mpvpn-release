@@ -12,10 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/netip"
-	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,10 +21,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
-	"golang.org/x/crypto/acme/autocert"
 )
 
 // Options of the server.
@@ -38,9 +33,16 @@ type Options struct {
 	// (with an Alt-Svc header that announces HTTP/3, like a normal site).
 	// Needed for the ACME certificate (TLS-ALPN-01 on TCP 443).
 	HTTPS bool
-	// Domain gets a Let's Encrypt certificate; empty = self-signed (the
-	// clients then need the pin from Fingerprint).
+	// Domain gets a Let's Encrypt certificate (see Cert); empty =
+	// self-signed (the clients then need the pin from Fingerprint).
 	Domain string
+	// Cert: ACME challenge, DNS provider, own files, self-signed name.
+	Cert CertOptions
+	// ErrorPage is an HTML file shown for every error (404, 405, 502 …) of
+	// the built-in page and a directory masquerade; empty = nginx-style.
+	ErrorPage string
+	// ServerHeader is sent as "Server:" (default "nginx", "-" = none).
+	ServerHeader string
 	// CacheDir keeps the ACME account/certificates or the self-signed pair.
 	CacheDir string
 	// Masquerade: what everyone without a valid login sees – "" (a built-in
@@ -78,7 +80,9 @@ type Server struct {
 	tcpLn   net.Listener
 	h3      *http3.Server
 	mask    http.Handler
-	fp      string
+	certs   certSource
+	httpSrv *http.Server
+	stop    chan struct{}
 	closed  atomic.Bool
 	wg      sync.WaitGroup
 	mu      sync.Mutex
@@ -108,12 +112,14 @@ func Start(o Options) (*Server, error) {
 	if o.Resolver == nil {
 		o.Resolver = net.DefaultResolver
 	}
-	s := &Server{o: o, devices: map[string]*DeviceStatus{}, conns: map[*quic.Conn]struct{}{}}
+	s := &Server{o: o, devices: map[string]*DeviceStatus{}, conns: map[*quic.Conn]struct{}{}, stop: make(chan struct{})}
 	s.mask = s.masquerade()
-	tcpConf, quicConf, err := s.tlsConfigs()
-	if err != nil {
+	var err error
+	if s.certs, err = newCertSource(o); err != nil {
 		return nil, err
 	}
+	tcpConf := s.certs.tcpConfig()
+	quicConf := &tls.Config{GetCertificate: s.certs.getCertificate, MinVersion: tls.VersionTLS13, NextProtos: []string{http3.NextProtoH3}}
 	lc := net.ListenConfig{Control: s.control}
 	s.pc, err = lc.ListenPacket(context.Background(), "udp4", o.Listen)
 	if err != nil {
@@ -157,6 +163,33 @@ func Start(o Options) (*Server, error) {
 		}
 		s.wg.Go(func() { _ = s.tcp.ServeTLS(s.tcpLn, "", "") })
 	}
+	if o.Domain != "" && o.Cert.CertFile == "" && strings.EqualFold(o.Cert.Challenge, "http") {
+		addr := o.Cert.HTTPListen
+		if addr == "" {
+			addr = ":80"
+		}
+		hl, herr := lc.Listen(context.Background(), "tcp4", addr)
+		if herr != nil {
+			slog.Error("http3 access: HTTP-01 listener", "addr", addr, "error", herr)
+		} else {
+			// plain HTTP: ACME challenges, everything else goes to https://
+			s.httpSrv = &http.Server{Handler: s.certs.httpHandler(s.serverHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				host, _, err := net.SplitHostPort(r.Host)
+				if err != nil {
+					host = r.Host
+				}
+				if p := portOf(s.pc.LocalAddr()); p != "443" {
+					host = net.JoinHostPort(host, p)
+				}
+				http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
+			}))), ReadHeaderTimeout: 10 * time.Second}
+			s.wg.Go(func() { _ = s.httpSrv.Serve(hl) })
+		}
+	}
+	if o.Domain != "" && o.Cert.CertFile == "" && !strings.EqualFold(o.Cert.Challenge, "dns") && !strings.EqualFold(o.Cert.Challenge, "http") && (!o.HTTPS || portOf(s.pc.LocalAddr()) != "443") {
+		slog.Warn("http3 access: the TLS-ALPN check of Let's Encrypt needs HTTPS on TCP 443 – use challenge http or dns, or port 443")
+	}
+	s.certs.start(s.stop)
 	s.wg.Go(s.acceptLoop)
 	slog.Info("http3 access: listening", "udp", s.pc.LocalAddr().String(), "https", o.HTTPS, "domain", o.Domain, "masquerade", maskKind(o.Masquerade))
 	return s, nil
@@ -191,12 +224,20 @@ func (s *Server) TCPAddr() net.Addr {
 
 // Fingerprint is the SHA-256 of the self-signed certificate (hex) for the
 // clients' pin; "" with an ACME certificate.
-func (s *Server) Fingerprint() string { return s.fp }
+func (s *Server) Fingerprint() string { return s.certs.status().Pin }
+
+// CertStatus reports where the certificate comes from, its expiry and the
+// last error of the ACME check.
+func (s *Server) CertStatus() CertStatus { return s.certs.status() }
 
 // Close stops the server and drops all connections.
 func (s *Server) Close() error {
 	if s.closed.Swap(true) {
 		return nil
+	}
+	close(s.stop)
+	if s.httpSrv != nil {
+		_ = s.httpSrv.Close()
 	}
 	s.mu.Lock()
 	for c := range s.conns {
@@ -241,43 +282,6 @@ func (s *Server) control(network, address string, c syscall.RawConn) error {
 		slog.Warn("http3 access: SO_MARK not set", "error", serr)
 	}
 	return nil
-}
-
-// tlsConfigs: ACME (TLS-ALPN-01 on the TCP listener) or self-signed.
-func (s *Server) tlsConfigs() (tcp, q *tls.Config, err error) {
-	dir := s.o.CacheDir
-	if dir == "" {
-		dir = filepath.Join(os.TempDir(), "mpvpn-h3")
-	}
-	if s.o.Domain != "" {
-		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(s.o.Domain), Cache: autocert.DirCache(filepath.Join(dir, "acme"))}
-		tcp = m.TLSConfig()
-		tcp.MinVersion = tls.VersionTLS12
-		q = &tls.Config{GetCertificate: m.GetCertificate, MinVersion: tls.VersionTLS13, NextProtos: []string{http3.NextProtoH3}}
-		if !s.o.HTTPS {
-			slog.Warn("http3 access: ACME needs TCP 443 (https: true) – the certificate cannot be issued without it")
-		}
-		return tcp, q, nil
-	}
-	certFile, keyFile := filepath.Join(dir, "h3-cert.pem"), filepath.Join(dir, "h3-key.pem")
-	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-	if err != nil {
-		var cp, kp []byte
-		cert, cp, kp, err = tlsutil.GenerateSelfSigned()
-		if err != nil {
-			return nil, nil, err
-		}
-		if os.MkdirAll(dir, 0o700) == nil {
-			if werr := tlsutil.WritePair(certFile, keyFile, cp, kp); werr != nil {
-				slog.Warn("http3 access: cannot keep the certificate – the pin changes on restart", "error", werr)
-			}
-		}
-	}
-	sum := sha256.Sum256(cert.Certificate[0])
-	s.fp = hex.EncodeToString(sum[:])
-	tcp = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}}
-	q = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{http3.NextProtoH3}}
-	return tcp, q, nil
 }
 
 func (s *Server) acceptLoop() {
@@ -473,46 +477,6 @@ func (s *Server) dial(ctx context.Context, network, addr string) (net.Conn, erro
 	}
 	return s.o.Dialer.DialContext(ctx, network, ap.String())
 }
-
-// masquerade builds what everyone without a login gets.
-func (s *Server) masquerade() http.Handler {
-	m := strings.TrimSpace(s.o.Masquerade)
-	if strings.HasPrefix(m, "http://") || strings.HasPrefix(m, "https://") {
-		if u, err := url.Parse(m); err == nil && u.Host != "" {
-			rp := &httputil.ReverseProxy{
-				Rewrite: func(pr *httputil.ProxyRequest) {
-					pr.SetURL(u)
-					pr.Out.Host = u.Host
-					pr.Out.Header.Del("X-Forwarded-For")
-				},
-				ErrorLog: nil,
-				ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-					w.WriteHeader(http.StatusBadGateway)
-				},
-			}
-			return rp
-		}
-		slog.Warn("http3 access: masquerade URL invalid – using the built-in page", "masquerade", m)
-	} else if m != "" {
-		if st, err := os.Stat(m); err == nil && st.IsDir() {
-			return http.FileServer(http.Dir(m))
-		}
-		slog.Warn("http3 access: masquerade directory not found – using the built-in page", "masquerade", m)
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" && r.URL.Path != "/index.html" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, builtinPage)
-	})
-}
-
-const builtinPage = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Willkommen</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#333}</style></head>
-<body><h1>Willkommen</h1><p>Diese Seite befindet sich im Aufbau.</p></body></html>
-`
 
 // PinFromCache is the pin of the self-signed certificate kept in dir ("" if
 // there is none yet), for tools that run beside the server (the shell).
