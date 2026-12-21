@@ -24,6 +24,18 @@ type WGUplink struct {
 	bind    interface{} // conn.Bind; an obfuscation/transport bind reports its transport
 	heal    healState
 	pq      *ephemeralState // nil: classic WireGuard
+	psk     bool            // the conf carries a pre-shared key of its own
+}
+
+// hasPSK: the normalized UAPI conf sets a pre-shared key that is not zero
+// (IVPN "Quantum Resistance", a PSK the provider derived with a PQ KEM).
+func hasPSK(norm string) bool {
+	for _, l := range strings.Split(norm, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "preshared_key="); ok && strings.Trim(v, "0") != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // NewWGUplink starts a userspace WireGuard uplink (AmneziaWG when the conf
@@ -87,7 +99,7 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 		return nil, err
 	}
 
-	u := &WGUplink{dev: dev, bind: bind, amnezia: amnezia}
+	u := &WGUplink{dev: dev, bind: bind, amnezia: amnezia, psk: hasPSK(norm)}
 	if amnezia {
 		slog.Info("uplink: AmneziaWG (amneziawg-go)", "uplink", name)
 	}
