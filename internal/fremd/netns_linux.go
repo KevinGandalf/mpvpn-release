@@ -144,6 +144,15 @@ func CreateNamespace(uplink string) (*Namespace, error) {
 			// absent when the kernel runs with ipv6.disable=1
 			_ = os.WriteFile("/proc/sys/net/ipv6/conf/"+f+"/disable_ipv6", []byte("1\n"), 0o644)
 		}
+		// Loose reverse-path filter: a client that routes 0/1 + 128/1 into
+		// its tunnel but pins its own connection to the veth (SO_BINDTODEVICE,
+		// e.g. dausos-cli) gets the server's replies on the veth, where a
+		// strict filter drops them (the best route back is the tunnel).
+		for _, f := range []string{"all", "default", n.Peer} {
+			if err := os.WriteFile("/proc/sys/net/ipv4/conf/"+f+"/rp_filter", []byte("2\n"), 0o644); err != nil {
+				return fmt.Errorf("rp_filter %s: %w", f, err)
+			}
+		}
 		return nil
 	}); err != nil {
 		return fail(err)

@@ -26,9 +26,12 @@ const ShimName = "libmpvpn-glibcshim.so"
 
 // Step is one command of the client's control program. OKIf: output that
 // counts as success although the exit code is not 0 ("already logged in").
+// Stdin: what the command reads (answers to a question it may ask);
+// empty: nothing (end of input).
 type Step struct {
-	Args []string
-	OKIf string
+	Args  []string
+	OKIf  string
+	Stdin string
 }
 
 // Bind is a bind mount in the client's private mount namespace.
@@ -144,15 +147,21 @@ func PlanFor(name string, c *Config) Plan {
 		if p.DNS == "" {
 			p.DNS = "103.86.96.100" // NordVPN's resolver inside the tunnel
 		}
+		// "set analytics off" first: it also answers the client's consent
+		// question, which every other command (login included) asks until it
+		// is answered – with no terminal the client then loops on
+		// "Please answer with yes/no" until it is killed.
 		p.Up = []Step{
-			{Args: []string{cli, "set", "analytics", "off"}, OKIf: "already"},
+			{Args: []string{cli, "set", "analytics", "off"}, OKIf: "already", Stdin: "n\n"},
 			{Args: []string{cli, "set", "notify", "off"}, OKIf: "already"},
 			{Args: []string{cli, "set", "autoconnect", "off"}, OKIf: "already"},
 			// MPVPN's kill switch (in the namespace) replaces Nord's
 			{Args: []string{cli, "set", "killswitch", "off"}, OKIf: "already"},
 		}
 		if c.Token != "" {
-			p.Up = append([]Step{{Args: []string{cli, "login", "--token", c.Token}, OKIf: "already logged in"}}, p.Up...)
+			// after the analytics step (the consent question), before the rest
+			login := Step{Args: []string{cli, "login", "--token", c.Token}, OKIf: "already logged in", Stdin: "n\n"}
+			p.Up = append([]Step{p.Up[0], login}, p.Up[1:]...)
 		}
 		if c.Protocol == "nordwhisper" {
 			// NordWhisper and post-quantum encryption exclude each other

@@ -259,7 +259,7 @@ func (i *Instance) cmd(argv []string) (*exec.Cmd, error) {
 }
 
 // step runs one control command (timeout 60 s) and returns its output.
-func (i *Instance) step(argv []string) (string, error) {
+func (i *Instance) step(argv []string, stdin ...string) (string, error) {
 	cmd, err := i.cmd(argv)
 	if err != nil {
 		return "", err
@@ -267,6 +267,9 @@ func (i *Instance) step(argv []string) (string, error) {
 	var out limitedBuf
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.Stdin = nil
+	if len(stdin) > 0 && stdin[0] != "" {
+		cmd.Stdin = strings.NewReader(stdin[0])
+	}
 	timer := time.AfterFunc(60*time.Second, func() {
 		if cmd.Process != nil {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -282,6 +285,7 @@ func redact(s, secret string) string {
 	if secret != "" {
 		s = strings.ReplaceAll(s, secret, "•••")
 	}
+	s = squeezeRepeats(s)
 	if len(s) > 600 {
 		s = s[len(s)-600:]
 	}
@@ -346,7 +350,7 @@ func (i *Instance) setup() {
 	}
 	ok := true
 	for _, s := range i.plan.Setup {
-		if out, err := i.step(s.Args); err != nil && !(s.OKIf != "" && strings.Contains(out, s.OKIf)) {
+		if out, err := i.step(s.Args, s.Stdin); err != nil && !(s.OKIf != "" && strings.Contains(out, s.OKIf)) {
 			ok = false
 			slog.Warn("client uplink: setup step failed", "uplink", i.name, "step", redact(strings.Join(s.Args[1:], " "), i.plan.Secret), "error", err, "out", out)
 		}
@@ -436,7 +440,7 @@ func (i *Instance) bringUp(gen int) {
 		}
 		var failed error
 		for _, s := range i.plan.Up {
-			out, err := i.step(s.Args)
+			out, err := i.step(s.Args, s.Stdin)
 			if err != nil && !(s.OKIf != "" && strings.Contains(strings.ToLower(out), strings.ToLower(s.OKIf))) {
 				failed = fmt.Errorf("%s: %v: %s", redact(strings.Join(s.Args[1:], " "), i.plan.Secret), err, out)
 				break
@@ -638,4 +642,25 @@ func (l *limitedBuf) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return string(l.b)
+}
+
+// squeezeRepeats folds a line repeated over and over (a client asking the
+// same question in a loop) into one line and a count, so the error on the
+// status card stays readable.
+func squeezeRepeats(s string) string {
+	lines := strings.Split(s, "\n")
+	var out []string
+	for k := 0; k < len(lines); {
+		n := 1
+		for k+n < len(lines) && lines[k+n] == lines[k] {
+			n++
+		}
+		if n > 2 {
+			out = append(out, fmt.Sprintf("%s (×%d)", lines[k], n))
+		} else {
+			out = append(out, lines[k:k+n]...)
+		}
+		k += n
+	}
+	return strings.Join(out, "\n")
 }

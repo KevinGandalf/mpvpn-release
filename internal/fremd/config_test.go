@@ -96,7 +96,8 @@ func TestPlans(t *testing.T) {
 			t.Fatalf("nordvpn steps %q lack %q", all, want)
 		}
 	}
-	if !strings.HasPrefix(all, "login") || !strings.HasSuffix(all, "connect de") {
+	// the consent question (set analytics off) before the login
+	if !strings.HasPrefix(all, "set analytics off; login") || !strings.HasSuffix(all, "connect de") {
 		t.Fatalf("nordvpn order: %s", all)
 	}
 	if redact("token secrettoken123 x", p.Secret) != "token ••• x" {
