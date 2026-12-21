@@ -105,4 +105,7 @@ Ein Binary-Update ist erst behalten, wenn die neue Version läuft:
 - Zusätzlich zählt die neue Version selbst ihre Starts: nach 3 Fehlstarts geht sie selbst zurück.
 - Die fehlerhafte Version bleibt als `mpvpn-pro.failed` liegen. Webinterface und `mpvpn-pro -update-check` zeigen „zurückgerollt“, und das automatische Update installiert genau diese Version nicht noch einmal.
 
+- Das TUN-Gerät wird mit close-on-exec geöffnet, damit der Wächter und andere Hilfsprozesse es nicht erben. Ist `mpvpn0` beim Start trotzdem belegt („device or resource busy“), beendet MPVPN Hilfsprozesse (`mpvpn-pro -update-watch`), die das Gerät noch halten, und versucht es bis zu 30 Sekunden lang erneut. Bis 2026.12.21 hielt der Wächter einer älteren Version das Gerät fest, sodass die neue Version nicht starten konnte.
+- Hat die neue Version sich schon selbst zurückgesetzt, startet der Wächter den Dienst trotzdem neu (OpenRC gibt nach zu vielen Fehlstarts auf).
+
 Gefunden im Live-Test auf Debian 13 / Ubuntu 24.04: Ein Release, das neben systemd-resolved nicht startete, hätte die Box hinter dem Kill-Switch ohne Netz gelassen.

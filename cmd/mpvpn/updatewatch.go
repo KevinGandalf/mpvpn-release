@@ -83,8 +83,13 @@ func runUpdateWatch(version string) int {
 	}
 	fmt.Printf("update-watch: %s did not run stably within %s – rolling back\n", version, watchWindow)
 	if err := updater.RollBack(exe, version); err != nil {
-		fmt.Fprintln(os.Stderr, "update-watch: rollback failed:", err)
-		return 1
+		if updater.LastRollback(exe) != version {
+			fmt.Fprintln(os.Stderr, "update-watch: rollback failed:", err)
+			return 1
+		}
+		// the new version already went back by itself (3 failed starts):
+		// the service may have given up respawning meanwhile, so restart it
+		fmt.Printf("update-watch: %s was already rolled back by the service\n", version)
 	}
 	// the service may be in its restart loop (not "active"): restart it anyway
 	if _, err := os.Stat("/run/systemd/system"); err == nil {

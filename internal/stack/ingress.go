@@ -78,6 +78,9 @@ func NewIngress(cfg IngressConfig) (*Ingress, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create TUN %s: %w", cfg.Name, err)
 	}
+	// close-on-exec: helpers started later (update watchdog, tailscaled,
+	// provider clients) must not inherit the TUN and keep it busy.
+	unix.CloseOnExec(fd)
 	if err := unix.SetNonblock(fd, true); err != nil {
 		unix.Close(fd)
 		return nil, fmt.Errorf("TUN %s nonblock: %w", cfg.Name, err)

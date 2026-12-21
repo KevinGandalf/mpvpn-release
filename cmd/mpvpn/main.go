@@ -427,7 +427,7 @@ func main() {
 	// is loaded by NewIngress, updated live when ports change.
 	_ = stack.SetInputGuard(inputGuard(cfg, dnsCfg.Local))
 
-	ing, err := stack.NewIngress(stack.IngressConfig{
+	ing, err := newIngressRetry(stack.IngressConfig{
 		Name:           cfg.TUN.Name,
 		MTU:            cfg.TUN.MTU,
 		Local:          cfg.TUN.Address,
