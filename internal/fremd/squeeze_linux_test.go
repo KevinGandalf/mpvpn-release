@@ -26,3 +26,28 @@ func TestNordConsentBeforeLogin(t *testing.T) {
 		t.Fatalf("second step must be the login: %+v", p.Up[1])
 	}
 }
+
+func TestPeerMAC(t *testing.T) {
+	a, b := PeerMAC("adguard-test"), PeerMAC("adguard-test")
+	if a != b || a == PeerMAC("nordlynx") || !strings.HasPrefix(a, "02:") || len(a) != 17 {
+		t.Fatalf("PeerMAC: %s %s", a, PeerMAC("nordlynx"))
+	}
+}
+
+func TestNordKX(t *testing.T) {
+	kx, pq := nordKX("Status: Connected\nProtocol: NordLynx\nPost-quantum VPN: Enabled\n")
+	if !pq || !strings.HasPrefix(kx, "NordLynx") {
+		t.Fatalf("nordlynx: %q %v", kx, pq)
+	}
+	if kx, pq := nordKX("Status: Connected\nProtocol: NordWhisper\nPost-quantum VPN: Disabled\n"); pq || kx != "NordWhisper" {
+		t.Fatalf("nordwhisper: %q %v", kx, pq)
+	}
+	p := PlanFor("n", &Config{Preset: "nordvpn", Protocol: "nordlynx"})
+	last := p.Up[len(p.Up)-2]
+	if strings.Join(last.Args[1:], " ") != "set pq on" {
+		t.Fatalf("nordlynx: pq on missing before connect: %v", last.Args)
+	}
+	if p := PlanFor("s", &Config{Preset: "surfshark", Location: "de-fra"}); !p.FixedPQ {
+		t.Fatal("dausos not marked post-quantum")
+	}
+}

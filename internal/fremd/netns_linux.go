@@ -4,6 +4,7 @@ package fremd
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net"
@@ -78,6 +79,13 @@ func slotAddrs(i int) (host, peer netip.Addr) {
 	return addr(v + 1), addr(v + 2)
 }
 
+// PeerMAC is the fixed, locally administered MAC address of the client side
+// of an uplink's veth pair (derived from the uplink's name).
+func PeerMAC(uplink string) string {
+	h := sha256.Sum256([]byte("mpvpn-fremd-veth:" + uplink))
+	return net.HardwareAddr{0x02, h[0], h[1], h[2], h[3], h[4]}.String()
+}
+
 // NSName is the netns name of an uplink's client.
 func NSName(uplink string) string {
 	var b strings.Builder
@@ -121,7 +129,10 @@ func CreateNamespace(uplink string) (*Namespace, error) {
 		return nil, err
 	}
 	steps := [][]string{
-		{"link", "add", n.Host, "type", "veth", "peer", "name", n.Peer, "netns", n.Name},
+		// the client side keeps one MAC address per uplink: clients without
+		// /etc/machine-id (Alpine) derive the key of their stored login from
+		// it (AdGuard VPN CLI) and would be logged out by every restart
+		{"link", "add", n.Host, "type", "veth", "peer", "name", n.Peer, "address", PeerMAC(uplink), "netns", n.Name},
 		{"addr", "add", n.HostAddr.String() + "/30", "dev", n.Host},
 		{"link", "set", n.Host, "up"},
 		{"-n", n.Name, "link", "set", "lo", "up"},

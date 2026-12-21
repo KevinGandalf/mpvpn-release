@@ -31,7 +31,10 @@ func (n *Namespace) ListenUDP(context.Context) (net.PacketConn, error) { return 
 
 type Instance struct{}
 
-type Status struct{}
+type Status struct {
+	KeyExchange string `json:"key_exchange,omitempty"`
+	PQ          bool   `json:"pq,omitempty"`
+}
 
 type LoginState struct {
 	State, URL, Error string

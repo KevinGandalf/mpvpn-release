@@ -73,6 +73,37 @@ type Plan struct {
 	LoginNeeded string
 	// Glibc: the client is linked against glibc (on musl it needs gcompat).
 	Glibc bool
+	// KeyExchange reads the key exchange from the output of Ready (tun
+	// mode): name and whether it is post-quantum; "" when unknown.
+	KeyExchange func(readyOut string) (string, bool)
+	// FixedKX/FixedPQ: the key exchange the protocol itself fixes.
+	FixedKX string
+	FixedPQ bool
+}
+
+// nordKX reads "Protocol: NordLynx" and "Post-quantum VPN: Enabled" from
+// "nordvpn status".
+func nordKX(out string) (string, bool) {
+	var proto, pq string
+	for _, l := range strings.Split(out, "\n") {
+		k, v, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "protocol":
+			proto = strings.TrimSpace(v)
+		case "post-quantum vpn":
+			pq = strings.ToLower(strings.TrimSpace(v))
+		}
+	}
+	if proto == "" {
+		return "", false
+	}
+	if pq == "enabled" {
+		return proto + " + ML-KEM (post-quantum)", true
+	}
+	return proto, false
 }
 
 func uplinkDir(name string) string { return filepath.Join(DataDir, "uplink-"+name) }
@@ -128,11 +159,12 @@ func PlanFor(name string, c *Config) Plan {
 				{Src: filepath.Join(root, "usr", "lib", "nordvpn"), Dst: "/usr/lib/nordvpn"},
 				{Src: data, Dst: "/var/lib/nordvpn"},
 			},
-			Ready:      []string{cli, "status"},
-			ReadyMatch: "Status: Connected",
-			DNS:        c.DNS,
-			Secret:     c.Token,
-			Path:       []string{filepath.Join(root, "usr", "bin"), filepath.Join(root, "usr", "sbin")},
+			Ready:       []string{cli, "status"},
+			ReadyMatch:  "Status: Connected",
+			KeyExchange: nordKX,
+			DNS:         c.DNS,
+			Secret:      c.Token,
+			Path:        []string{filepath.Join(root, "usr", "bin"), filepath.Join(root, "usr", "sbin")},
 		}
 		// the Nord libraries ask for "libsqlite3.so" (Alpine: sqlite-libs has .so.0)
 		p.RunDirs = []string{"nordvpn"} // its socket; the init script would create it
@@ -169,6 +201,11 @@ func PlanFor(name string, c *Config) Plan {
 		}
 		if c.Protocol != "" {
 			p.Up = append(p.Up, Step{Args: []string{cli, "set", "protocol", c.Protocol}, OKIf: "already"})
+		}
+		if c.Protocol == "" || strings.EqualFold(c.Protocol, "nordlynx") {
+			// NordLynx: post-quantum key exchange on (after the protocol –
+			// Nord allows it only with NordLynx)
+			p.Up = append(p.Up, Step{Args: []string{cli, "set", "pq", "on"}, OKIf: "already"})
 		}
 		conn := []string{cli, "connect"}
 		if c.Location != "" {
@@ -240,6 +277,10 @@ func surfsharkPlan(name string, c *Config, data string) Plan {
 		Secret: c.Password,
 		Path:   []string{filepath.Dir(bin)},
 		Glibc:  true,
+		// Dausos speaks only its post-quantum variant with Surfshark
+		// (ALPN dausos-pq/1, server certificate under an ML-DSA-87 root)
+		FixedKX: "Dausos " + surfsharkALPN + " (post-quantum)",
+		FixedPQ: true,
 	}
 	p.Prepare = func(iface string) error {
 		if err := os.MkdirAll(stub, 0o700); err != nil {

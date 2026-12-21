@@ -156,7 +156,12 @@ func (u *ClientUplink) maybeHeal(int) {}
 
 // Status for the admin UI.
 func (u *ClientUplink) Status() map[string]any {
-	st := map[string]any{"type": "client", "preset": u.cfg.Preset, "mode": u.inst.Plan().Mode, "client": u.inst.Status()}
+	cs := u.inst.Status()
+	st := map[string]any{"type": "client", "preset": u.cfg.Preset, "mode": u.inst.Plan().Mode, "client": cs}
+	if cs.KeyExchange != "" {
+		// the dashboard's PQ badge (as for WireGuard, OpenVPN, IPsec)
+		st["group"], st["pq"] = cs.KeyExchange, cs.PQ
+	}
 	if u.cfg.Location != "" {
 		st["location"] = u.cfg.Location
 	}

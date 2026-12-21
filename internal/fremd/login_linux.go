@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -125,6 +126,9 @@ func (i *Instance) StartLogin() (LoginState, error) {
 			return
 		}
 		slog.Info("client uplink: logged in", "uplink", i.name)
+		// a fresh login may come with fresh client settings (AdGuard VPN CLI
+		// starts over when it cannot read its old ones): set them up again
+		_ = os.Remove(setupStamp(i.name))
 		l.set(func(s *LoginState) { s.State = "done" })
 		i.mu.Lock()
 		i.needLogin = false

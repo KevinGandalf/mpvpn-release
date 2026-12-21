@@ -55,6 +55,8 @@ type Instance struct {
 	kick      chan struct{} // restart the client now (after a login)
 	needLogin bool
 	login     *loginRun
+	kx        string // key exchange the client reports (Plan.KeyExchange)
+	pq        bool
 }
 
 // Status is what the admin UI and the shell show.
@@ -70,6 +72,11 @@ type Status struct {
 	NeedsLogin bool        `json:"needs_login,omitempty"`
 	CanLogin   bool        `json:"can_login,omitempty"`
 	Login      *LoginState `json:"login,omitempty"`
+	// KeyExchange: how the client's tunnel exchanges keys, where the client
+	// tells (NordVPN status) or the protocol fixes it (Dausos); PQ: hybrid
+	// post-quantum.
+	KeyExchange string `json:"key_exchange,omitempty"`
+	PQ          bool   `json:"pq,omitempty"`
 }
 
 // runSpec lets "mpvpn -client-run" start commands in a running client's
@@ -332,6 +339,8 @@ func (i *Instance) supervise() {
 	}
 }
 
+func setupStamp(name string) string { return filepath.Join(uplinkDir(name), ".mpvpn-setup") }
+
 // setup runs the plan's Setup steps – once per set of steps: they are
 // settings the client keeps in its data directory, and some clients take
 // long for every command when their servers are not reachable.
@@ -344,7 +353,7 @@ func (i *Instance) setup() {
 		all = append(all, strings.Join(s.Args, "\x00"))
 	}
 	want := strings.Join(all, "\n")
-	stamp := filepath.Join(uplinkDir(i.name), ".mpvpn-setup")
+	stamp := setupStamp(i.name)
 	if b, err := os.ReadFile(stamp); err == nil && string(b) == want {
 		return
 	}
@@ -494,6 +503,9 @@ func (i *Instance) watch() {
 			slog.Info("client uplink: client connection", "uplink", i.name, "connected", ok)
 		}
 		i.connected = ok
+		if ok && i.plan.KeyExchange != nil {
+			i.kx, i.pq = i.plan.KeyExchange(out)
+		}
 		i.mu.Unlock()
 	}
 }
@@ -530,6 +542,13 @@ func (i *Instance) Status() Status {
 		st.Login = &ls
 	}
 	st.Connected = st.Running && st.Setup && (len(i.plan.Ready) == 0 || i.connected)
+	switch {
+	case !st.Connected:
+	case i.plan.FixedKX != "":
+		st.KeyExchange, st.PQ = i.plan.FixedKX, i.plan.FixedPQ
+	case i.kx != "":
+		st.KeyExchange, st.PQ = i.kx, i.pq
+	}
 	if st.Running {
 		st.Since = i.started
 	}
