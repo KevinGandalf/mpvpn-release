@@ -78,6 +78,13 @@ type Config struct {
 	// defaults, which put the hybrid X25519MLKEM768 first).
 	TLSGroups []tls.CurveID
 
+	// Fragment: "fragment N" – OpenVPN's own fragmentation of data packets
+	// (0: off). The server must use the same setting.
+	Fragment int
+	// CompLZO: "comp-lzo no" – data packets carry the one-byte "not
+	// compressed" frame even when the server does not push it.
+	CompLZO bool
+
 	// Unsupported lists directives MPVPN cannot honour but that do not stop
 	// the tunnel (shown to the user); fatal ones make Parse fail.
 	Unsupported []string
@@ -123,7 +130,7 @@ var ignored = map[string]bool{
 	"route-delay": true, "route-method": true, "fast-io": true, "sndbuf": true, "rcvbuf": true,
 	"explicit-exit-notify": true, "auth-nocache": true, "reneg-sec": true, "ping": true,
 	"ping-restart": true, "ping-exit": true, "keepalive": true, "tun-mtu": true, "mssfix": true,
-	"fragment": true, "connect-retry": true, "connect-retry-max": true, "server-poll-timeout": true,
+	"connect-retry": true, "connect-retry-max": true, "server-poll-timeout": true,
 	"hand-window": true, "tls-timeout": true, "float": true, "pull-filter": true, "ifconfig-nowarn": true,
 	"tun-ipv6": true, "allow-compression": true, "key-method": true, "ns-cert-type": true,
 	"remote-cert-ku": true, "remote-cert-eku": true, "tls-cipher": true, "tls-ciphersuites": true, "user": true, "group": true,
@@ -260,7 +267,8 @@ func Parse(text string) (*Config, error) {
 			}
 		case "comp-lzo":
 			if a := strings.ToLower(arg(0)); a == "no" {
-				// framing for "no compression"; the server decides – see push
+				// framing for "no compression" (a push may change it)
+				c.CompLZO = true
 				continue
 			}
 			return nil, errors.New(fatal["comp-lzo-yes"])
@@ -268,6 +276,15 @@ func Parse(text string) (*Config, error) {
 			if a := strings.ToLower(arg(0)); a != "" && a != "stub" && a != "stub-v2" {
 				return nil, errors.New(fatal["comp-lzo-yes"])
 			}
+		case "fragment":
+			n, err := strconv.Atoi(arg(0))
+			if err != nil || n < 0 {
+				return nil, fmt.Errorf("line %d: fragment needs a size", lineNo)
+			}
+			if n > 0 && n < 576 {
+				n = 576
+			}
+			c.Fragment = n
 		case "dev-type":
 			if strings.ToLower(arg(0)) == "tap" {
 				return nil, errors.New(fatal["dev-type-tap"])

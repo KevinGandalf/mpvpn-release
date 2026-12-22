@@ -69,7 +69,8 @@ type Session struct {
 	remote Remote
 	conn   net.Conn
 	tcp    bool
-	wmu    sync.Mutex // serialises writes to conn
+	frag   *fragmenter // "fragment N" (UDP only), nil: off
+	wmu    sync.Mutex  // serialises writes to conn
 	wrap   wrapper
 
 	local, peer sessionID
@@ -161,6 +162,9 @@ func dialRemote(ctx context.Context, cfg *Config, opts Options, r Remote) (*Sess
 	s := &Session{cfg: cfg, opts: opts, log: opts.Logger, remote: r, conn: conn, tcp: r.Proto == "tcp", wrap: w,
 		states: map[byte]*keyState{}, done: make(chan struct{}), nextKey: 1}
 	s.pushed.PeerID = -1
+	if cfg.Fragment > 0 && !s.tcp {
+		s.frag = newFragmenter(cfg.Fragment)
+	}
 	if _, err := rand.Read(s.local[:]); err != nil {
 		conn.Close()
 		return nil, err
@@ -510,7 +514,7 @@ func oidShort(oid string) string {
 
 // applyPush reads PUSH_REPLY and switches the data channel on.
 func (s *Session) applyPush(reply string, k *km2) error {
-	p := Pushed{PeerID: -1, Raw: reply, Remote: s.remote}
+	p := Pushed{PeerID: -1, Raw: reply, Remote: s.remote, Compress: s.cfg.CompLZO}
 	var mask netip.Addr
 	for _, opt := range strings.Split(reply, ",") {
 		f := strings.Fields(opt)
@@ -876,6 +880,12 @@ func (s *Session) handleData(pkt []byte, keyID byte) {
 		s.log.Debug("openvpn: dropped data packet", "error", err)
 		return
 	}
+	if s.frag != nil {
+		// fragment header inside the encryption, before the compression frame
+		if plain = s.frag.join(plain, time.Now()); plain == nil {
+			return
+		}
+	}
 	if compress && len(plain) > 0 {
 		if plain[0] != 0xfa { // NO_COMPRESS
 			return
@@ -900,6 +910,22 @@ func (s *Session) WritePacket(ip []byte) error {
 	}
 	if compress {
 		ip = append([]byte{0xfa}, ip...)
+	}
+	if s.frag != nil {
+		parts := s.frag.split(ip)
+		if parts == nil {
+			return errors.New("packet too large for fragment")
+		}
+		for _, part := range parts {
+			b, err := k.seal(peer, part)
+			if err != nil {
+				return err
+			}
+			if err := s.writeRaw(b); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	b, err := k.seal(peer, ip)
 	if err != nil {
