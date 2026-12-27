@@ -264,6 +264,15 @@ Drei mögliche Ergebnisse je Uplink:
 
 Tipp zum Nachprüfen: Ein Mitschnitt auf dem WAN-Port 53 kann OpenVPN- oder WireGuard-Verkehr zeigen, wenn ein Anbieter-Server auf Port 53 lauscht (z. B. NordVPN `…:53`). Das ist verschlüsselter Tunnelverkehr, kein DNS.
 
+**IPv6 am Tunnel vorbei:** MPVPN tunnelt nur IPv4. Verteilt dein Router (z. B. eine FRITZ!Box) IPv6, gehen Geräte im selben Netz damit direkt ins Internet, und MPVPN kann das nicht verhindern. Es hört deshalb mit und warnt hier und auf dem Dashboard. **Jetzt prüfen** fragt die Router sofort. Abhilfe: IPv6 im Router ausschalten oder die Geräte in ein VLAN hinter MPVPN legen. Betrifft es dich nicht (z. B. ein Netz ohne Geräte), blende die Warnung für diesen Router aus.
+
+**Leak-Test pro Gerät:** Öffne `https://IP-DER-BOX:8443/leaktest` auf dem Handy, Fernseher oder PC, den du prüfen willst, und tippe auf **Test starten**. Eine Anmeldung ist nicht nötig. Der Test zeigt für diesen Browser:
+- **IPv6:** Kommt das Gerät über IPv6 direkt ins Internet?
+- **DNS:** Fragt es MPVPN oder jemand anderen (Router, „sicheres DNS“ im Browser)?
+- **WebRTC:** Welche Adresse erfahren Webseiten – die des VPN oder deine echte?
+
+Die letzten Ergebnisse stehen im Menüpunkt **Leak-Test** (nur im Arbeitsspeicher, bei „No-Log“ gar nicht). Beides gibt es auf der RAM-Disk noch nicht. Einzelheiten: [docs/leak-schutz.md](../leak-schutz.md).
+
 ### 6.1 Obfuscation
 
 Der Menüpunkt **Obfuscation** tarnt WireGuard-Uplinks als gewöhnlichen HTTPS-Verkehr (WebSocket oder TLS auf Port 443) – für Netze, die VPN blockieren oder erkennen. Dafür brauchst du einen eigenen Relay-Server, z. B. einen VPS mit MPVPN.

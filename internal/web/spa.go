@@ -763,6 +763,7 @@ async function renderDashboard(el){
   if(d.update)h+=updBanner(d.update);
   if(d.os_update)h+=osuBanner(d.os_update);
   if(d.panic)h+='<div class="em-banner">'+t('emPanicked')+'</div>';
+  h+=lkBanner(d.ipv6_routers);
   if(typeof nwNavCount==='function')nwNavCount(d.new_devices||0);
   if(d.new_devices)h+='<div class="em-banner" style="background:#7c4a03;cursor:pointer" onclick="showTab(\'network\')">⚠ '+esc(t('dashNewDev').replace('{n}',num(d.new_devices)))+'</div>';
   h+=emDashCard(d);
@@ -788,7 +789,8 @@ async function renderDashboard(el){
 }
 // Leak test: its own menu item (the dashboard refreshes every 3 seconds).
 async function renderLeak(el){
-  el.innerHTML='<h2>'+t('ltTitle')+'</h2><p class="hint">'+t('ltHint')+'</p><div class="card lt-card"><div class="form-actions start"><button type="button" class="btn" id="lt-run" onclick="runLeakTest(this)"'+(LT.busy?' disabled':'')+'>'+t('ltRun')+'</button></div><div id="lt-body" class="'+(LT.html?LT.cls:'muted small')+'">'+(LT.html||'')+'</div></div>'}
+  el.innerHTML='<h2>'+t('ltTitle')+'</h2><p class="hint">'+t('ltHint')+'</p><div class="card lt-card"><div class="form-actions start"><button type="button" class="btn" id="lt-run" onclick="runLeakTest(this)"'+(LT.busy?' disabled':'')+'>'+t('ltRun')+'</button></div><div id="lt-body" class="'+(LT.html?LT.cls:'muted small')+'">'+(LT.html||'')+'</div></div><div id="lk-body"></div>';
+  await lkLoad()}
 // The result is kept here so a re-render does not wipe it.
 // WireGuard family: WireGuard and AmneziaWG share peers, obfuscation, rotation and transports.
 function isWG(ty){return ty==='wireguard'||ty==='amneziawg'}
@@ -1809,7 +1811,7 @@ function selectField(name,label,val,opts){return '<label>'+label+'<select name="
 function yesNoField(name,label,val,yesLbl,noLbl){const v=(val==='yes')?'yes':'no';return '<label>'+label+'<select name="'+esc(name)+'"><option value="yes"'+(v==='yes'?' selected':'')+'>'+esc(yesLbl)+'</option><option value="no"'+(v==='no'?' selected':'')+'>'+esc(noLbl)+'</option></select></label>'}
 function fmtB(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
 render();setInterval(()=>{if(currentTab==='dashboard')render();else if(currentTab==='audit')renderAudit(document.getElementById('app'),true);else if(currentTab==='dhcp')dhRefresh()},3000);
-` + netJS + provJS + connJS + osuJS + `
+` + netJS + provJS + connJS + osuJS + leakJS + `
 </script></body></html>`
 
 const cssSPA = `

@@ -196,7 +196,7 @@ Vollständig kommentiert in `config.example.yaml`. Die wichtigsten:
 
 ## 5. Netzbetrieb: Gateway, Kill-Switch, DNS, IPv6
 
-**Gateway-Betrieb** (`tun.capture_default_route: true`): Der gesamte IPv4-Verkehr der Box und aller Geräte, die sie als Gateway nutzen, geht durch die Tunnel. DNS auf Port 53 an *jeden* Resolver – auch den Router – wird abgefangen und über die Tunnel beantwortet. Kurze Routen aus DHCP (Option 121, „TunnelVision“) werden ignoriert.
+**Gateway-Betrieb** (`tun.capture_default_route: true`): Der gesamte IPv4-Verkehr der Box und aller Geräte, die sie als Gateway nutzen, geht durch die Tunnel. DNS auf Port 53 an jeden Resolver, den ein Gerät **über die Box** erreicht, wird abgefangen und über die Tunnel beantwortet. Ausnahme: Ein Gerät im selben Netz wie der Router fragt ihn direkt, ohne dass die Box beteiligt ist – trage deshalb auf den Geräten die Box als DNS-Server ein (macht MPVPNs DHCP von selbst). Kurze Routen aus DHCP (Option 121, „TunnelVision“) werden ignoriert.
 
 **Kill-Switch** (`tun.kill_switch: true`, Standard): nftables-Tabelle `inet mpvpn`. Erlaubt ist nur Verkehr ins Tunnel-Interface, die verschlüsselten Tunnel selbst und lokale Netze. Das gilt auch, wenn MPVPN abstürzt, neu startet oder gestoppt ist; SSH und Webinterface aus dem LAN funktionieren weiter. Ohne nftables startet der Gateway-Betrieb nicht (fail-closed).
 
@@ -204,7 +204,9 @@ Vollständig kommentiert in `config.example.yaml`. Die wichtigsten:
 
 **DNS:** Domain-Regeln und Split DNS greifen nur für Namen, die über MPVPN aufgelöst wurden. Im Gateway-Betrieb und mit MPVPNs DHCP ist das automatisch so; auf einem Einzelrechner `nameserver 127.0.0.1` in `/etc/resolv.conf` und `dns.local: "127.0.0.1:53"`. DNS over TLS (853) und bekannte DoH-Dienste sind für LAN-Geräte gesperrt (`dns.allow_dot`, `dns.allow_doh` zum Freigeben).
 
-**IPv6** ist immer aus: per sysctl ab dem Boot, zusätzlich durch die Tabelle `inet mpvpn_ipv6`; MPVPN prüft das alle 5 Sekunden und startet nicht, wenn sich IPv6 nicht abschalten lässt. Am gründlichsten: Kernelparameter `ipv6.disable=1` (Alpine: `default_kernel_opts` in `/etc/update-extlinux.conf`, dann `update-extlinux`).
+**IPv6** ist immer aus: per sysctl ab dem Boot, zusätzlich durch die Tabelle `inet mpvpn_ipv6`; MPVPN prüft das alle 5 Sekunden und startet nicht, wenn sich IPv6 nicht abschalten lässt. Am gründlichsten: Kernelparameter `ipv6.disable=1` (Alpine: `default_kernel_opts` in `/etc/update-extlinux.conf`, dann `update-extlinux`). Das gilt für die Box; ein Router, der im selben Netz IPv6 verteilt, führt Geräte trotzdem an ihr vorbei. MPVPN hört auf solche Router und warnt (Dashboard, Leak-Test, `mpvpn-pro -ipv6-check`).
+
+**Leaks an der Box vorbei** (IPv6 vom Router, Router als DNS, WebRTC bei „direct“-Regeln), der Leak-Test pro Gerät (`https://IP-DER-BOX:8443/leaktest`, ohne Anmeldung) und Abhilfe: [docs/leak-schutz.md](../leak-schutz.md).
 
 ## 6. Lizenz (Open Source)
 
@@ -465,6 +467,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-deadman-checkin` | beim Totmannschalter einchecken |
 | `-paranoid-new-key` | neuen Klopf-Schlüssel für den Paranoid-Modus erzeugen und ausgeben |
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
+| `-ipv6-check` | fragt die Router in LAN und VLANs, ob sie IPv6 verteilen (damit gingen Geräte an MPVPN vorbei); Rückgabewert 2, wenn ja – [docs/leak-schutz.md](../leak-schutz.md) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
 | `-client-run UPLINK -- BEFEHL …` | Anbieter-Client-Uplink: Befehl im Namespace des laufenden Clients ausführen (Anmeldung, Status) – [docs/fremd-client.md](../fremd-client.md) |
 | `-tailscale-key KEY\|-\|none`, `-tailscale-status` | Tailscale/Headscale: Pre-Auth-Key des Exit-Nodes verschlüsselt speichern; Status von Exit-Node und Tailscale-Uplinks – [docs/tailscale.md](../tailscale.md) |

@@ -99,6 +99,8 @@ type AdminServer struct {
 	obfsPin     func() string
 	dhcp        *dhcp.Manager
 	network     NetworkRuntime
+	ipv6        IPv6Watch
+	leaks       leakState
 	providers   *providers.Manager
 	templates   *presets.Remote
 	direct      *uplink.Direct
@@ -165,6 +167,9 @@ type AdminConfig struct {
 	DHCP *dhcp.Manager
 	// Network runs VLANs and the client discovery (nil: not available).
 	Network NetworkRuntime
+	// IPv6 watches for routers that hand out IPv6; with it the device leak
+	// test is on (nil: neither, as on the RAM-disk image).
+	IPv6 IPv6Watch
 	// Providers is the provider assistant (nil: not available).
 	Providers *providers.Manager
 	// LogRing is the in-memory log ring buffer read by GET /api/logs (nil:
@@ -216,6 +221,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		obfsPin:        cfg.ObfsPin,
 		dhcp:           cfg.DHCP,
 		network:        cfg.Network,
+		ipv6:           cfg.IPv6,
 		providers:      cfg.Providers,
 		logRing:        cfg.LogRing,
 		version:        cfg.Version,
@@ -320,6 +326,11 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/assets/world.json", s.handleWorld)
 	mux.HandleFunc("/api/audit", s.handleAudit)
 	mux.HandleFunc("/api/leaktest", s.handleLeakTest)
+	mux.HandleFunc("/leaktest", s.handleLeakPage)
+	mux.HandleFunc("/api/leaktest/device", s.handleLeakDeviceStart)
+	mux.HandleFunc("/api/leaktest/device/result", s.handleLeakDeviceResult)
+	mux.HandleFunc("/api/leaktest/lan", s.handleLeakLAN)
+	mux.HandleFunc("/api/leaktest/ipv6", s.handleLeakIPv6)
 	mux.HandleFunc("/api/panic", s.handlePanic)
 	mux.HandleFunc("/api/deadman", s.handleDeadman)
 	mux.HandleFunc("/api/paranoid", s.handleParanoid)
@@ -352,6 +363,7 @@ func (s *AdminServer) Start(addr string) error {
 	// Wrap with auth middleware
 	publicPaths := []string{"/api/health", "/logo.png",
 		"/api/auth/2fa", "/api/auth/webauthn/login/begin", "/api/auth/webauthn/login/finish"}
+	publicPaths = append(publicPaths, leakPublicPaths...)
 	handler := securityHeaders(csrfProtect(s.auth.Middleware(mux, publicPaths)))
 
 	gatedHandler := limitBody(handler)
@@ -983,6 +995,8 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Build    buildInfo        `json:"build"`
 		// NewDevices: devices reported as new and not yet marked known.
 		NewDevices int `json:"new_devices,omitempty"`
+		// IPv6Routers: routers that hand out IPv6 past the tunnels.
+		IPv6Routers int `json:"ipv6_routers,omitempty"`
 	}
 
 	req, in, out, active := s.global.Snapshot()
@@ -1002,6 +1016,7 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Build = s.build()
 	st.Panic = stack.Panicked()
+	st.IPv6Routers = s.ipv6Warnings()
 	if s.network != nil && s.network.Tracker() != nil {
 		st.NewDevices = s.network.Tracker().NewCount()
 	}

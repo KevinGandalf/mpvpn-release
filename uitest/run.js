@@ -75,7 +75,9 @@ function load(file, url, routes, lang = 'de') {
       next: '2026-12-28T03:30:00+01:00', now: '2026-12-27T22:41', zone: 'CET +01:00', reboot_block: 'vault',
       result: { checked_at: '2026-12-27T12:00:00+01:00', packages: [{ name: 'openssl<b>', old: '3.5.1', new: '3.5.2', security: true }, { name: 'tzdata', old: '2026a', new: '2026b' }], reboot: [{ code: 'libs', detail: 'sshd' }] } };
     const pmSt = { enabled: true, interval: '6h', start_grace: '10m', listening: ['imaps 0.0.0.0:993', 'submission 0.0.0.0:587'], last_beat: new Date(Date.now() - 36e5).toISOString(), last_from: 'imaps 203.0.113.9', deadline: new Date(Date.now() + 5 * 36e5).toISOString(), has_key: true };
-    const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, os_update: { name: 'Debian', waiting: 2, security: 1, reboot: true }, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
+    const lkd = { available: true, routers: [{ mac: '2c:91:ab:00:00:01', addr: 'fe80::1', network: 'LAN <b>', iface: 'eth0', internet: true, dns: true, prefixes: ['2001:db8::/64'], ignored: false }],
+      devices: [{ ip: '192.168.1.20', host: 'tv<b>', at: '2026-12-27T12:00:00Z', ipv6: 'ok', dns: 'partial', webrtc: 'leak', public: ['91.0.0.1'] }] };
+    const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, os_update: { name: 'Debian', waiting: 2, security: 1, reboot: true }, strategy: 'wrr', ipv6_routers: 1, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
       { name: 'mv-pq', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, detail: { type: 'wireguard', pq_required: true, pq: true, group: 'ML-KEM-1024' } },
       { name: 'sf-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519MLKEM768', pq: true, ip: '10.8.8.3' } },
       { name: 'old-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519', pq: false } },
@@ -126,6 +128,9 @@ function load(file, url, routes, lang = 'de') {
       'GET /api/dhcp/leases': () => [200, [{ mac: 'aa:bb:cc:dd:ee:02', ip: '192.168.1.100', hostname: '<b>x</b>', expires: new Date(Date.now() + 3600e3).toISOString(), static: false }]],
       'POST /api/dhcp/static': (b) => [200, b],
       'GET /api/leaktest': () => [200, { ok: false, unknown: 1, wan_ip: '91.0.0.1', kill_switch: true, tunnel_dns: '1.1.1.1:53', paths: [{ name: 'mullvad-fra', exit_ip: '185.0.0.1', exit_geo: 'DE' }, { name: 'adguard-fra', unknown: true, reason: 'exit IP not determined: ipinfo.io: HTTP 429' }] }],
+      'GET /api/leaktest/lan': () => [200, lkd],
+      'POST /api/leaktest/ipv6': () => [200, lkd],
+      'PUT /api/leaktest/ipv6': (b) => { lkd.routers[0].ignored = b.ignore; return [200, lkd]; },
       'GET /api/obfuscation': () => [200, { built_in: true, obfs_enabled: 'no', obfs_mode: 'websocket', obfs_listen: ':443', obfs_target: '', obfs_path: '/tunnel', obfs_domain: '', obfs_decoy: '', has_token: false,
         uplinks: [{ id: 1, name: 'mullvad-fra', type: 'wireguard', enabled: true, transport: 'udp' }, { id: 2, name: 'ivpn-fra', type: 'wireguard', enabled: true, url: 'wss://relay.example/t', mode: 'always', has_token: true, transport: 'https' }, { id: 3, name: 'surfshark-ovpn', type: 'openvpn', enabled: true }] }],
       'PUT /api/obfuscation/uplink': (b) => b.url === 'bad' ? [400, { error: 'obfuscation: url must be wss:// or tls://' }] : [200, { status: 'saved' }],
@@ -650,6 +655,13 @@ function load(file, url, routes, lang = 'de') {
       ok(!d.getElementById('lt-run'), 'leaktest: no longer on the dashboard');
       w.showTab('leak'); await tick(120);
       ok(d.getElementById('nav-leak').textContent === 'Leak-Test' && /Austritts-IP/.test(d.getElementById('app').textContent), 'leaktest: own menu item with explanation');
+      { const g = i => d.getElementById(i);
+        ok(/Internet über IPv6/.test(g('lk-v6').textContent) && /2001:db8::/.test(g('lk-v6').textContent) && !g('lk-body').querySelector('b'), 'leaktest: router that hands out IPv6, names escaped');
+        ok(/tv<b>/.test(g('lk-devs').textContent) && /teilweise/.test(g('lk-devs').textContent) && /91\.0\.0\.1/.test(g('lk-devs').textContent) && /\/leaktest/.test(g('lk-devs').textContent), 'leaktest: address of the device test and last results');
+        d.querySelector('.lk-ign').click(); await tick();
+        ok(sent.some(x => x.m === 'PUT' && x.p === '/api/leaktest/ipv6' && x.body.mac === '2c:91:ab:00:00:01' && x.body.ignore === true) && /wieder warnen/.test(g('lk-v6').textContent), 'leaktest: warning hidden for one router');
+        g('lk-ask').click(); await tick();
+        ok(sent.some(x => x.m === 'POST' && x.p === '/api/leaktest/ipv6') && !g('lk-ask').disabled, 'leaktest: ask the routers now'); }
       d.getElementById('lt-run').click(); await tick(60);
       ok(/185\.0\.0\.1/.test(d.getElementById('lt-body').textContent), 'leaktest: result shown');
       { const lb = d.getElementById('lt-body');
@@ -725,6 +737,7 @@ function load(file, url, routes, lang = 'de') {
     // --- Dashboard: image badge + update banner
     { w.showTab('dashboard'); await tick(150);
       ok(/Image geprüft/.test(d.getElementById('imgBadge').textContent), 'dashboard: image verification badge');
+      ok(/verteilt IPv6/.test(d.getElementById('lk-banner').textContent), 'dashboard: warning about IPv6 from a router');
       const bn = d.getElementById('upd-banner');
       ok(bn && /Neue Version verfügbar: 2026\.11\.08\.2/.test(bn.textContent) && bn.querySelector('pre'), 'dashboard: update banner with changelog');
       const on = d.getElementById('osu-banner');
@@ -898,6 +911,19 @@ function load(file, url, routes, lang = 'de') {
     const pw = sent.find(s => s.p === '/api/auth/password');
     ok(pw && pw.body.current && pw.body.new, 'spa: password change posts current + new');
     ok(errors.length === 0, 'spa: no JS errors / alert / prompt ' + JSON.stringify(errors));
+  }
+  // --- leak test page on a device (jsdom has no WebRTC)
+  {
+    const { w, d, sent, errors } = load('leaktest.html', 'https://box:8443/leaktest', {
+      'POST /api/leaktest/device': () => [200, { token: 'tk', dns: ['a.tk.leaktest.mpvpn.internal'], stun: ['stun:x'], ipv6: ['https://[2001:db8::1]/'] }],
+      'POST /api/leaktest/device/result': () => [200, { ip: '192.168.1.20', ipv6: 'leak', dns: 'ok', webrtc: 'leak', public: ['91.0.0.1'], local: ['192.168.1.20'] }],
+    });
+    await tick();
+    d.getElementById('run').click(); await tick(200);
+    const o = d.getElementById('out').textContent, r = sent.find(x => x.p === '/api/leaktest/device/result');
+    ok(r && r.body.token === 'tk' && r.body.webrtc === false, 'device test: sends its result with the token');
+    ok(d.querySelectorAll('.r').length === 3 && d.querySelectorAll('.r.bad').length === 2 && /91\.0\.0\.1/.test(o) && /an MPVPN vorbei/.test(o) && /laufen über MPVPN/.test(o), 'device test: three verdicts');
+    ok(errors.length === 0, 'device test: no JS errors ' + JSON.stringify(errors));
   }
   // --- first-run wizard
   {

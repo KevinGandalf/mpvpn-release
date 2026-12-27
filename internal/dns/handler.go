@@ -37,6 +37,7 @@ type Handler struct {
 	direct    *uplink.Direct
 	local4    LocalNames
 	blockDoH  atomic.Bool
+	probes    probes // device leak test (probe.go)
 	// noLog is the privacy ("No-Log") switch: when set, per-query identifying
 	// debug lines (cache hits and similar) are suppressed. Error/warn logs are
 	// never affected.
@@ -307,6 +308,10 @@ func (h *Handler) HandleUDP(client net.PacketConn, clientAddr net.Addr, query []
 	msg := new(dns.Msg)
 	if err := msg.Unpack(query); err == nil && len(msg.Question) > 0 {
 		domain = strings.TrimSuffix(msg.Question[0].Name, ".")
+	}
+	if domain != "" && h.seenProbe(domain, clientAddr) {
+		h.writeNXDomain(client, clientAddr, msg)
+		return
 	}
 	if domain != "" && h.blockDoH.Load() && blockedDoH(domain) && clientIsLAN(clientAddr) {
 		h.writeNXDomain(client, clientAddr, msg)

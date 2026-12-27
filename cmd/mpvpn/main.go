@@ -99,6 +99,7 @@ func main() {
 	devUplink := flag.String("device-uplink", "", "send everything of one device through one uplink: IP=UPLINK (IP= removes it, list shows them) – a rule with only src_ip, like the Netzwerk page (docs/vlan.md)")
 	devKnown := flag.String("device-known", "", "new-device notification: mark devices as known, MAC[,MAC…] (list shows them) – docs/vlan.md")
 	clientsScan := flag.Bool("clients", false, "list the devices of the LAN and the VLANs now (scan, names, vendor) – the shell side of the Netzwerk page (docs/vlan.md)")
+	ipv6Check := flag.Bool("ipv6-check", false, "ask the routers in the LAN and the VLANs whether they hand out IPv6, which devices would use past MPVPN, and exit (docs/leak-schutz.md)")
 	ipsecCA := flag.String("ipsec-ca", "", "with -ipsec-add: the provider's CA certificate file (PEM or DER, e.g. comodo.crt)")
 	rotServers := flag.String("rotation-servers", "", "rotation: alternative servers of the WireGuard uplink NAME – shows them, or sets them from stdin (PUBLICKEY, host:port per line; empty input removes them)")
 	rotateCmd := flag.Bool("rotate", false, "rotation: tell the running MPVPN to switch to the next VPN connections now and exit")
@@ -135,6 +136,9 @@ func main() {
 
 	if *mgmtAdd != "" || *mgmtRemove != "" || *mgmtList {
 		os.Exit(runMgmtCLI(*cfgPath, *mgmtAdd, *mgmtRemove, *mgmtList))
+	}
+	if *ipv6Check {
+		os.Exit(runIPv6Check(*cfgPath))
 	}
 	if *clientRun != "" {
 		os.Exit(runClientCLI(*clientRun, flag.Args()))
@@ -654,6 +658,7 @@ func main() {
 			Geo:          geoLocator,
 			DHCP:         dhcpMgr,
 			Network:      netRT,
+			IPv6:         watchIPv6Routers(cfg, netRT),
 			Providers:    provMgr,
 			LogRing:      logRing,
 			BackupDir:    filepath.Join(statedir.Dir(), "backups"),

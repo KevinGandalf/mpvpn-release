@@ -321,15 +321,18 @@ Es gibt drei Wege – von „alles automatisch“ bis „nur ausgewählte Gerät
 2. **Router verteilt MPVPN als Gateway**: Im Router (z. B. FRITZ!Box: Heimnetz → Netzwerk → IPv4-Einstellungen) als Standard-Gateway und DNS-Server die IP der Box eintragen – wenn dein Router das kann.
 3. **Einzelne Geräte von Hand**: Am Gerät eine feste IP, Gateway = IP der Box, DNS = IP der Box.
 
-Wichtig: Gateway **und** DNS auf die Box zeigen lassen. Sonst greifen Regeln für Domains nicht, und DNS-Anfragen könnten am Tunnel vorbeigehen (MPVPN leitet DNS über Port 53 ohnehin in den Tunnel und sperrt DNS-over-TLS/DoH zu fremden Servern).
+Wichtig: Gateway **und** DNS auf die Box zeigen lassen. Sonst greifen Regeln für Domains nicht, und DNS-Anfragen könnten am Tunnel vorbeigehen: Steht der **Router** als DNS-Server im Gerät und liegt er im selben Netz, fragt das Gerät ihn direkt, und MPVPN sieht davon nichts. Anfragen an andere DNS-Server auf Port 53 leitet MPVPN in den Tunnel; DNS-over-TLS und bekannte DoH-Dienste sperrt es.
+
+**IPv6 im Router ausschalten** (Wege 1–3): MPVPN tunnelt nur IPv4. Verteilt der Router IPv6, gehen Geräte im selben Netz damit direkt ins Internet. MPVPN warnt auf dem Dashboard, verhindern kann es das nicht. Mehr dazu: [docs/leak-schutz.md](../leak-schutz.md).
 
 Mehrere Netze mit eigenem VPN-Ausgang (Gäste, IoT, Büro): **VLANs** – Administratorhandbuch Kapitel 10b.
 
 ## 9. Prüfen, ob alles dicht ist
 
 - **Dashboard**: Jeder Uplink zeigt **UP** und eine Antwortzeit.
-- **Split DNS → Leak-Test**: zeigt die öffentliche IP und den Standort je Uplink und ob DNS-Anfragen am Tunnel vorbeigehen.
-- Auf einem Gerät im Netz <https://ipleak.net> oder <https://browserleaks.com/ip> öffnen: Es dürfen **nur** Adressen deiner VPN-Anbieter erscheinen, keine IPv6-Adresse.
+- **Leak-Test** (eigener Menüpunkt): zeigt die öffentliche IP und den Standort je Uplink und ob dein Router IPv6 verteilt.
+- **Leak-Test pro Gerät**: auf jedem Gerät im Netz `https://IP-DER-BOX:8443/leaktest` öffnen und **Test starten** – prüft IPv6, DNS und WebRTC dieses Geräts, ohne Anmeldung (nicht auf der RAM-Disk).
+- Gegenprobe von außen: auf einem Gerät im Netz <https://ipleak.net> oder <https://browserleaks.com/ip> öffnen: Es dürfen **nur** Adressen deiner VPN-Anbieter erscheinen, keine IPv6-Adresse.
 - **Kill-Switch** testen: Dienst stoppen (`rc-service mpvpn stop` bzw. `systemctl stop mpvpn`) – die Geräte haben dann **kein** Internet. Wieder starten – es geht weiter.
 - Auf Debian/Ubuntu zusätzlich: `sudo mpvpn-hostcheck --leaktest`.
 

@@ -148,9 +148,10 @@ devices that use it as their gateway, goes through the tunnels:
   23900 (`mpvpn0`). Local routes still work, but main-table routes of /7 or shorter
   are ignored, so a rogue DHCP option-121 route ("TunnelVision") cannot pull traffic
   past the tunnel.
-- DNS on port 53 (UDP and TCP) to **any** resolver, the LAN router included, is
-  sent into the tunnel and answered by the tunnel DNS, so it cannot leak and domain
-  rules always match.
+- DNS on port 53 (UDP and TCP) that reaches the box, to **any** resolver, is sent into
+  the tunnel and answered by the tunnel DNS. Exception: a LAN device in the same subnet
+  as the router can ask the router directly, without the box – set the box as the DNS
+  server of the devices (MPVPN's DHCP does).
 - IPv4 forwarding is switched on for gateway use. MPVPN switches it off again when
   capture is turned off, unless it was already on before.
 
@@ -189,6 +190,10 @@ traffic would leave outside the tunnels.
 - While running, MPVPN re-checks every 5 seconds and disables IPv6 again if a network
   manager or interface script switched it back on. The nftables table
   `inet mpvpn_ipv6` drops all IPv6 packets as an independent second layer, from boot on.
+
+This covers the box. A router in the same LAN that hands out IPv6 still leads devices past
+it; MPVPN listens for such routers and warns, and a test page for LAN devices checks IPv6,
+DNS and WebRTC – [docs/leak-schutz.md](docs/leak-schutz.md).
 
 Strongest option: boot with `ipv6.disable=1` (no IPv6 in the kernel at all). On Alpine
 add it to `default_kernel_opts` in `/etc/update-extlinux.conf` and run
