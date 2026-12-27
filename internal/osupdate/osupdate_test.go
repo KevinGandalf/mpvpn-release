@@ -401,6 +401,49 @@ func TestManagerPlanAndCheck(t *testing.T) {
 	}
 }
 
+// The RAM-disk's system is part of the image: no checks, no plan, no window.
+func TestManagerRAMDisk(t *testing.T) {
+	s, _ := ParseSchedule("daily", "03:00")
+	start := time.Date(2026, 12, 27, 22, 0, 0, 0, time.UTC)
+	m, c, jobs := testManager(t, Config{Mode: ModeAuto, Schedule: s, Reboot: true}, start)
+	m.os.Kind = KindImage
+	if m.Plan("2026-12-28T03:00") == nil || m.Start(Job{Kind: JobInstall}) == nil || m.Start(Job{Kind: JobReboot}) == nil {
+		t.Fatal("job accepted")
+	}
+	_ = WritePlan(m.dir, start.Add(time.Hour))
+	for i := range 30 {
+		c.t = start.Add(time.Duration(i) * time.Hour)
+		m.tick(c.t, true)
+	}
+	if len(*jobs) != 0 || !m.State().Next.IsZero() {
+		t.Fatalf("jobs %v", *jobs)
+	}
+}
+
+func TestImageAge(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "etc/os-release", "ID=alpine\nVERSION_ID=3.25.1\n")
+	write(t, root, "etc/mpvpn-ramdisk-release", "IMAGE_VERSION=2026.12.07.1\nBUILD_TIME=2026-12-07T04:41:00Z\n")
+	o := detect(root, func(b string) bool { return b == "apk" })
+	if o.Kind != KindImage || o.Built != "2026-12-07" {
+		t.Fatalf("%+v", o)
+	}
+	m, c, _ := testManager(t, Config{Mode: ModeNotify}, time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC))
+	m.os, m.HintFile = o, filepath.Join(t.TempDir(), "hint")
+	m.tick(c.t, true)
+	if _, err := os.Stat(m.HintFile); err == nil || m.State().Stale {
+		t.Error("stale after 13 days")
+	}
+	c.t = c.t.AddDate(0, 0, 2)
+	m.tick(c.t, true)
+	if b, _ := os.ReadFile(m.HintFile); !strings.Contains(string(b), "2026-12-07") || !m.State().Stale {
+		t.Errorf("not stale after 15 days: %q", b)
+	}
+	if (OS{}).Stale(c.t) {
+		t.Error("installed system is never a stale image")
+	}
+}
+
 func TestLockIsExclusive(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "l")
 	f, err := lock(p)

@@ -23,6 +23,7 @@ Jeder Push auf `main` mit Code-Änderungen (Workflow `ramdisk-images`) erzeugt n
 | Datei | Zweck |
 |---|---|
 | `mpvpn-x86_64.iso`, `.qcow2`, `vmlinuz-mpvpn`, `initramfs-mpvpn`, `mpvpn.ipxe` | Images |
+| `packages.txt` | alle Alpine-Pakete im Image mit Version |
 | `BOOTSUMS`, `BOOTSUMS.sig` | signierte Prüfsummen der Boot-Dateien (liegen auch im Image unter `/boot`) |
 | `mpvpn-pro-linux-amd64` | Programm für normale Installationen |
 | `manifest.json`, `manifest.json.sig` | Update-Manifest: Version, Datum, Commit, **Changelog** (Commit-Titel seit dem letzten Release), Dateien mit Größe und SHA-256 |
@@ -70,6 +71,18 @@ Die Box fragt eine Minute nach dem Start und danach alle 6 Stunden (± 10 %).
 Mit `auto_apply: true` installiert die Box selbst, sobald sie eine neue Version sieht. Jede Installation steht im Audit-Log.
 
 **systemd:** Die Unit erlaubt Schreiben in `/usr/local/bin` (für das Ersetzen) und `/run` (Login-Hinweis). Wer Updates auf einer Box verbieten will, nimmt `/usr/local/bin` aus `ReadWritePaths` – die Box zeigt dann nur den Hinweis.
+
+## Aktueller Stand des Systems (RAM-Disk)
+
+Kernel, OpenSSL und alle anderen Pakete der RAM-Disk kommen aus dem Image. Aktuell bleibt sie also nur, wenn das Image aktuell ist **und** auf der Box eingespielt wird.
+
+- **Neueste Version:** Jeder Build nimmt den neuesten stabilen Alpine-Zweig. Zeigt der Link `latest-stable` des Spiegelservers noch auf den alten, wird der neue über seine Nummer gefunden; Release Candidates zählen nicht.
+- **Aktuelle Pakete:** Der Build aktualisiert auch die Pakete der Grundinstallation und vergleicht danach jedes installierte Paket mit der Paketquelle. Ist eines veraltet, bricht er ab.
+- **Täglich geprüft:** Jeden Tag vergleicht der Workflow `packages.txt` des neuesten Releases mit den Alpine-Paketquellen. Gibt es ein neueres Paket, baut, testet und veröffentlicht er ein neues Image. Montags entsteht immer eines.
+- **Fehlschläge fallen auf:** Scheitert ein geplanter Lauf, öffnet er ein Issue im Release-Repository; der nächste erfolgreiche schließt es.
+- **Warnung auf der Box:** Ist das laufende Image älter als 14 Tage, warnen Dashboard, Karte „Betriebssystem“ und Login – auch dann, wenn gar kein neues Release erscheint.
+
+Von Hand prüfen: `ramdisk/build/alpine.sh compare packages.txt`. **Grenze:** Ein neues Image wirkt erst nach dem Neustart der Box, und bei CD, ISO und PXE muss es von Hand ausgetauscht werden.
 
 ## Image-Prüfung beim Booten (RAM-Disk)
 

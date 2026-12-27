@@ -7,7 +7,7 @@
 #   vmlinuz-mpvpn         kernel        \  PXE / iPXE / KVM direct kernel boot
 #   initramfs-mpvpn       complete OS    > (the initramfs IS the root filesystem,
 #   mpvpn.ipxe            iPXE script   /   all modules inside: no modloop needed)
-#   SHA256SUMS, build-info.txt
+#   SHA256SUMS, build-info.txt, packages.txt (installed Alpine packages)
 #
 # The whole Alpine system lives in the initramfs and runs from RAM (tmpfs);
 # nothing is written to any disk, there is no swap. State (config, DB, keys)
@@ -98,7 +98,10 @@ trap cleanup EXIT
 
 # --- 1. Alpine release -------------------------------------------------------
 resolve_alpine() {
-    local yaml
+    local yaml newest
+    newest=$(MIRROR="$MIRROR" ARCH="$ARCH" "$SCRIPT_DIR/alpine.sh" newest) || die "cannot find the newest Alpine release"
+    if [ "$ALPINE_BRANCH" = latest-stable ]; then ALPINE_BRANCH="$newest"
+    elif [ "$ALPINE_BRANCH" != "$newest" ]; then log "warning: building with $ALPINE_BRANCH, the newest release is $newest"; fi
     yaml=$(curl -fsSL "$MIRROR/$ALPINE_BRANCH/releases/$ARCH/latest-releases.yaml") \
         || die "cannot read $MIRROR/$ALPINE_BRANCH/releases/$ARCH/latest-releases.yaml"
     ALPINE_VERSION=$(echo "$yaml" | awk '/flavor: alpine-minirootfs/{f=1} f&&/version:/{print $2; exit}')
@@ -191,6 +194,7 @@ EOF
     # shellcheck disable=SC2086
     "$APK" --root "$ROOTFS" --arch "$ARCH" --no-cache --update-cache --no-progress add $PACKAGES \
         || die "apk add failed"
+    upgrade_packages
     cleanup
 
     # MPVPN overlay: scripts, binaries, OpenRC files of mpvpn-full, runlevels,
@@ -207,6 +211,29 @@ EOF
     configure_system
     prune_rootfs
     ok "Root filesystem: $(du -sh "$ROOTFS" | cut -f1)"
+}
+
+# "apk add" keeps the packages of the minirootfs (musl, busybox, OpenSSL, apk)
+# at the state of the last Alpine point release. Bring them up to date and
+# check the result against the repository index – an image with an outdated
+# package is not finished. Repeated in case the mirror changes in between.
+upgrade_packages() {
+    local try rc
+    for try in 1 2 3; do
+        "$APK" --root "$ROOTFS" --arch "$ARCH" --no-cache --update-cache --no-progress upgrade --available \
+            || die "apk upgrade failed"
+        "$APK" --root "$ROOTFS" --arch "$ARCH" --no-network info -v 2>/dev/null \
+            | sed -n 's/^\(.*\)-\([^-]*-r[0-9]*\)$/\1 \2/p' | LC_ALL=C sort >"$WORKDIR/packages.txt"
+        grep -q '^musl ' "$WORKDIR/packages.txt" || die "cannot read the installed packages"
+        rc=0
+        MIRROR="$MIRROR" ARCH="$ARCH" "$SCRIPT_DIR/alpine.sh" compare "$WORKDIR/packages.txt" "$ALPINE_REPO_BRANCH" || rc=$?
+        case "$rc" in
+        0) ok "$(wc -l <"$WORKDIR/packages.txt") packages, all current ($ALPINE_REPO_BRANCH)"; return ;;
+        10) log "outdated packages (attempt $try)"; sleep 20 ;;
+        *) die "package check failed" ;;
+        esac
+    done
+    die "the image has outdated packages (see above)"
 }
 
 configure_system() {
@@ -421,13 +448,14 @@ EOF
 
 finish() {
     cp "$WORKDIR/mpvpn-ramdisk-release" "$OUT_DIR/build-info.txt"
+    cp "$WORKDIR/packages.txt" "$OUT_DIR/packages.txt"
     {
         echo "PACKAGES=$(echo "$PACKAGES" | tr -s ' \n' '  ')"
         echo "CMDLINE=$CMDLINE_BASE"
         echo "WITH_SSH=$MPVPN_WITH_SSH"
         echo "INITRAMFS_SIZE=$(stat -c %s "$OUT_DIR/initramfs-mpvpn")"
     } >>"$OUT_DIR/build-info.txt"
-    local sums=("mpvpn-$ARCH.iso" "mpvpn-$ARCH.qcow2" vmlinuz-mpvpn initramfs-mpvpn mpvpn.ipxe build-info.txt BOOTSUMS)
+    local sums=("mpvpn-$ARCH.iso" "mpvpn-$ARCH.qcow2" vmlinuz-mpvpn initramfs-mpvpn mpvpn.ipxe build-info.txt packages.txt BOOTSUMS)
     [ -f "$OUT_DIR/BOOTSUMS.sig" ] && sums+=(BOOTSUMS.sig)
     (cd "$OUT_DIR" && sha256sum "${sums[@]}" >SHA256SUMS)
     ok "Build complete: $IMAGE_VERSION"

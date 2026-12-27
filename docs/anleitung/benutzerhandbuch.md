@@ -435,7 +435,7 @@ Die Karte **Betriebssystem** darunter kümmert sich um die Pakete des Systems, a
 - **Einmalig planen**: ein Termin für genau einen Lauf, auch wenn der Zeitplan aus ist.
 - **Neustart nötig** erscheint, wenn noch alte Programmteile im Speicher laufen. Erst nach dem Neustart wirkt das Update ganz.
 - Alle Zeiten gelten nach der **Uhr der Box** (steht in der Karte).
-- RAM-Disk-Box: Das System gehört zum MPVPN-Image. Der Zeitplan spielt dort das neue Image ein; aktiv nach dem nächsten Neustart.
+- RAM-Disk-Box: Das System gehört zum MPVPN-Image. Es wird mit MPVPN-Updates erneuert, einen Zeitplan gibt es dort nicht.
 
 ## 10. Notfall
 

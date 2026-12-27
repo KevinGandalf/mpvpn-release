@@ -4,8 +4,8 @@
 //
 //   - Alpine (apk), Debian/Ubuntu (apt), RHEL family/Fedora (dnf), openSUSE
 //     (zypper): the packages of the installed release. Never a release upgrade.
-//   - MPVPN RAM-disk image: the packages belong to the image, so the plan
-//     installs the signed MPVPN image instead (internal/updater).
+//   - MPVPN RAM-disk image: notice only, the packages belong to the image and
+//     are renewed with it (internal/updater).
 //   - OpenWrt, diskless Alpine, unknown systems: notice only.
 //
 // The package manager runs in a process of its own (mpvpn-pro -os-update-job)
@@ -39,6 +39,8 @@ type OS struct {
 	Manager    string `json:"manager,omitempty"` // apk, apt, dnf, zypper, opkg
 	Kind       string `json:"kind"`
 	SupportEnd string `json:"support_end,omitempty"` // YYYY-MM-DD, "" = unknown
+	// Built is the build day of the MPVPN image (KindImage), YYYY-MM-DD.
+	Built string `json:"built,omitempty"`
 	// SecurityInfo: the repositories mark security updates.
 	SecurityInfo bool `json:"security_info"`
 	// Note is a code for the UI: image, openwrt, diskless, ostree, unknown,
@@ -51,6 +53,16 @@ type OS struct {
 func (o OS) Supported(now time.Time) bool {
 	end, err := time.ParseInLocation("2006-01-02", o.SupportEnd, now.Location())
 	return err != nil || now.Before(end.AddDate(0, 0, 1))
+}
+
+// ImageMaxAge: the image is rebuilt at least weekly. An older one is missing
+// security updates – not installed, or the builds are stuck.
+const ImageMaxAge = 14 * 24 * time.Hour
+
+// Stale tells whether the running MPVPN image is too old.
+func (o OS) Stale(now time.Time) bool {
+	built, err := time.Parse("2006-01-02", o.Built)
+	return err == nil && now.Sub(built) > ImageMaxAge
 }
 
 // supportEnd: end of (free) security support of releases whose os-release
@@ -101,6 +113,10 @@ func detect(root string, have func(string) bool) OS {
 	switch {
 	case exists("etc/mpvpn-ramdisk-release"):
 		o.Kind, o.Note = KindImage, "image"
+		b, _ := os.ReadFile(filepath.Join(root, "etc/mpvpn-ramdisk-release"))
+		if t, err := time.Parse(time.RFC3339, parseOSRelease(string(b))["BUILD_TIME"]); err == nil {
+			o.Built = t.Format("2006-01-02")
+		}
 	case o.ID == "openwrt" || o.Manager == "opkg":
 		o.Kind, o.Note = KindManual, "openwrt"
 	case exists("run/ostree-booted"):

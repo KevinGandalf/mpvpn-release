@@ -24,7 +24,8 @@ on:
     paths-ignore: ["docs/**", "**.md", "uitest/**"]
   workflow_dispatch:
   schedule:
-    - cron: "41 4 * * 1"   # weekly: Alpine kernel/security updates
+    - cron: "41 4 * * 1"       # weekly: always a new image
+    - cron: "41 4 * * 0,2-6"   # other days: only if Alpine has newer packages (job check)
 
 permissions:
   contents: write
@@ -34,7 +35,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Daily: does the published image still hold the newest Alpine release and
+  # packages? Only in the public repository, where the boxes get it from.
+  check:
+    if: github.event.schedule != '41 4 * * 0,2-6' || endsWith(github.repository, '/mpvpn-release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAILY: ${{ github.event.schedule == '41 4 * * 0,2-6' }}
+        run: |
+          if [ "$DAILY" != true ]; then echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh release view --json assets --jq '.assets[].name')
+          if ! grep -qx packages.txt <<<"$files"; then
+            echo "latest release has no package list - building"; echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          gh release download --pattern packages.txt --dir /tmp/latest
+          rc=0
+          ramdisk/build/alpine.sh compare /tmp/latest/packages.txt > /tmp/outdated || rc=$?
+          case $rc in
+          0) echo "image is current" | tee -a "$GITHUB_STEP_SUMMARY"; echo "build=no" >> "$GITHUB_OUTPUT" ;;
+          10) { echo "### Newer Alpine packages"; sed 's/^/    /' /tmp/outdated; } | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "build=yes" >> "$GITHUB_OUTPUT" ;;
+          *) exit "$rc" ;;
+          esac
+
   images:
+    needs: check
+    if: needs.check.outputs.build == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
@@ -59,7 +93,7 @@ jobs:
       - name: Unit tests + shellcheck
         run: |
           go vet ./... && go test ./...
-          shellcheck -x -S warning build/build-image.sh build/genapkovl-mpvpn.sh build/mkimg.mpvpn.sh scripts/*.sh
+          shellcheck -x -S warning build/build-image.sh build/alpine.sh build/genapkovl-mpvpn.sh build/mkimg.mpvpn.sh scripts/*.sh
           shellcheck -s sh -S error overlay/etc/init.d/mpvpn-* overlay/usr/local/bin/* overlay/usr/local/lib/mpvpn/common.sh \
             overlay/etc/periodic/15min/* overlay/etc/profile.d/*.sh
       - name: Enable KVM
@@ -130,6 +164,9 @@ jobs:
           else
             git log --no-merges --format='- %s' -n 20 > rel/changelog.txt
           fi
+          if [ -n "$prev" ] && gh release download "$prev" --pattern packages.txt --dir /tmp/prev 2>/dev/null; then
+            ./build/alpine.sh diff /tmp/prev/packages.txt dist/packages.txt | sed 's/^/- /' >> rel/changelog.txt
+          fi
           [ -s rel/changelog.txt ] || echo "- maintenance build (Alpine/kernel updates)" > rel/changelog.txt
           echo "previous release: ${prev:-none}"; cat rel/changelog.txt
           ../build/release-manifest.sh rel "$V" rel/changelog.txt
@@ -161,6 +198,7 @@ jobs:
             echo '| `vmlinuz-mpvpn` + `initramfs-mpvpn` | PXE/iPXE, KVM direct kernel boot |'
             echo '| `mpvpn.ipxe` | iPXE script |'
             echo '| `SHA256SUMS`, `SHA256SUMS.sig` | checksums, Ed25519 signature (release key) |'
+            echo '| `packages.txt` | Alpine packages in the image with their versions |'
             echo '| `BOOTSUMS`, `BOOTSUMS.sig` | signed hashes of the boot files (checked at boot by `mpvpn-verify`) |'
             echo '| `mpvpn-pro-linux-amd64` | binary for normal installs (`mpvpn-pro -update-apply` installs it) |'
             echo '| `manifest.json`, `manifest.json.sig` | signed update manifest (boxes install updates from it) |'
@@ -175,7 +213,7 @@ jobs:
             echo '```'; cat dist/build-info.txt; echo '```'
           } > notes.md
           gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
-          files=(dist/mpvpn-x86_64.iso dist/mpvpn-x86_64.qcow2 dist/vmlinuz-mpvpn dist/initramfs-mpvpn dist/mpvpn.ipxe dist/SHA256SUMS dist/build-info.txt
+          files=(dist/mpvpn-x86_64.iso dist/mpvpn-x86_64.qcow2 dist/vmlinuz-mpvpn dist/initramfs-mpvpn dist/mpvpn.ipxe dist/SHA256SUMS dist/build-info.txt dist/packages.txt
                  dist/BOOTSUMS rel/mpvpn-pro-linux-amd64 rel/manifest.json rel/mpvpn-pro-linux-amd64.cdx.json rel/mpvpn-knock-* rel/mpvpn-obfs-*)
           for f in dist/SHA256SUMS.sig dist/BOOTSUMS.sig rel/manifest.json.sig; do [ -f "$f" ] && files+=("$f"); done
           gh release create "$tag" --target "$GITHUB_SHA" --title "MPVPN image $V" --notes-file notes.md --latest "${files[@]}"
@@ -188,3 +226,36 @@ jobs:
             gh release delete "$old" --yes
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$old" >/dev/null 2>&1 || true
           done
+
+  # Nobody watches scheduled runs: a failure opens an issue (one, not one per
+  # day), the next good run closes it.
+  report:
+    needs: [check, images]
+    if: always() && github.event_name == 'schedule' && needs.check.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Issue for a failed build
+        env:
+          BAD: ${{ needs.check.result != 'success' || (needs.images.result != 'success' && needs.images.result != 'skipped') }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Scheduled image build failed"
+          n=$(gh issue list --state open --limit 200 --json number,title,author \
+            --jq "[.[] | select(.title == \"$title\" and .author.is_bot)][0].number // \"\"")
+          if [ "$BAD" = true ]; then
+            [ -n "$n" ] || gh issue create --title "$title" --body "The boot image was not rebuilt, so new Alpine security updates do not reach the boxes: $RUN"
+          elif [ -n "$n" ]; then
+            gh issue close "$n" --comment "Works again: $RUN"
+          fi
+      # GitHub switches schedules off after 60 days without a commit;
+      # enabling the workflow again restarts that period.
+      - name: Keep the schedule alive
+        if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/ramdisk.yml/enable"

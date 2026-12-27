@@ -93,6 +93,7 @@ type osUpdateBrief struct {
 	Busy       string `json:"busy,omitempty"`
 	Error      string `json:"error,omitempty"`
 	SupportEnd string `json:"support_end,omitempty"` // only when it has passed
+	StaleSince string `json:"stale_since,omitempty"` // build day of an MPVPN image that is too old
 }
 
 func (s *AdminServer) osUpdateBrief() *osUpdateBrief {
@@ -105,10 +106,13 @@ func (s *AdminServer) osUpdateBrief() *osUpdateBrief {
 	if !st.Supported && st.OS.Kind != osupdate.KindImage {
 		b.SupportEnd = st.OS.SupportEnd
 	}
+	if st.Stale {
+		b.StaleSince = st.OS.Built
+	}
 	if st.Last != nil && st.Last.Error != "" && time.Since(st.Last.At) < 14*24*time.Hour {
 		b.Error = st.Last.Error
 	}
-	if b.Waiting == 0 && !b.Reboot && b.Busy == "" && b.Error == "" && b.SupportEnd == "" {
+	if b.Waiting == 0 && !b.Reboot && b.Busy == "" && b.Error == "" && b.SupportEnd == "" && b.StaleSince == "" {
 		return nil
 	}
 	return b

@@ -14,6 +14,7 @@ One build produces every boot medium:
 | `mpvpn-x86_64.qcow2` | the same system as **KVM disk image** (`virt-install --import`) |
 | `vmlinuz-mpvpn` + `initramfs-mpvpn` | **PXE**/iPXE network boot, KVM direct kernel boot |
 | `mpvpn.ipxe` | iPXE script for the two files above |
+| `packages.txt` | every Alpine package in the image with its version |
 | `SHA256SUMS`, `SHA256SUMS.sig`, `build-info.txt` | checksums, Ed25519 signature, versions (Alpine, kernel, mpvpn-full commit) |
 
 The initramfs **is** the root filesystem (tmpfs) and contains every kernel module, so PXE needs
@@ -46,7 +47,8 @@ https://github.com/KevinGandalf/mpvpn-release/releases/latest/download/SHA256SUM
 | Trigger | What happens |
 |---|---|
 | push to `main` | build, boot tests, release |
-| weekly, Mon 04:41 UTC | rebuild (Alpine kernel/security updates) |
+| weekly, Mon 04:41 UTC | build, boot tests, release |
+| daily 04:41 UTC (`mpvpn-release` only) | the same, if Alpine has a newer release or package than the latest image (`packages.txt`) |
 | manual (*Run workflow*) | build, boot tests, release |
 
 Every run boot-tests ISO BIOS/UEFI, USB, qcow2 and iPXE, `verify` (signed boot files),

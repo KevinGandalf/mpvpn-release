@@ -37,6 +37,7 @@ type Config struct {
 type State struct {
 	OS        OS        `json:"os"`
 	Supported bool      `json:"supported"`
+	Stale     bool      `json:"stale,omitempty"` // MPVPN image too old
 	Mode      string    `json:"mode"`
 	Days      string    `json:"days"`
 	Time      string    `json:"time"`
@@ -69,8 +70,6 @@ type Manager struct {
 	Hold func() string
 	// RebootBlock returns why the box must not reboot on its own.
 	RebootBlock func() string
-	// Image installs the MPVPN image (RAM-disk; nil otherwise).
-	Image func(ctx context.Context) error
 	// Audit records installs.
 	Audit func(msg string)
 	// HintFile receives the login hint ("" = none).
@@ -174,7 +173,7 @@ func (m *Manager) Plan(at string) error {
 }
 
 func (m *Manager) installable() error {
-	if m.os.Kind == KindManual || m.os.Kind == KindImage && m.Image == nil {
+	if m.os.Kind != KindPackages {
 		return errors.New("updates cannot be installed on this system")
 	}
 	return nil
@@ -216,9 +215,9 @@ func (m *Manager) State() State {
 	now := m.now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := State{OS: m.os, Supported: m.os.Supported(now), Mode: m.cfg.Mode, Days: m.cfg.Days, Time: m.cfg.Time, Security: m.cfg.Security,
+	st := State{OS: m.os, Supported: m.os.Supported(now), Stale: m.os.Stale(now), Mode: m.cfg.Mode, Days: m.cfg.Days, Time: m.cfg.Time, Security: m.cfg.Security,
 		Reboot: m.cfg.Reboot, Next: m.next, Planned: m.planned(), Now: now.Format("2006-01-02T15:04"), Zone: now.Format("MST -07:00"), Notice: m.notice, Result: &r}
-	if m.os.Kind == KindManual {
+	if m.os.Kind != KindPackages {
 		st.Next = time.Time{}
 	}
 	if m.RebootBlock != nil {
@@ -238,18 +237,8 @@ func (m *Manager) Start(j Job) error {
 	if m.result().Busy != "" {
 		return errRunning
 	}
-	if m.os.Kind == KindImage && j.Kind != JobReboot {
-		if m.Image == nil {
-			return errors.New("updates cannot be installed on this system")
-		}
-		if j.Kind == JobInstall {
-			go func() {
-				if err := m.Image(context.Background()); err != nil {
-					slog.Warn("os update: image", "error", err)
-				}
-			}()
-		}
-		return nil
+	if m.os.Kind == KindImage { // renewed with the MPVPN image (internal/updater)
+		return errors.New("updates cannot be installed on this system")
 	}
 	m.mu.Lock()
 	j.Security = m.cfg.Security
@@ -285,7 +274,7 @@ func (m *Manager) tick(now time.Time, checkOK bool) {
 	r := m.result()
 	m.evaluate(r)
 	m.writeHint(r)
-	if m.os.Kind == KindManual && m.os.Manager == "" {
+	if m.os.Kind == KindImage || m.os.Manager == "" {
 		return
 	}
 	m.mu.Lock()
@@ -317,7 +306,7 @@ func (m *Manager) tick(now time.Time, checkOK bool) {
 			return
 		}
 	}
-	if checkOK && cfg.Mode != ModeOff && m.os.Kind != KindImage && r.Busy == "" && now.Sub(r.CheckedAt) >= 24*time.Hour && now.Sub(r.Started) >= time.Hour {
+	if checkOK && cfg.Mode != ModeOff && r.Busy == "" && now.Sub(r.CheckedAt) >= 24*time.Hour && now.Sub(r.Started) >= time.Hour {
 		if err := m.Start(Job{Kind: JobCheck}); err != nil {
 			slog.Warn("os update: check not started", "error", err)
 		}
@@ -404,6 +393,9 @@ func (m *Manager) writeHint(r Result) {
 	}
 	if len(r.Reboot) > 0 {
 		s += "reboot needed to finish the operating system update\n"
+	}
+	if m.os.Stale(m.now()) {
+		s += "this image was built on " + m.os.Built + " and lacks security updates   update: mpvpn-pro -update-check\n"
 	}
 	if s == "" {
 		_ = os.Remove(m.HintFile)

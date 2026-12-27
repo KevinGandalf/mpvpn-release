@@ -12,7 +12,7 @@ MPVPN selbst kommt aus signierten Releases ([updates.md](updates.md)). Kernel, O
 | Debian, Ubuntu | `apt-get upgrade --with-new-pkgs` | ja | geänderte Konfigurationsdateien bleiben, wie sie sind |
 | AlmaLinux, Rocky, RHEL, Fedora | `dnf upgrade` | ja | |
 | openSUSE Leap / Tumbleweed | `zypper update` / `dist-upgrade` | ja (als Patches) | |
-| MPVPN-RAM-Disk (USB, qcow2) | das signierte MPVPN-Image | – | aktiv nach dem nächsten Neustart, kein automatischer Neustart |
+| MPVPN-RAM-Disk | nur Hinweis | – | das System gehört zum MPVPN-Image und wird mit ihm erneuert ([updates.md](updates.md)); kein Zeitplan, Warnung ab 14 Tagen Alter |
 | Alpine im RAM (diskless), OpenWrt | nur Anzeige | – | Pakete wären nach dem Neustart weg bzw. können das Gerät unbrauchbar machen (OpenWrt: `sysupgrade`) |
 
 Die Hauptversion der Distribution wechselt MPVPN **nie** selbst. Ist ihr Support abgelaufen, warnen Dashboard, Karte und Shell – sonst sähe „keine Updates“ wie „sicher“ aus. Die Termine stehen in `internal/osupdate` (Alpine, Debian inkl. LTS, Ubuntu) oder kommen aus `SUPPORT_END` in `/etc/os-release`.
@@ -53,7 +53,7 @@ Alle Zeiten gelten nach der Uhr und Zeitzone der **Box** (die Karte zeigt beides
 - ein neuer Kernel installiert wurde oder die Module des laufenden Kernels ersetzt sind (Alpine – neue Module wie `tun` oder `nftables` ließen sich dann nicht mehr laden),
 - Prozesse noch ersetzte Bibliotheken benutzen, z. B. `sshd` das alte OpenSSL. Die Lücke bleibt bis zum Neustart im Speicher.
 
-`if-needed` startet nur nach einem **fehlerfreien** geplanten Lauf neu. Nie automatisch neu startet die Box, wenn das Vault-Passwort nicht in `vault.env` steht (sie bliebe gesperrt, der Kill-Switch zu), und die RAM-Disk. **Grenze:** Eine Festplattenverschlüsselung mit Passphrase am Bildschirm erkennt MPVPN nicht – dort `never` lassen.
+`if-needed` startet nur nach einem **fehlerfreien** geplanten Lauf neu. Nie automatisch neu startet die Box, wenn das Vault-Passwort nicht in `vault.env` steht (sie bliebe gesperrt, der Kill-Switch zu). **Grenze:** Eine Festplattenverschlüsselung mit Passphrase am Bildschirm erkennt MPVPN nicht – dort `never` lassen.
 
 Ein Paket-Upgrade lässt sich nicht zurückrollen wie ein MPVPN-Update. Für wichtige Boxen vorher einen Snapshot der VM machen.
 

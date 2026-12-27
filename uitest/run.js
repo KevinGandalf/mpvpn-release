@@ -730,10 +730,14 @@ function load(file, url, routes, lang = 'de') {
       g('osu-apply').click(); await tick();
       ok(sent.filter(x => x.p === '/api/osupdate/apply').length === 1 && /eingespielt/.test(g('osu-busy').textContent) && g('osu-log').open && g('osu-apply').disabled, 'os update: second click installs, output shown');
       delete osu.result.busy;
-      Object.assign(osu.os, { kind: 'image', note: 'image', security_info: false }); delete g('osu-form').dataset.dirty; await w.renderOSUpdate();
-      ok(/Teil des MPVPN-Images/.test(g('osu-note').textContent) && !g('osu-check') && !g('osu-rba') && g('osu-rh'), 'os update: RAM-disk explains the image and keeps the schedule');
-      Object.assign(osu.os, { kind: 'manual', note: 'openwrt' }); await w.renderOSUpdate();
-      ok(/sysupgrade/.test(g('osu-note').textContent) && !g('osu-rh') && !g('osu-once') && !/auto/.test([...g('osu-mode').options].map(x => x.value).join()), 'os update: OpenWrt is notice only'); }
+      delete g('osu-form').dataset.dirty; Object.assign(osu.os, { kind: 'manual', note: 'openwrt', security_info: false }); await w.renderOSUpdate();
+      ok(/sysupgrade/.test(g('osu-note').textContent) && !g('osu-rh') && !g('osu-once') && !/auto/.test([...g('osu-mode').options].map(x => x.value).join()), 'os update: OpenWrt is notice only');
+      Object.assign(osu.os, { kind: 'image', note: 'image' }); await w.renderOSUpdate();
+      ok(/Teil des MPVPN-Images/.test(g('osu-note').textContent) && !g('osu-check') && !g('osu-mode') && !g('osu-once'), 'os update: RAM-disk only explains the image, no schedule');
+      ok(!g('osu-stale'), 'os update: fresh image, no warning');
+      osu.os.built = '2026-12-01'; osu.stale = true; await w.renderOSUpdate();
+      ok(/01\.12\.2026/.test(g('osu-stale').textContent) && /Sicherheitsupdates/.test(g('osu-stale').textContent), 'os update: warning for an old image');
+      ok(/01\.12\.2026/.test(w.osuBanner({ name: 'Alpine', stale_since: '2026-12-01' })), 'os update: old image on the dashboard'); }
     // --- Dashboard: image badge + update banner
     { w.showTab('dashboard'); await tick(150);
       ok(/Image geprüft/.test(d.getElementById('imgBadge').textContent), 'dashboard: image verification badge');

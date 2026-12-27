@@ -49,23 +49,10 @@ func newOSUpdater(cfgPath string, cfg *config.Config, upd *updater.Updater, db *
 	// the kill switch closed: nobody could reach it from outside.
 	typed := pass != "" && config.PasswordFromFile(cfgPath) == ""
 	m.RebootBlock = func() string {
-		if _, err := os.Stat("/etc/mpvpn-ramdisk-release"); err == nil {
-			return "ramdisk"
-		}
 		if typed {
 			return "vault"
 		}
 		return ""
-	}
-	m.Image = func(ctx context.Context) error {
-		st, err := upd.CheckNow(ctx)
-		if err != nil || !st.Available {
-			return err
-		}
-		if st.Mode == updater.ModeManual {
-			return fmt.Errorf("this box cannot install updates itself: %s", st.Note)
-		}
-		return upd.Apply(ctx)
 	}
 	m.Audit = func(msg string) {
 		if db != nil {
@@ -200,7 +187,7 @@ func runOSUpdatePlan(arg string) int {
 		fmt.Println("plan removed")
 		return 0
 	}
-	if o := osupdate.Detect("/"); o.Kind == osupdate.KindManual {
+	if o := osupdate.Detect("/"); o.Kind != osupdate.KindPackages {
 		fmt.Fprintln(os.Stderr, "updates cannot be installed on this system:", o.Name)
 		return 1
 	}
