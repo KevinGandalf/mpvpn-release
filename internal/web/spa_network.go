@@ -58,7 +58,7 @@ const netCSS = `
 .nw-notify{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:-.2rem 0 .8rem;font-size:.85rem}
 .nw-notify input[type=url]{padding:.3rem .55rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);min-width:18rem}
 .nw-upsel{padding:.25rem .45rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
-.nav-cnt{display:inline-block;min-width:1.1rem;padding:0 .3rem;margin-left:.35rem;border-radius:999px;background:#f59e0b;color:#111;font-size:.72rem;font-weight:700;text-align:center}
+.nav-cnt{display:inline-block;min-width:1.1rem;padding:0 .3rem;margin-left:.35rem;border-radius:999px;background:#f59e0b;color:#111;font-size:.72rem;font-weight:700;text-align:center}.nav-cnt[hidden]{display:none}
 .badge.adm{background:#0c2d3d;color:#7dd3fc}.badge.iso{background:#3b2a0c;color:#fcd34d}
 `
 

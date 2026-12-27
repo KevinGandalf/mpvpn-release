@@ -41,6 +41,10 @@ type importReq struct {
 	// NordVPN root.der, AdGuard comodo.crt …)
 	CA     string `json:"ca"`
 	CAName string `json:"ca_name"`
+	// Certs: certificate and key files OpenVPN profiles refer to (ca ca.crt,
+	// cert client.crt, key client.key, tls-auth ta.key), offered to every
+	// profile of the import that lacks them
+	Certs []certFile `json:"certs"`
 	// Type: the section of the Verbindung page the files were chosen in
 	// ("wireguard", "openvpn", "ipsec", "amneziawg"; "" = any). A file of
 	// another kind is reported, not created.
@@ -49,14 +53,19 @@ type importReq struct {
 }
 
 type importResult struct {
-	File      string   `json:"file"`
-	Uplink    string   `json:"uplink"`
-	Type      string   `json:"type"` // "wireguard", "amneziawg", "openvpn", "ipsec"
-	Server    string   `json:"server"`
-	LocalIP   string   `json:"local_ip,omitempty"`
-	NeedsAuth bool     `json:"needs_auth,omitempty"`
-	CA        string   `json:"ca,omitempty"` // IKEv2: "file" (from the import), "inline", "system"
-	Warnings  []string `json:"warnings,omitempty"`
+	File      string `json:"file"`
+	Uplink    string `json:"uplink"`
+	Type      string `json:"type"` // "wireguard", "amneziawg", "openvpn", "ipsec"
+	Server    string `json:"server"`
+	LocalIP   string `json:"local_ip,omitempty"`
+	NeedsAuth bool   `json:"needs_auth,omitempty"`
+	CA        string `json:"ca,omitempty"` // IKEv2: "file" (from the import), "inline", "system"
+	// Missing: files an OpenVPN profile still needs; Certs: files put into it
+	Missing []string `json:"missing,omitempty"`
+	Certs   []string `json:"certs,omitempty"`
+	// CertWarnings: e.g. an expired certificate
+	CertWarnings []string `json:"cert_warnings,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
 	// Check: findings and suggestions for a WireGuard/AmneziaWG file
 	Check   *wgquick.Report `json:"check,omitempty"`
 	Error   string          `json:"error,omitempty"`
@@ -65,6 +74,47 @@ type importResult struct {
 }
 
 const maxImportFiles = 100
+
+// certFile is a certificate or key file sent by the admin UI.
+type certFile struct {
+	Name string `json:"name"`
+	Data string `json:"data"` // base64 of the bytes (PEM or DER)
+}
+
+func decodeCertFiles(in []certFile) ([]openvpn.File, error) {
+	if len(in) > maxImportFiles {
+		return nil, fmt.Errorf("at most %d files at once", maxImportFiles)
+	}
+	out := make([]openvpn.File, 0, len(in))
+	for _, f := range in {
+		b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(f.Data))
+		if err != nil || len(b) == 0 {
+			return nil, fmt.Errorf("%s: empty or unreadable file", f.Name)
+		}
+		out = append(out, openvpn.File{Name: f.Name, Data: b})
+	}
+	return out, nil
+}
+
+// addCertFiles puts certificate and key files into an OpenVPN configuration,
+// replacing what it already has inline (uplink form and edit form), and checks
+// the format of everything inline. Other configurations pass unchanged.
+func addCertFiles(conf string, in []certFile) (string, []string, error) {
+	if !openvpn.IsProfile(conf) {
+		if len(in) > 0 {
+			return "", nil, fmt.Errorf("certificate files are for OpenVPN profiles only")
+		}
+		return conf, nil, nil
+	}
+	files, err := decodeCertFiles(in)
+	if err != nil {
+		return "", nil, err
+	}
+	if conf, _, err = openvpn.WithFiles(conf, files, true); err != nil {
+		return "", nil, err
+	}
+	return openvpn.CheckCerts(conf)
+}
 
 var nameJunk = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
@@ -107,12 +157,15 @@ func isIPv4ish(h string) bool {
 	return true
 }
 
+var authFile = regexp.MustCompile(`(?im)^[ \t]*auth-user-pass[ \t]+\S.*$`)
+
 // withCredentials adds an <auth-user-pass> block to a profile that asks for
 // a login but carries none.
 func withCredentials(profile, user, pass string) string {
 	if strings.Contains(strings.ToLower(profile), "<auth-user-pass>") {
 		return profile
 	}
+	profile = authFile.ReplaceAllString(profile, "auth-user-pass") // drop a file name
 	return strings.TrimRight(profile, "\r\n") + "\n<auth-user-pass>\n" + user + "\n" + pass + "\n</auth-user-pass>\n"
 }
 
@@ -171,6 +224,12 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 		caBytes = b
 	}
 
+	certs, err := decodeCertFiles(req.Certs)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	results := make([]importResult, 0, len(req.Files))
 	rows := make([]*store.UplinkRow, len(req.Files))
 	for i, f := range req.Files {
@@ -204,6 +263,24 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 		case openvpn.IsProfile(conf):
 			res.Type = "openvpn"
 			res.NeedsAuth = profileNeedsAuth(conf)
+			res.Server = openvpn.FirstRemote(conf)
+			withFiles, used, err := openvpn.WithFiles(conf, certs, false)
+			if err != nil {
+				res.Error = err.Error()
+				break
+			}
+			res.Certs = used
+			if conf, res.CertWarnings, err = openvpn.CheckCerts(withFiles); err != nil {
+				res.Error = err.Error()
+				break
+			}
+			for _, m := range openvpn.MissingFiles(conf) {
+				res.Missing = append(res.Missing, m.Label())
+			}
+			if len(res.Missing) > 0 {
+				res.Error = "needs the files " + strings.Join(res.Missing, ", ")
+				break
+			}
 			if res.NeedsAuth && user != "" {
 				conf = withCredentials(conf, user, pass)
 			}

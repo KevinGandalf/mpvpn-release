@@ -579,11 +579,21 @@ func (s *AdminServer) handleUplinks(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonOK(w, uplinks)
 	case http.MethodPost:
-		var u store.UplinkRow
-		if err := json.NewDecoder(r.Body).Decode(&u); err != nil {
+		var req struct {
+			store.UplinkRow
+			Certs []certFile `json:"certs"` // OpenVPN: ca.crt, client.crt, client.key …
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		u := req.UplinkRow
+		conf, warnings, err := addCertFiles(u.Conf, req.Certs)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		u.Conf = conf
 		fillLocalIP(&u)
 		if err := checkUplinkRow(&u); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
@@ -602,7 +612,7 @@ func (s *AdminServer) handleUplinks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.notifyChange()
-		jsonOK(w, map[string]int64{"id": id})
+		jsonOK(w, map[string]any{"id": id, "warnings": warnings})
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
@@ -645,7 +655,11 @@ func (s *AdminServer) handleUplinkByID(w http.ResponseWriter, r *http.Request) {
 		}
 		prevConf := u.Conf
 		u.Conf = ""
-		if err := json.NewDecoder(r.Body).Decode(u); err != nil {
+		req := struct {
+			*store.UplinkRow
+			Certs []certFile `json:"certs"` // OpenVPN: new certificate/key files
+		}{UplinkRow: u}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
@@ -654,6 +668,17 @@ func (s *AdminServer) handleUplinkByID(w http.ResponseWriter, r *http.Request) {
 			u.Conf = "" // keep the stored conf
 		} else {
 			u.Conf = unmaskConf(u.Conf, prevConf)
+		}
+		var warnings []string
+		if u.Conf != "" || len(req.Certs) > 0 {
+			conf := u.Conf
+			if conf == "" {
+				conf = prevConf
+			}
+			if u.Conf, warnings, err = addCertFiles(conf, req.Certs); err != nil {
+				jsonError(w, err.Error(), http.StatusBadRequest)
+				return
+			}
 		}
 		fillLocalIP(u)
 		check := *u
@@ -669,7 +694,7 @@ func (s *AdminServer) handleUplinkByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.notifyChange()
-		jsonOK(w, map[string]string{"status": "updated"})
+		jsonOK(w, map[string]any{"status": "updated", "warnings": warnings})
 	case http.MethodDelete:
 		if err := s.store.DeleteUplink(id); err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)

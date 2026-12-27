@@ -139,7 +139,8 @@ var ignored = map[string]bool{
 	"windows-driver": true, "lport": true, "bind": true, "ignore-unknown-option": true, "route-nopull": true,
 }
 
-// Parse reads an .ovpn profile, with its keys and certificates inline.
+// Parse reads an .ovpn profile, with its keys and certificates inline
+// (WithFiles puts separate files there).
 func Parse(text string) (*Config, error) {
 	c := &Config{KeyDirection: -1, Auth: "SHA1"}
 	var cipher, fallback string
@@ -234,12 +235,12 @@ func Parse(text string) (*Config, error) {
 				}
 			}
 			if a := arg(0); a != "" && a != "[inline]" {
-				return nil, fmt.Errorf("line %d: tls-auth with a file name: put the key inline (<tls-auth>)", lineNo)
+				return nil, fmt.Errorf("line %d: tls-auth needs the file %s: add it, or put the key inline (<tls-auth>)", lineNo, baseName(a))
 			}
 			blocks["@tls-auth"] = "1"
 		case "tls-crypt":
 			if a := arg(0); a != "" && a != "[inline]" {
-				return nil, fmt.Errorf("line %d: tls-crypt with a file name: put the key inline (<tls-crypt>)", lineNo)
+				return nil, fmt.Errorf("line %d: tls-crypt needs the file %s: add it, or put the key inline (<tls-crypt>)", lineNo, baseName(a))
 			}
 			blocks["@tls-crypt"] = "1"
 		case "auth-user-pass":
@@ -291,7 +292,7 @@ func Parse(text string) (*Config, error) {
 			}
 		case "tls-crypt-v2":
 			if a := arg(0); a != "" && a != "[inline]" {
-				return nil, fmt.Errorf("line %d: tls-crypt-v2 with a file name: put the client key inline (<tls-crypt-v2>)", lineNo)
+				return nil, fmt.Errorf("line %d: tls-crypt-v2 needs the file %s: add it, or put the client key inline (<tls-crypt-v2>)", lineNo, baseName(a))
 			}
 			blocks["@tls-crypt-v2"] = "1"
 		case "http-proxy", "socks-proxy":
@@ -317,7 +318,7 @@ func Parse(text string) (*Config, error) {
 			return nil, errors.New(fatal[key])
 		case "ca", "cert", "key":
 			if a := arg(0); a != "" && a != "[inline]" {
-				return nil, fmt.Errorf("line %d: %s with a file name: put it inline (<%s>)", lineNo, key, key)
+				return nil, fmt.Errorf("line %d: %s needs the file %s: add it, or put it inline (<%s>)", lineNo, key, baseName(a), key)
 			}
 		default:
 			if !ignored[key] {

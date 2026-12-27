@@ -916,6 +916,7 @@ async function renderUplinks(el){
     h+='<label class="switch-label">'+t('status')+'<span class="switch-row"><span class="switch"><input id="ee-'+num(u.id)+'" type="checkbox"'+(u.enabled?' checked':'')+'><span></span></span>'+t('on')+'</span></label>';
     h+='<label class="switch-label" title="'+(ov?t('pqReqT'):ik?t('pqReqIKE'):t('pqReqWG'))+'">'+t('pqReq')+'<span class="switch-row"><span class="switch"><input id="epq-'+num(u.id)+'" type="checkbox"'+(u.pq?' checked':'')+'><span></span></span>'+t('on')+'</span></label>';
     h+='<label class="full"><span>'+t('wg')+' <button type="button" class="btn-sm btn-ghost" id="rk-'+num(u.id)+'" onclick="revealKey('+num(u.id)+')">'+t('revealKey')+'</button></span><textarea id="ec-'+num(u.id)+'" class="conf" rows="12" spellcheck="false" autocomplete="off"></textarea></label>';
+    if(ov)h+='<label class="full"><span>'+t('ovCerts')+' <span class="muted">('+t('optional')+')</span></span><input id="ecf-'+num(u.id)+'" type="file" multiple accept="'+OV_ACCEPT+'"><span class="hint small">'+t('ovCertsHint')+' '+t('ovCertsEdit')+'</span></label>';
     h+='</div><div class="form-actions"><span id="em-'+num(u.id)+'" class="err" role="alert"></span><button class="btn-sm btn-ghost" onclick="editUplink('+num(u.id)+')">'+t('cancel')+'</button><button class="btn-sm" onclick="saveUplink('+num(u.id)+')">'+t('save')+'</button></div></td></tr>';
   }
   h+='</tbody></table></div>';el.innerHTML=h;
@@ -1491,7 +1492,7 @@ async function renderAudit(el,live){
 function audPause(){AUD.paused=!AUD.paused;AUD.last=0;renderAudit(document.getElementById('app'))}
 
 // --- Importer: read WireGuard/OpenVPN files, MPVPN stores them as uplinks
-const IMP={files:[],res:[],user:'',pass:'',ca:null};
+const IMP={files:[],res:[],user:'',pass:'',ca:null,certs:[]};
 // certificate files (IKEv2 CA): read as bytes, sent as base64 – DER stays intact
 function isCertFile(n){return /\.(crt|cer|der|pem)$/i.test(n||'')}
 async function fileB64(f){const b=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s)}
@@ -1502,11 +1503,16 @@ function impHTML(ty){let h='<div class="imp"><p class="hint">'+(ty?t('cnF_'+ty):
   h+='<div id="imp-prev">'+impPrevHTML()+'</div><p id="imp-msg" role="status"></p></div>';return h}
 function impDrop(e){e.preventDefault();document.getElementById('imp-drop').classList.remove('over');impPick(e.dataTransfer&&e.dataTransfer.files)}
 async function impPick(list){let fs=Array.from(list||[]);if(!fs.length)return;
+  if(IMP.want==='openvpn'){const add=await certFiles(fs.filter(f=>isOvpnFile(f.name)));IMP.certs=IMP.certs.filter(c=>!add.some(a=>a.name===c.name)).concat(add);fs=fs.filter(f=>!isOvpnFile(f.name));
+    if(!fs.length){await impRecheck();return}}
   const cs=fs.filter(f=>isCertFile(f.name));if(cs.length){IMP.ca={name:cs[0].name,b64:await fileB64(cs[0])};fs=fs.filter(f=>!isCertFile(f.name));if(!fs.length){if(IMP.files.length)await impCheck(false);else{const el=document.getElementById('imp-prev');if(el)el.innerHTML=impCAHTML()}return}}
   const read=f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res({name:f.name,content:String(r.result||''),uplink:'',skip:false});r.onerror=()=>res(null);r.readAsText(f)});
   IMP.files=(await Promise.all(fs.map(read))).filter(Boolean);IMP.res=[];await impCheck(false)}
-function impBody(commit){impSync();return {files:IMP.files,username:IMP.user,password:IMP.pass,ca:IMP.ca?IMP.ca.b64:'',ca_name:IMP.ca?IMP.ca.name:'',type:IMP.want||'',commit}}
-function impCAHTML(){return IMP.ca?'<p class="imp-ca"><span class="badge ike">'+t('impCA')+'</span> <code>'+esc(IMP.ca.name)+'</code> <span class="muted">'+t('impCAUse')+'</span> <button type="button" class="btn-sm btn-ghost" onclick="IMP.ca=null;impCheck(false)">'+t('impCADrop')+'</button></p>':''}
+function impBody(commit){impSync();return {files:IMP.files,username:IMP.user,password:IMP.pass,ca:IMP.ca?IMP.ca.b64:'',ca_name:IMP.ca?IMP.ca.name:'',certs:IMP.certs,type:IMP.want||'',commit}}
+async function impRecheck(){if(IMP.files.length)return impCheck(false);const el=document.getElementById('imp-prev');if(el)el.innerHTML=impPrevHTML()}
+function impCertDrop(i){IMP.certs.splice(i,1);impRecheck()}
+function impCAHTML(){if(IMP.certs.length)return '<p class="imp-ca"><span class="badge ovpn">'+t('ovCerts')+'</span> '+IMP.certs.map((c,i)=>'<code>'+esc(c.name)+'</code> <button type="button" class="btn-sm btn-ghost" onclick="impCertDrop('+i+')">'+t('impCADrop')+'</button>').join(' ')+(IMP.files.length?'':' <span class="muted">'+t('ovCertsNeedProfile')+'</span>')+'</p>';
+  return IMP.ca?'<p class="imp-ca"><span class="badge ike">'+t('impCA')+'</span> <code>'+esc(IMP.ca.name)+'</code> <span class="muted">'+t('impCAUse')+'</span> <button type="button" class="btn-sm btn-ghost" onclick="IMP.ca=null;impCheck(false)">'+t('impCADrop')+'</button></p>':''}
 function impSync(){IMP.files.forEach((f,i)=>{const n=document.getElementById('imp-n-'+i),c=document.getElementById('imp-c-'+i);if(n)f.uplink=n.value.trim();if(c)f.skip=!c.checked});
   const u=document.getElementById('imp-user'),p=document.getElementById('imp-pass');if(u)IMP.user=u.value.trim();if(p)IMP.pass=p.value}
 async function impCheck(commit){if(!IMP.files.length)return;const el=document.getElementById('imp-prev');
@@ -1523,19 +1529,20 @@ async function impCheck(commit){if(!IMP.files.length)return;const el=document.ge
 function chkHTML(c){if(!c||!(c.issues||[]).length)return '';const de=lang()==='de',ic={fixed:'🔧',error:'✗',warn:'⚠',info:'ℹ'};
   return '<ul class="chk">'+c.issues.map(i=>{const h=de?i.hint_de:i.hint_en;return '<li class="'+esc(i.level)+'">'+(ic[i.level]||'')+' '+esc(de?i.de:i.en)+(h?'<br><small>→ '+esc(h)+'</small>':'')+'</li>'}).join('')+'</ul>'}
 function impPrevHTML(){if(!IMP.files.length)return impCAHTML();const rs=IMP.res;let h=impCAHTML()+'<div class="table-wrap"><table class="imp-tbl"><thead><tr><th></th><th>'+t('impFile')+'</th><th>'+t('impType')+'</th><th>'+t('upName')+'</th><th>'+t('impServer')+'</th><th>'+t('status')+'</th></tr></thead><tbody>';
-  let auth=false,ok=0;
-  IMP.files.forEach((f,i)=>{const x=rs[i]||{};if(x.needs_auth)auth=true;const good=!x.error;if(good&&!f.skip)ok++;
+  let auth=false,miss=false,ok=0;
+  IMP.files.forEach((f,i)=>{const x=rs[i]||{};if(x.needs_auth)auth=true;if((x.missing||[]).length)miss=true;const good=!x.error;if(good&&!f.skip)ok++;
     h+='<tr><td><input type="checkbox" id="imp-c-'+i+'" aria-label="'+t('impUse')+'"'+(f.skip?'':' checked')+' onchange="impSync();impCount()"></td><td class="imp-file">'+esc(f.name)+'</td>';
     h+='<td>'+(x.type?typeBadge(x.type)+(x.ca?'<br><span class="muted small">'+t('impCA')+': '+t(x.ca==='file'?'impCAFile':x.ca==='inline'?'impCAInline':'impCASys')+'</span>':''):'–')+'</td>';
     h+='<td><input id="imp-n-'+i+'" value="'+esc(f.uplink||x.uplink||'')+'" spellcheck="false" autocomplete="off" aria-label="'+t('upName')+'"></td>';
     h+='<td class="imp-srv">'+esc(x.server||'–')+(x.local_ip?'<br><span class="muted">'+esc(x.local_ip)+'</span>':'')+'</td>';
-    h+='<td>'+(x.error?'<span class="err">'+esc(trErr(x.error))+'</span>':'<span class="okmsg">'+t('impOK')+'</span>')+((x.warnings||[]).length?'<br><span class="muted small">'+t('impIgnored')+': '+esc(x.warnings.join(', '))+'</span>':'')+chkHTML(x.check)+'</td></tr>'});
+    h+='<td>'+(x.error?'<span class="err">'+esc(trErr(x.error))+'</span>':'<span class="okmsg">'+t('impOK')+'</span>')+((x.warnings||[]).length?'<br><span class="muted small">'+t('impIgnored')+': '+esc(x.warnings.join(', '))+'</span>':'')+((x.cert_warnings||[]).length?'<br><span class="small">'+esc(certWarn(x.cert_warnings))+'</span>':'')+((x.certs||[]).length?'<br><span class="muted small">'+t('ovCertsUsed')+': '+esc(x.certs.join(', '))+'</span>':'')+chkHTML(x.check)+'</td></tr>'});
   h+='</tbody></table></div>';
+  if(miss)h+='<div class="form-grid imp-certs"><label><span>'+t('ovCertsAdd')+'</span><input type="file" id="imp-certs" multiple accept="'+OV_ACCEPT+'" onchange="impPick(this.files)"><span class="hint small">'+t('ovCertsHint')+'</span></label></div>';
   if(auth)h+='<div class="form-grid three imp-auth"><p class="hint full">'+t('impAuthHint')+'</p><label>'+t('impUser')+'<input id="imp-user" autocomplete="off" spellcheck="false" value="'+esc(IMP.user)+'"></label><label>'+t('impPass')+'<input id="imp-pass" type="password" autocomplete="new-password" value="'+esc(IMP.pass)+'"></label><div class="form-actions"><button type="button" class="btn-sm" onclick="impCheck(false)">'+t('impCheck')+'</button></div></div>';
   h+='<div class="form-actions"><button type="button" class="btn-sm btn-ghost" onclick="impClear()">'+t('cancel')+'</button><button type="button" class="btn" id="imp-go" onclick="impCheck(true)"'+(ok?'':' disabled')+'>'+t('impGo').replace('{n}',ok)+'</button></div>';
   return h}
 function impCount(){const ok=IMP.files.filter((f,i)=>!f.skip&&IMP.res[i]&&!IMP.res[i].error).length;const b=document.getElementById('imp-go');if(b){b.disabled=!ok;b.textContent=t('impGo').replace('{n}',ok)}}
-function impClear(){IMP.files=[];IMP.res=[];IMP.user='';IMP.pass='';IMP.ca=null;IMP.want='';const el=document.getElementById('imp-prev');if(el)el.innerHTML='';const f=document.getElementById('imp-files');if(f)f.value=''}
+function impClear(){IMP.files=[];IMP.res=[];IMP.user='';IMP.pass='';IMP.ca=null;IMP.certs=[];IMP.want='';const el=document.getElementById('imp-prev');if(el)el.innerHTML='';const f=document.getElementById('imp-files');if(f)f.value=''}
 // IPsec/IKEv2 uplink form: the fields providers hand out for routers
 // (AdGuard "Router konfigurieren": IP-Adresse, ID des externen Servers,
 // Benutzername, Passwort, Zertifikat). The CA file goes base64 to the server,
@@ -1584,9 +1591,9 @@ async function addUplink(ty){
   if(!name||!conf.trim()){msg('nu-err',t('upMissing'));return}
   if(ty==='openvpn'){const pe=document.getElementById('nu-pass');conf=ovpnCreds(conf,v('nu-user'),pe?pe.value:'')}
   if(ty==='wireguard'||ty==='amneziawg')conf=cnTransport(conf);
-  const r=await send('POST','/api/uplinks',{name,local_ip:ip,conf,weight,enabled:true,mtu:0,type:ty||''});
+  const r=await send('POST','/api/uplinks',{name,local_ip:ip,conf,weight,enabled:true,mtu:0,type:ty||'',certs:await certInput('nu-certs')});
   if(!r.ok){msg('nu-err',r.error);return}
-  cnDone(t('cnCreated')+' '+name);
+  cnDone(t('cnCreated')+' '+name+certWarn(r.data&&r.data.warnings));
 }
 // Editing loads the whole WireGuard config; the private key stays masked
 // until "show key" (the server keeps the stored key for a masked line).
@@ -1601,9 +1608,10 @@ async function saveUplink(id){
   const body={weight:parseInt(document.getElementById('ew-'+id).value)||1,local_ip:document.getElementById('ei-'+id).value.trim(),enabled:document.getElementById('ee-'+id).checked,mtu:parseInt(document.getElementById('em2-'+id).value)||0};
   const pq=document.getElementById('epq-'+id);if(pq)body.pq=pq.checked;
   const conf=document.getElementById('ec-'+id).value;if(conf.trim()&&conf!==UPCONF[id])body.conf=conf;
+  const certs=await certInput('ecf-'+id);if(certs.length)body.certs=certs;
   const r=await send('PUT','/api/uplinks/'+id,body);
   if(!r.ok){msg('em-'+id,r.error);return}
-  delete UPCONF[id];render();
+  delete UPCONF[id];const cw=certWarn(r.data&&r.data.warnings);if(cw)FLASH=t('saved')+cw;render();
 }
 async function delUplink(id){if(!(await ask(t('delUp'),t('askDel'))))return;await delReq('/api/uplinks/'+id);render()}
 async function addRule(){

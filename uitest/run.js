@@ -19,6 +19,8 @@ function load(file, url, routes, lang = 'de') {
     runScripts: 'dangerously', url,
     beforeParse(w) {
       w.localStorage.setItem('mpvpn-lang', lang);
+      // jsdom has no Blob.arrayBuffer
+      w.Blob.prototype.arrayBuffer = function () { return new Promise((res, rej) => { const r = new w.FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(this); }); };
       w.addEventListener('error', e => errors.push(e.message));
       w.alert = m => errors.push('alert(): ' + m);
       w.prompt = () => { errors.push('prompt() used'); return null; };
@@ -168,6 +170,7 @@ function load(file, url, routes, lang = 'de') {
       'GET /api/logs': () => [200, { entries: [{ time: '2026-11-08T12:00:00Z', level: 'INFO', message: 'MPVPN starting', attrs: { strategy: 'wrr' } }] }],
       'POST /api/uplinks/import': (b) => [200, { results: b.files.map((f, i) => {
         const ov = f.name.endsWith('.ovpn'); const auth = ov && !b.username;
+        if (/^ca ca\.crt$/m.test(f.content)) { const m = (b.certs || []).length < 3; return { file: f.name, uplink: 'cg', type: 'openvpn', server: 'udp://87-1-de.cg-dialup.net:443', missing: m ? ['ca.crt', 'client.crt', 'client.key'] : [], certs: m ? [] : b.certs.map(c => c.name), error: m ? 'needs the files ca.crt, client.crt, client.key' : '' }; }
         return { file: f.name, uplink: f.uplink || (ov ? 'surfshark-de-ber-udp' : 'mullvad-de-fra'), type: ov ? 'openvpn' : 'wireguard', server: ov ? 'udp://de-ber.prod.surfshark.com:1194' : '1.2.3.4:51820', needs_auth: ov, error: auth ? 'needs user name and password' : '', created: b.commit && !auth };
       }) }],
       'GET /api/backup/auto': () => [200, { auto: { enabled: false, interval: 'daily', hour: 3, keep: 7, recipients: [] }, dir: '/etc/mpvpn/backups', files: [{ name: 'mpvpn-backup-20261104-030000.age', size: 4096, created: '2026-11-04T03:00:00Z' }] }],
@@ -266,12 +269,16 @@ function load(file, url, routes, lang = 'de') {
     ok(!w.__x && !d.querySelector('#app tbody img'), 'spa: audit details are escaped');
     ok(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/.test(d.querySelector('#aud-body td').textContent) && !/AM|PM/.test(d.getElementById('app').textContent), 'audit: 24h time format');
     ok(/live/.test(d.getElementById('aud-live').textContent), 'audit: live indicator');
+    w.nwNavCount(0); ok(w.getComputedStyle(d.getElementById('nav-nw-cnt')).display === 'none', 'nav: no gap behind Netzwerk without new devices');
+    w.nwNavCount(2); ok(w.getComputedStyle(d.getElementById('nav-nw-cnt')).display !== 'none', 'nav: badge shown with new devices'); w.nwNavCount(0);
     w.showTab('uplinks'); await tick(150);
     ok(!d.getElementById('newup') && !d.getElementById('nu-name') && /Verbindung/.test(d.querySelector('.up-addlink').textContent), 'uplinks: no add form any more, a pointer to Verbindung instead');
     ok(d.getElementById('epq-3') && d.getElementById('epq-1') && /Mullvad/.test(d.getElementById('epq-1').closest('label').title) && /OpenVPN/.test(d.querySelector('.uptable').textContent), 'uplinks: PQ switch for OpenVPN and WireGuard (Mullvad) uplinks');
     ok(/AmneziaWG/.test(d.querySelector('.uptable').textContent) && d.querySelector('.uptable .badge.awg'), 'uplinks: AmneziaWG uplinks are listed with their type');
+    ok(d.getElementById('ecf-3') && !d.getElementById('ecf-1'), 'uplinks: certificate files can be added to OpenVPN uplinks only');
+    { const cf = new w.File(['K'], 'client.key'); Object.defineProperty(d.getElementById('ecf-3'), 'files', { value: [cf] }); }
     d.getElementById('epq-3').checked = true; await w.saveUplink(3); await tick();
-    { const pp = sent.filter(x => x.m === 'PUT' && x.p === '/api/uplinks/3').pop(); ok(pp && pp.body.pq === true, 'uplinks: PQ requirement saved'); }
+    { const pp = sent.filter(x => x.m === 'PUT' && x.p === '/api/uplinks/3').pop(); ok(pp && pp.body.pq === true, 'uplinks: PQ requirement saved'); ok(pp && pp.body.certs && pp.body.certs[0].name === 'client.key', 'uplinks: chosen certificate files are sent on save'); }
     // --- menu Verbindung
     d.querySelector('.up-addlink .btn').click(); await tick(150);
     ok(d.getElementById('nav-connection').classList.contains('active') && /Verbindung/.test(d.getElementById('nav-connection').textContent), 'connection: own menu item, reached from Uplinks');
@@ -305,6 +312,17 @@ function load(file, url, routes, lang = 'de') {
     ok(!d.getElementById('cn-wireguard').open || d.getElementById('cn-body-wireguard').innerHTML === '' || d.getElementById('imp-prev').textContent === '', 'connection: the import starts empty again');
     d.getElementById('cn-openvpn').open = true; w.cnToggle(d.getElementById('cn-openvpn'), 'openvpn'); await tick(50);
     ok(d.getElementById('cn-body-wireguard').innerHTML === '' && d.getElementById('imp-files').accept.startsWith('.ovpn') && d.getElementById('nu-user') && !d.getElementById('nu-ip'), 'connection: OpenVPN section with login fields, other section emptied');
+    {
+      const pr = new w.File(['client\nremote 87-1-de.cg-dialup.net 443\nca ca.crt\ncert client.crt\nkey client.key\n'], 'openvpn.ovpn');
+      await w.impPick([pr]); await tick();
+      ok(/Es fehlen noch: ca\.crt, client\.crt, client\.key/.test(d.getElementById('imp-prev').textContent) && d.getElementById('imp-certs') && d.getElementById('imp-go').disabled, 'importer: OpenVPN names the missing certificate files and offers to add them');
+      await w.impPick([new w.File(['CA'], 'ca.crt'), new w.File(['C'], 'client.crt'), new w.File(['K'], 'client.key')]); await tick();
+      const pc = sent.filter(x => x.p === '/api/uplinks/import').pop();
+      ok(pc.body.files.length === 1 && pc.body.certs.map(c => c.name).join() === 'ca.crt,client.crt,client.key' && pc.body.certs[2].data === w.btoa('K') && !pc.body.ca, 'importer: .crt/.key files are sent along, the profile stays');
+      ok(!d.getElementById('imp-certs') && !d.getElementById('imp-go').disabled && /client\.key/.test(d.getElementById('imp-prev').textContent), 'importer: with the files the profile is ready');
+      ok(w.trErr("client.crt: line 3: invalid character '*' in the CERTIFICATE block") === 'client.crt, Zeile 3: ungültiges Zeichen „*“ im Block CERTIFICATE.' && /27\.12\.2025 abgelaufen/.test(w.certWarn(['<ca>: the certificate expired on 2025-12-27'])), 'certificates: format errors and warnings in German');
+      w.impClear();
+    }
     d.getElementById('nu-name').value = 'ovpn-x'; d.getElementById('nu-conf').value = 'client\nremote a.example 1194\nauth-user-pass login.txt\n<ca>\nx\n</ca>';
     d.getElementById('nu-user').value = 'bob'; d.getElementById('nu-pass').value = 's3cret';
     await w.addUplink('openvpn'); await tick(100);

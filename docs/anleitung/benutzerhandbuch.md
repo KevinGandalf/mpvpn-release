@@ -109,7 +109,7 @@ Neue Uplinks legst du im Menü **Verbindung** an (unter **Uplinks** führt **+ U
 | Abschnitt | wofür | was du brauchst |
 |---|---|---|
 | **WireGuard** | der Normalfall | `.conf` (wg-quick) des Anbieters |
-| **OpenVPN** | Anbieter ohne WireGuard, TCP 443 durch strenge Firewalls | `.ovpn`, oft mit Benutzername/Passwort |
+| **OpenVPN** | Anbieter ohne WireGuard, TCP 443 durch strenge Firewalls | `.ovpn`, oft mit Benutzername/Passwort, bei manchen Anbietern dazu `ca.crt`, `client.crt`, `client.key` |
 | **IPsec/IKEv2** | Router-Zugänge, z. B. AdGuard VPN | Server, Server-ID, Zugangsdaten oder PSK, ggf. Zertifikat |
 | **AmneziaWG** | wo WireGuard per DPI gesperrt wird | `.conf` aus der Amnezia-App oder vom eigenen AmneziaWG-Server |
 | **SOCKS5-Proxy** | Verbindungen über einen Proxy, z. B. Mullvads Proxy durch einen Mullvad-Tunnel (Ausgang an einem anderen Server) | Proxy-Adresse, optional „Über“ einen Tunnel-Uplink, Benutzer/Passwort |
@@ -118,12 +118,21 @@ In jedem Abschnitt gibt es zwei Wege:
 
 **Dateien auswählen (optional):**
 
-1. **Dateien auswählen** oder in das Feld ziehen – auch mehrere auf einmal. Das Feld nimmt nur Dateien dieses Typs an; bei IPsec wählst du das Zertifikat des Anbieters (`.crt`, `.cer`, `.der`, `.pem`) einfach mit aus.
+1. **Dateien auswählen** oder in das Feld ziehen – auch mehrere auf einmal. Das Feld nimmt nur Dateien dieses Typs an; bei IPsec wählst du das Zertifikat des Anbieters (`.crt`, `.cer`, `.der`, `.pem`) einfach mit aus, bei OpenVPN die Zertifikate und Schlüssel, die nicht im Profil stehen (siehe unten).
 2. MPVPN zeigt eine Vorschau mit Typ, Server und einem vorgeschlagenen Namen. Namen kannst du ändern, einzelne Dateien abwählen. Eine Datei des falschen Typs (z. B. eine AmneziaWG-Datei im WireGuard-Abschnitt) wird markiert und nicht angelegt.
 3. Verlangen OpenVPN-Profile eine Anmeldung, gibst du Benutzername und Passwort einmal für alle ein.
 4. **Uplinks importieren.**
 
 **Von Hand eingeben:** Name, Gewicht, (bei WireGuard/AmneziaWG optional) lokale IP und den Inhalt der Datei. Bei OpenVPN trägst du Benutzername und Passwort in die eigenen Felder ein – MPVPN setzt sie selbst ins Profil. Bei IPsec/IKEv2 die Felder unten.
+
+**OpenVPN mit separaten Zertifikatsdateien (z. B. CyberGhost):** Manche Anbieter schreiben Zertifikate und Schlüssel nicht ins Profil, sondern liefern sie als eigene Dateien (`ca.crt`, `client.crt`, `client.key`, teils `ta.key`).
+
+- **Neue Verbindung:** alle Dateien zusammen mit der `.ovpn` auswählen oder ins Feld ziehen. Fehlt eine, nennt die Vorschau ihren Namen und bietet an, sie nachzureichen. Bei der Eingabe von Hand gibt es dafür das Feld **Zertifikate und Schlüssel**.
+- **Bestehende Verbindung:** **Uplinks** → **Bearbeiten** → **Zertifikate und Schlüssel**, neue Dateien wählen, **Speichern**. Sie ersetzen die bisherigen; Zertifikat und Schlüssel müssen zusammenpassen, also beide wählen.
+
+MPVPN erkennt die Dateien am Namen im Profil oder am Inhalt (PEM oder DER) und speichert alles zusammen verschlüsselt im Profil. Schlüssel mit Passphrase und `.p12`-Dateien gehen nicht.
+
+Vor dem Speichern prüft MPVPN das Format aller Zertifikate und Schlüssel, auch der direkt ins Profil eingefügten: BEGIN/END-Zeilen, ungültige Zeichen, abgeschnittene Blöcke, vertauschte Dateien und ob Zertifikat und Schlüssel zusammengehören. Die Meldung nennt Datei und Zeile. Harmlose Kopierfehler (Einrückungen, verlorene Zeilenumbrüche, vom Editor geänderte Bindestriche) behebt MPVPN selbst; ein abgelaufenes Zertifikat gibt nur eine Warnung.
 
 Nach dem Anlegen wechselt die Seite zu **Uplinks**: Dort stehen die neuen Uplinks mit ihrem Typ, und dort bearbeitest, schaltest und löschst du sie. Sie starten sofort.
 

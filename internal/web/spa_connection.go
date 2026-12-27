@@ -38,8 +38,8 @@ Object.assign(I18N.de,{
  cnTrOrder:'Reihenfolge',cnTrSwitch:'Wechsel nach',cnTab:'Verbindung',cnTitle:'Verbindung',cnHint:'Neue Verbindungen zu deinem VPN-Anbieter anlegen – je Verbindungstyp mit Dateien des Anbieters oder von Hand. Angelegte Verbindungen erscheinen unter Uplinks, wo du sie bearbeitest, ein- und ausschaltest oder löschst.',
  cnAdd:'Uplink hinzufügen',cnFiles:'Dateien auswählen',cnOptional:'optional',cnByHand:'Von Hand eingeben',cnOr:'oder',
  cnT_wireguard:'WireGuard',cnT_openvpn:'OpenVPN',cnT_ipsec:'IPsec/IKEv2',cnT_amneziawg:'AmneziaWG',
- cnS_wireguard:'Schnell und schlank – eine .conf (wg-quick) des Anbieters',cnS_openvpn:'.ovpn-Profil, optional mit Benutzername und Passwort',cnS_ipsec:'Router-Zugang per IKEv2 (EAP oder PSK), optional mit Zertifikat',cnS_amneziawg:'WireGuard mit Tarnung gegen DPI-Sperren (Junk-Pakete, eigene Header) – .conf aus der Amnezia-App',
- cnF_wireguard:'WireGuard-Dateien (.conf), auch mehrere: MPVPN zeigt eine Vorschau mit Namen, dann legst du sie an.',cnF_openvpn:'OpenVPN-Profile (.ovpn), auch mehrere. Verlangen sie eine Anmeldung, fragt die Vorschau nach Benutzername und Passwort.',cnF_ipsec:'[IKEv2]-Profile (.conf, .ikev2) – das Zertifikat des Anbieters (.crt, .cer, .der, .pem) einfach mit auswählen.',cnF_amneziawg:'AmneziaWG-Dateien (.conf), z. B. aus der Amnezia-App (Teilen → AmneziaWG-Format) oder vom eigenen AmneziaWG-Server.',
+ cnS_wireguard:'Schnell und schlank – eine .conf (wg-quick) des Anbieters',cnS_openvpn:'.ovpn-Profil, optional mit Zertifikatsdateien, Benutzername und Passwort',cnS_ipsec:'Router-Zugang per IKEv2 (EAP oder PSK), optional mit Zertifikat',cnS_amneziawg:'WireGuard mit Tarnung gegen DPI-Sperren (Junk-Pakete, eigene Header) – .conf aus der Amnezia-App',
+ cnF_wireguard:'WireGuard-Dateien (.conf), auch mehrere: MPVPN zeigt eine Vorschau mit Namen, dann legst du sie an.',cnF_openvpn:'OpenVPN-Profile (.ovpn), auch mehrere. Liefert der Anbieter Zertifikate und Schlüssel als eigene Dateien (z. B. CyberGhost: ca.crt, client.crt, client.key), wähle sie einfach mit aus. Verlangen sie eine Anmeldung, fragt die Vorschau nach Benutzername und Passwort.',cnF_ipsec:'[IKEv2]-Profile (.conf, .ikev2) – das Zertifikat des Anbieters (.crt, .cer, .der, .pem) einfach mit auswählen.',cnF_amneziawg:'AmneziaWG-Dateien (.conf), z. B. aus der Amnezia-App (Teilen → AmneziaWG-Format) oder vom eigenen AmneziaWG-Server.',
  cnConf_wireguard:'WireGuard-Konfiguration',cnConf_openvpn:'OpenVPN-Profil (.ovpn)',cnConf_amneziawg:'AmneziaWG-Konfiguration',
  cnUserHint:'nur wenn das Profil eine Anmeldung verlangt (auth-user-pass)',
  cnAWGHint:'Wie WireGuard, dazu im [Interface] die Tarn-Werte des Servers: Jc, Jmin, Jmax (Junk-Pakete), S1–S4 (Auffüllung), H1–H4 (Header), I1–I5 (Imitationspakete), bei AWG 3 HeaderProtectionKey. Sie müssen zum Server passen – am besten die Datei des Anbieters bzw. der Amnezia-App übernehmen. Alle Werte 0 = normales WireGuard.',
@@ -58,8 +58,8 @@ Object.assign(I18N.en,{
  cnTrOrder:'Order',cnTrSwitch:'Switch after',cnTab:'Connection',cnTitle:'Connection',cnHint:'Add new connections to your VPN provider – per connection type with the provider\'s files or by hand. They then show up under Uplinks, where you edit, switch or delete them.',
  cnAdd:'Add uplink',cnFiles:'Choose files',cnOptional:'optional',cnByHand:'Enter by hand',cnOr:'or',
  cnT_wireguard:'WireGuard',cnT_openvpn:'OpenVPN',cnT_ipsec:'IPsec/IKEv2',cnT_amneziawg:'AmneziaWG',
- cnS_wireguard:'Fast and lean – a .conf (wg-quick) from the provider',cnS_openvpn:'.ovpn profile, optionally with user name and password',cnS_ipsec:'Router login via IKEv2 (EAP or PSK), optionally with a certificate',cnS_amneziawg:'WireGuard disguised against DPI blocking (junk packets, own headers) – .conf from the Amnezia app',
- cnF_wireguard:'WireGuard files (.conf), several at once: MPVPN shows a preview with names, then you create them.',cnF_openvpn:'OpenVPN profiles (.ovpn), several at once. If they need a login, the preview asks for user name and password.',cnF_ipsec:'[IKEv2] profiles (.conf, .ikev2) – just choose the provider\'s certificate (.crt, .cer, .der, .pem) with them.',cnF_amneziawg:'AmneziaWG files (.conf), e.g. from the Amnezia app (Share → AmneziaWG format) or your own AmneziaWG server.',
+ cnS_wireguard:'Fast and lean – a .conf (wg-quick) from the provider',cnS_openvpn:'.ovpn profile, optionally with certificate files, user name and password',cnS_ipsec:'Router login via IKEv2 (EAP or PSK), optionally with a certificate',cnS_amneziawg:'WireGuard disguised against DPI blocking (junk packets, own headers) – .conf from the Amnezia app',
+ cnF_wireguard:'WireGuard files (.conf), several at once: MPVPN shows a preview with names, then you create them.',cnF_openvpn:'OpenVPN profiles (.ovpn), several at once. If the provider ships certificates and keys as separate files (e.g. CyberGhost: ca.crt, client.crt, client.key), just select them too. If they need a login, the preview asks for user name and password.',cnF_ipsec:'[IKEv2] profiles (.conf, .ikev2) – just choose the provider\'s certificate (.crt, .cer, .der, .pem) with them.',cnF_amneziawg:'AmneziaWG files (.conf), e.g. from the Amnezia app (Share → AmneziaWG format) or your own AmneziaWG server.',
  cnConf_wireguard:'WireGuard configuration',cnConf_openvpn:'OpenVPN profile (.ovpn)',cnConf_amneziawg:'AmneziaWG configuration',
  cnUserHint:'only if the profile needs a login (auth-user-pass)',
  cnAWGHint:'Like WireGuard, plus the server\'s disguise values in [Interface]: Jc, Jmin, Jmax (junk packets), S1–S4 (padding), H1–H4 (headers), I1–I5 (imitation packets), with AWG 3 HeaderProtectionKey. They must match the server – best take the provider\'s or the Amnezia app\'s file. All values 0 = plain WireGuard.',
@@ -70,8 +70,41 @@ ERR_DE.push([/^AmneziaWG: Jmin \((\d+)\) is larger than Jmax \((\d+)\)$/,'Amnezi
 ERR_DE.push([/^AmneziaWG: (\S+) must be (.*)$/,'AmneziaWG: $1 hat einen ungültigen Wert.']);
 document.getElementById('nav-connection').textContent=t('cnTab');
 const CN={type:'',open:true};
+Object.assign(I18N.de,{ovCerts:'Zertifikate und Schlüssel',ovCertsHint:'Separate Dateien des Anbieters, alle auf einmal wählen: ca.crt, client.crt, client.key, ggf. ta.key. MPVPN erkennt sie und setzt sie ins Profil.',ovCertsEdit:'Neue Dateien ersetzen beim Speichern die Zertifikate und Schlüssel im Profil. Ohne Auswahl bleibt alles, wie es ist.',ovCertsAdd:'Fehlende Dateien hinzufügen',ovCertsUsed:'übernommen',ovCertsNeedProfile:'Jetzt noch die .ovpn-Datei auswählen.'});
+Object.assign(I18N.en,{ovCerts:'Certificates and keys',ovCertsHint:'The provider\'s separate files, select them all at once: ca.crt, client.crt, client.key, ta.key if there is one. MPVPN recognises them and puts them into the profile.',ovCertsEdit:'New files replace the certificates and keys in the profile when you save. Without a selection everything stays as it is.',ovCertsAdd:'Add the missing files',ovCertsUsed:'included',ovCertsNeedProfile:'Now select the .ovpn file as well.'});
+ERR_DE.push([/^needs the files (.*)$/,'Es fehlen noch: $1']);
+ERR_DE.push([/^needs user name and password$/,'Benutzername und Passwort fehlen noch.']);
+ERR_DE.push([/^(?:OpenVPN profile: )?line \d+: (\S+) needs the file (.+?): add it, or .*$/,'Das Profil braucht noch die Datei $2 ($1) – füge sie unter „Zertifikate und Schlüssel“ hinzu.']);
+ERR_DE.push([/^(.*): neither a certificate nor a key \(PEM or DER\)$/,'$1: weder Zertifikat noch Schlüssel (PEM oder DER).']);
+ERR_DE.push([/^(.*): the private key is protected with a passphrase.*$/,'$1: Der private Schlüssel ist mit einer Passphrase geschützt – bitte zuerst entfernen (openssl pkey -in … -out …).']);
+ERR_DE.push([/^(.*): the profile uses neither tls-auth nor tls-crypt$/,'$1: Das Profil verwendet weder tls-auth noch tls-crypt.']);
+ERR_DE.push([/^two files fit (\S+): (.*) and (.*) – choose only one$/,'Zwei Dateien passen zu $1: $2 und $3 – bitte nur eine auswählen.']);
+ERR_DE.push([/^client certificate and private key do not belong together$/,'Client-Zertifikat und privater Schlüssel gehören nicht zusammen.']);
+ERR_DE.push([/^certificate files are for OpenVPN profiles only$/,'Zertifikatsdateien gehen nur bei OpenVPN-Profilen.']);
+ERR_DE.push([/^(.*): empty or unreadable file$/,'$1: Datei ist leer oder nicht lesbar.']);
+ERR_DE.push([/^(.*): line (\d+): damaged BEGIN\/END line.*$/,'$1, Zeile $2: Die BEGIN/END-Zeile ist beschädigt (je fünf Bindestriche davor und dahinter).']);
+ERR_DE.push([/^(.*): line (\d+): BEGIN (.*) has no matching END line.*$/,'$1, Zeile $2: Zu „BEGIN $3“ fehlt die passende END-Zeile – die Datei ist unvollständig.']);
+ERR_DE.push([/^(.*): line (\d+): END (.*) without a BEGIN line$/,'$1, Zeile $2: „END $3“ ohne BEGIN-Zeile davor.']);
+ERR_DE.push([/^(.*): line (\d+): invalid character '(.*)' in the (.*) block$/,'$1, Zeile $2: ungültiges Zeichen „$3“ im Block $4.']);
+ERR_DE.push([/^(.*): the (.*) block starting at line (\d+) is incomplete or damaged$/,'$1: Der Block $2 ab Zeile $3 ist unvollständig oder beschädigt.']);
+ERR_DE.push([/^(.*): the certificate is damaged \(.*\)$/,'$1: Das Zertifikat ist beschädigt.']);
+ERR_DE.push([/^(.*): the private key is damaged.*$/,'$1: Der private Schlüssel ist beschädigt oder hat einen nicht unterstützten Typ.']);
+ERR_DE.push([/^(.*): contains no private key$/,'$1: enthält keinen privaten Schlüssel.']);
+ERR_DE.push([/^(.*): contains no certificate$/,'$1: enthält kein Zertifikat.']);
+ERR_DE.push([/^(.*): contains no OpenVPN static key$/,'$1: enthält keinen OpenVPN-Schlüssel (Static key V1).']);
+ERR_DE.push([/^(.*): contains no tls-crypt-v2 client key$/,'$1: enthält keinen tls-crypt-v2-Schlüssel.']);
+ERR_DE.push([/^(.*): the block is empty$/,'$1: Der Block ist leer.']);
+ERR_DE.push([/^(.*): the certificate expired on (\d+)-(\d+)-(\d+)$/,'$1: Das Zertifikat ist am $4.$3.$2 abgelaufen.']);
+ERR_DE.push([/^(.*): the certificate is not valid before (\d+)-(\d+)-(\d+)$/,'$1: Das Zertifikat gilt erst ab $4.$3.$2.']);
+ERR_DE.push([/^(.*): one of several certificates is unreadable.*$/,'$1: Eines von mehreren Zertifikaten ist nicht lesbar und wird übersprungen.']);
+function certWarn(ws){return (ws||[]).map(w=>' ⚠ '+trErr(w)).join('')}
+// certificate and key files of OpenVPN profiles, sent as base64
+const OV_ACCEPT='.crt,.cert,.cer,.der,.pem,.key';
+function isOvpnFile(n){return /\.(crt|cert|cer|der|pem|key|p12|pfx)$/i.test(n||'')}
+async function certFiles(list){return Promise.all(Array.from(list||[]).map(async f=>({name:f.name,data:await fileB64(f)})))}
+async function certInput(id){const e=document.getElementById(id);return certFiles(e&&e.files)}
 const CN_TYPES=['wireguard','openvpn','ipsec','amneziawg','socks5','tailscale','client'];
-const CN_ACCEPT={wireguard:'.conf,text/plain',openvpn:'.ovpn,.conf,text/plain',ipsec:'.conf,.ikev2,.txt,.crt,.cer,.der,.pem,text/plain',amneziawg:'.conf,text/plain',socks5:'.conf,.txt,text/plain',tailscale:'.conf,.txt,text/plain',client:'.conf,.txt,text/plain'};
+const CN_ACCEPT={wireguard:'.conf,text/plain',openvpn:'.ovpn,.conf,'+OV_ACCEPT+',text/plain',ipsec:'.conf,.ikev2,.txt,.crt,.cer,.der,.pem,text/plain',amneziawg:'.conf,text/plain',socks5:'.conf,.txt,text/plain',tailscale:'.conf,.txt,text/plain',client:'.conf,.txt,text/plain'};
 const CN_BADGE={wireguard:'wg',openvpn:'ovpn',ipsec:'ike',amneziawg:'awg',socks5:'socks',tailscale:'ts',client:'fc'};
 let FLASH='';
 async function renderConnection(el){
@@ -107,6 +140,7 @@ function cnManual(ty){const wg=ty!=='openvpn';
     '<label><span>'+t('cnTrOrder')+'</span><input id="tr-order" placeholder="udp, shadowsocks, socks5" autocomplete="off" spellcheck="false"></label>'+
     '<label><span>'+t('cnTrSwitch')+'</span><input id="tr-switch" placeholder="15s" autocomplete="off" spellcheck="false"></label></div></details>';
   if(!wg)h+='<label><span>'+t('impUser')+' <span class="muted">('+t('optional')+')</span></span><input id="nu-user" autocomplete="off" spellcheck="false" title="'+esc(t('cnUserHint'))+'"></label><label><span>'+t('impPass')+' <span class="muted">('+t('optional')+')</span></span><input id="nu-pass" type="password" autocomplete="new-password"></label>';
+  if(!wg)h+='<label class="full"><span>'+t('ovCerts')+' <span class="muted">('+t('optional')+')</span></span><input id="nu-certs" type="file" multiple accept="'+OV_ACCEPT+'"><span class="hint small">'+t('ovCertsHint')+'</span></label>';
   h+='</div><div class="form-actions"><span id="nu-err" class="err" role="alert"></span><button class="btn" onclick="addUplink(\''+ty+'\')">'+t('cnAdd')+'</button></div>';
   return h}
 // [Transport] from the optional fallback fields (WireGuard, AmneziaWG)
