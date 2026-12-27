@@ -149,3 +149,30 @@ func TestMullvadAPISetting(t *testing.T) {
 		t.Fatalf("config file mullvad_api: false: %v", err)
 	}
 }
+
+func TestOSUpdateSettings(t *testing.T) {
+	var c Config
+	if err := yaml.Unmarshal([]byte("updates:\n  os:\n    mode: off\n    days: mon,thu\n    time: 04:00\n"), &c); err != nil {
+		t.Fatal(err)
+	}
+	if o := c.Updates.OS.WithDefaults(); o.Mode != "off" || o.Time != "04:00" || o.Reboot != "never" || o.Validate() != nil {
+		t.Fatalf("yaml %+v", o)
+	}
+	c = Config{}
+	if SettingValue(&c, "os_update") != "notify" || SettingValue(&c, "os_update_days") != "sun" {
+		t.Fatal("defaults")
+	}
+	for k, v := range map[string]string{"os_update": "auto", "os_update_days": "1,15", "os_update_time": "03:30", "os_update_scope": "security", "os_update_reboot": "if-needed"} {
+		if err := ApplySetting(&c, k, v); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		if SettingValue(&c, k) != v {
+			t.Fatalf("%s: %q", k, SettingValue(&c, k))
+		}
+	}
+	for k, v := range map[string]string{"os_update": "yes", "os_update_days": "31", "os_update_time": "24:00", "os_update_scope": "some", "os_update_reboot": "yes"} {
+		if err := ApplySetting(&c, k, v); err == nil {
+			t.Errorf("%s accepted %q", k, v)
+		}
+	}
+}

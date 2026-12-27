@@ -113,6 +113,10 @@ func main() {
 	knockKeyFile := flag.String("knock-key-file", "", "file with the knock key")
 	updCheck := flag.Bool("update-check", false, "ask the update server for a new version, print it with its changelog and exit")
 	updApply := flag.Bool("update-apply", false, "download, verify and install the new version (binary: replace + restart the service; RAM-disk: write the image to the boot medium) and exit")
+	osCheck := flag.Bool("os-update-check", false, "operating system: load the package lists, show the waiting updates and exit (docs/os-updates.md)")
+	osApply := flag.Bool("os-update-apply", false, "operating system: install the waiting package updates now and exit (never reboots)")
+	osPlan := flag.String("os-update-plan", "", "operating system: install the updates once at a planned time, \"YYYY-MM-DD HH:MM\" in local time (off removes the plan, show prints it)")
+	osJob := flag.String("os-update-job", "", "internal: the update process started by the service")
 	fpBoot := flag.Bool("fingerprint-boot", false, "apply the WAN fingerprint settings that must precede DHCP (random MAC, DHCP identity) and exit – run before networking (OpenRC mpvpn-fingerprint)")
 	flag.Parse()
 
@@ -140,6 +144,15 @@ func main() {
 	}
 	if *rwAdd != "" || *rwRemove != "" || *rwLink != "" || *rwList {
 		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwLink, *rwList))
+	}
+	if *osJob != "" {
+		os.Exit(runOSUpdateJob(*osJob))
+	}
+	if *osPlan != "" {
+		os.Exit(runOSUpdatePlan(*osPlan))
+	}
+	if *osCheck || *osApply {
+		os.Exit(runOSUpdateCLI(*cfgPath, *osApply))
 	}
 	if *updWatch != "" {
 		os.Exit(runUpdateWatch(*updWatch))
@@ -557,6 +570,7 @@ func main() {
 	var adminServer *web.AdminServer
 	var rotator *rotation.Rotator
 	upd := newUpdater(cfg)
+	osUpd := newOSUpdater(*cfgPath, cfg, upd, db, pass)
 	if cfg.Admin.Enabled {
 		if err := ctrl.SeedFromYAML(db, cfg); err != nil {
 			slog.Error("db seed failed", "error", err)
@@ -648,6 +662,7 @@ func main() {
 			BuildTime:    buildTime,
 			Commit:       commit,
 			Updater:      upd,
+			OSUpdate:     osUpd,
 			Deadman:      dm,
 			Paranoid:     guard,
 			Rotation:     rotator,
@@ -707,6 +722,7 @@ func main() {
 				dnsHandler.SetNoLog(live.Logging.NoLog)
 				dnsHandler.SetTopEnabled(live.DNS.TopDomainsOn(live.Logging.NoLog))
 				upd.Configure(updaterConfig(live.Updates))
+				osUpd.Configure(osUpdateConfig(live.Updates.OS))
 				dm.SetDays(effectiveDeadmanDays(&live))
 				guard.Configure(paranoidConfig(&live, db))
 				setParanoidAction(live.Emergency.Paranoid.WithDefaults().Action)
@@ -739,6 +755,7 @@ func main() {
 	}
 
 	upd.Start(context.Background())
+	go osUpd.Run(context.Background())
 
 	// Uplinks that could not be built at start (or by a live-apply) are
 	// retried with backoff until they come up.

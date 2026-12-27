@@ -234,6 +234,8 @@ Jeder Push auf `main` baut nach bestandenen Boot-Tests das Release **`v<JJJJ.MM.
 
 Installiert wird so: normale Installation → Programm prüfen, Probelauf `-version`, altes als `mpvpn-pro.old` behalten, ersetzen, Dienst neu starten. RAM-Disk von USB-Stick/qcow2 mit signiertem Release-Image → ISO prüfen, aufs Boot-Gerät schreiben, zurücklesen, aktiv nach Neustart. CD, PXE und private (unsignierte) Images bekommen nur den Hinweis. Zurück auf die alte Version (normale Installation): `mv /usr/local/bin/mpvpn-pro.old /usr/local/bin/mpvpn-pro` und Dienst neu starten.
 
+**Betriebssystem:** `updates.os` bzw. `mpvpn-pro -set os_update=off|notify|auto`, `os_update_days`, `os_update_time`, `os_update_scope`, `os_update_reboot`; Shell: `-os-update-check`, `-os-update-apply`, `-os-update-plan "JJJJ-MM-TT HH:MM"`. Ausführlich: [docs/os-updates.md](../os-updates.md).
+
 **Dateien von Hand prüfen:** Signatur zuerst, dann die Summen:
 
 ```sh

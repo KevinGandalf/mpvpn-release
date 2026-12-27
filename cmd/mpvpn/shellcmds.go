@@ -48,7 +48,7 @@ func runningMPVPN() []int {
 		args := strings.Split(string(cmd), "\x00")
 		svc := true
 		for _, a := range args[1:] {
-			if a == "-panic" || a == "-knock" || a == "-deadman-checkin" || a == "-update-check" || a == "-update-apply" || a == "-update-watch" {
+			if a == "-panic" || a == "-knock" || a == "-deadman-checkin" || a == "-update-check" || a == "-update-apply" || a == "-update-watch" || strings.HasPrefix(a, "-os-update-") {
 				svc = false
 			}
 		}

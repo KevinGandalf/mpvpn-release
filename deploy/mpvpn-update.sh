@@ -23,3 +23,7 @@ if [ -r /run/mpvpn-update ]; then
 	fi
 	unset _l _c _i _m
 fi
+# Updates of the operating system (docs/os-updates.md).
+if [ -r /run/mpvpn-osupdate ]; then
+	sed 's/^/  System:  /' /run/mpvpn-osupdate
+fi

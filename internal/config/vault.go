@@ -95,6 +95,12 @@ func PasswordFromEnv(configPath string) string {
 	if v := os.Getenv("MPVPN_VAULT_PASSWORD"); v != "" {
 		return v
 	}
+	return PasswordFromFile(configPath)
+}
+
+// PasswordFromFile reads the password stored in vault.env next to the vault:
+// with it the service unlocks the vault by itself after a reboot.
+func PasswordFromFile(configPath string) string {
 	p := filepath.Join(filepath.Dir(VaultPath(configPath)), "vault.env")
 	data, err := os.ReadFile(p)
 	if err != nil {

@@ -71,8 +71,11 @@ function load(file, url, routes, lang = 'de') {
                  { id: 3, name: 'sf-ovpn', local_ip: '', weight: 100, mtu: 0, enabled: true, conf: '***', type: 'openvpn', pq: false },
                  { id: 4, name: 'awg-test', local_ip: '10.8.1.2', weight: 100, mtu: 0, enabled: true, conf: '***', type: 'amneziawg', pq: false }];
     const upd = { enabled: true, auto: false, current: '2026.11.08.1', latest: '2026.11.08.2', available: true, changelog: '- <b>neu</b>: Updates\n- Fix', mode: 'binary', target: '/usr/local/bin/mpvpn-pro', checked_at: '2026-11-08T12:00:00Z' };
+    const osu = { os: { id: 'debian', name: 'Debian GNU/Linux 13 (trixie)', manager: 'apt', kind: 'packages', support_end: '2030-06-30', security_info: true }, supported: true, mode: 'auto', days: 'mon,thu', time: '03:30', security: false, reboot_auto: false,
+      next: '2026-12-28T03:30:00+01:00', now: '2026-12-27T22:41', zone: 'CET +01:00', reboot_block: 'vault',
+      result: { checked_at: '2026-12-27T12:00:00+01:00', packages: [{ name: 'openssl<b>', old: '3.5.1', new: '3.5.2', security: true }, { name: 'tzdata', old: '2026a', new: '2026b' }], reboot: [{ code: 'libs', detail: 'sshd' }] } };
     const pmSt = { enabled: true, interval: '6h', start_grace: '10m', listening: ['imaps 0.0.0.0:993', 'submission 0.0.0.0:587'], last_beat: new Date(Date.now() - 36e5).toISOString(), last_from: 'imaps 203.0.113.9', deadline: new Date(Date.now() + 5 * 36e5).toISOString(), has_key: true };
-    const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
+    const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, os_update: { name: 'Debian', waiting: 2, security: 1, reboot: true }, strategy: 'wrr', active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
       { name: 'mv-pq', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, detail: { type: 'wireguard', pq_required: true, pq: true, group: 'ML-KEM-1024' } },
       { name: 'sf-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519MLKEM768', pq: true, ip: '10.8.8.3' } },
       { name: 'old-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519', pq: false } },
@@ -165,6 +168,10 @@ function load(file, url, routes, lang = 'de') {
       'POST /api/deadman': () => [200, { status: 'ok', armed: true, days: 7 }],
       'POST /api/panic': () => [200, { status: 'panic' }],
       'GET /api/update': () => [200, upd],
+      'GET /api/osupdate': () => [200, osu],
+      'POST /api/osupdate/check': () => [200, osu],
+      'POST /api/osupdate/apply': () => { osu.result.busy = 'installing'; osu.result.log = ['# apk upgrade']; return [200, osu]; },
+      'POST /api/osupdate/plan': () => { osu.planned = '2026-12-30T03:00:00+01:00'; return [200, osu]; },
       'POST /api/update/check': () => [200, upd],
       'POST /api/update/apply': () => { upd.busy = 'downloading'; upd.done = 50; upd.total = 100; return [200, upd]; },
       'GET /api/logs': () => [200, { entries: [{ time: '2026-11-08T12:00:00Z', level: 'INFO', message: 'MPVPN starting', attrs: { strategy: 'wrr' } }] }],
@@ -686,11 +693,42 @@ function load(file, url, routes, lang = 'de') {
       ok(sent.filter(x => x.m === 'POST' && x.p === '/api/update/apply').length === 1, 'update: second click installs once');
       ok(/lade herunter 50 %/.test(d.getElementById('upd-body').textContent), 'update: progress shown');
       delete upd.busy; delete upd.done; delete upd.total; }
+    // --- Operating system updates: packages, schedule, one-off plan, two-step install
+    { const ob = d.getElementById('osu-body'), g = i => d.getElementById(i);
+      ok(/Debian GNU\/Linux 13/.test(ob.textContent) && /1 Sicherheit/.test(ob.textContent) && /28\.12\.2026 03:30/.test(g('osu-next').textContent), 'os update: system, security count and next run in box time');
+      ok(!ob.querySelector('#osu-pkgs b') && /openssl<b>/.test(g('osu-pkgs').textContent), 'os update: package names escaped');
+      ok(/sshd/.test(ob.textContent) && g('osu-rb') && /vault\.env/.test(g('osu-block').textContent), 'os update: reboot reason, button and blocked automatic reboot');
+      ok(g('osu-mode').value === 'auto' && g('osu-rh').value === 'weekly' && [...d.querySelectorAll('#osu-wd input:checked')].map(x => x.value).join() === 'mon,thu' && g('osu-mdw').style.display === 'none', 'os update: schedule prefilled');
+      g('osu-wd').querySelector('[value=sun]').checked = true; g('osu-time').value = '04:15'; g('osu-scope').value = 'security'; g('osu-rba').value = 'if-needed';
+      g('osu-form').dispatchEvent(new w.Event('input')); await w.renderOSUpdate();
+      ok(g('osu-time').value === '04:15', 'os update: refresh keeps unsaved edits');
+      g('osu-save').click(); await tick();
+      const os = sent.filter(x => x.m === 'PUT' && x.p === '/api/settings').pop();
+      ok(os && os.body.os_update === 'auto' && os.body.os_update_days === 'mon,thu,sun' && os.body.os_update_time === '04:15' && os.body.os_update_scope === 'security' && os.body.os_update_reboot === 'if-needed', 'os update: schedule saved: ' + JSON.stringify(os && os.body));
+      g('osu-rh').value = 'monthly'; g('osu-form').dispatchEvent(new w.Event('input'));
+      ok(g('osu-mdw').style.display === '' && g('osu-wd').style.display === 'none', 'os update: monthly rhythm shows the day field');
+      g('osu-md').value = '1,15'; g('osu-save').click(); await tick();
+      ok(sent.filter(x => x.m === 'PUT' && x.p === '/api/settings').pop().body.os_update_days === '1,15', 'os update: days of the month saved');
+      g('osu-once').value = '2026-12-30T03:00'; g('osu-once-set').click(); await tick();
+      ok(sent.some(x => x.p === '/api/osupdate/plan' && x.body.at === '2026-12-30T03:00') && g('osu-once-del') && /30\.12\.2026 03:00/.test(g('osu-state').textContent), 'os update: one-off run planned');
+      g('osu-check').click(); await tick();
+      ok(sent.some(x => x.m === 'POST' && x.p === '/api/osupdate/check'), 'os update: check now posts');
+      g('osu-apply').click(); await tick();
+      ok(!sent.some(x => x.p === '/api/osupdate/apply') && /erneut/.test(g('osu-apply').textContent), 'os update: first click only arms');
+      g('osu-apply').click(); await tick();
+      ok(sent.filter(x => x.p === '/api/osupdate/apply').length === 1 && /eingespielt/.test(g('osu-busy').textContent) && g('osu-log').open && g('osu-apply').disabled, 'os update: second click installs, output shown');
+      delete osu.result.busy;
+      Object.assign(osu.os, { kind: 'image', note: 'image', security_info: false }); delete g('osu-form').dataset.dirty; await w.renderOSUpdate();
+      ok(/Teil des MPVPN-Images/.test(g('osu-note').textContent) && !g('osu-check') && !g('osu-rba') && g('osu-rh'), 'os update: RAM-disk explains the image and keeps the schedule');
+      Object.assign(osu.os, { kind: 'manual', note: 'openwrt' }); await w.renderOSUpdate();
+      ok(/sysupgrade/.test(g('osu-note').textContent) && !g('osu-rh') && !g('osu-once') && !/auto/.test([...g('osu-mode').options].map(x => x.value).join()), 'os update: OpenWrt is notice only'); }
     // --- Dashboard: image badge + update banner
     { w.showTab('dashboard'); await tick(150);
       ok(/Image geprüft/.test(d.getElementById('imgBadge').textContent), 'dashboard: image verification badge');
       const bn = d.getElementById('upd-banner');
       ok(bn && /Neue Version verfügbar: 2026\.11\.08\.2/.test(bn.textContent) && bn.querySelector('pre'), 'dashboard: update banner with changelog');
+      const on = d.getElementById('osu-banner');
+      ok(on && /2 Updates für das Betriebssystem/.test(on.textContent) && /Neustart nötig/.test(on.textContent), 'dashboard: operating system banner');
       d.getElementById('upd-go').click(); await tick(400);
       ok(d.getElementById('upd-card'), 'dashboard: banner leads to the update card'); }
     // --- Paranoid mode: status, settings live, key two-step, knock example

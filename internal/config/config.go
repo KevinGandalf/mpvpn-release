@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/ikev2conf"
+	"github.com/KevinGandalf/mpvpn-Full/internal/osupdate"
 	"github.com/KevinGandalf/mpvpn-Full/internal/presets"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/openvpn"
@@ -554,6 +555,57 @@ type UpdatesConfig struct {
 	AutoApply bool `yaml:"auto_apply"`
 	// Interval between checks (default 6h).
 	Interval time.Duration `yaml:"interval"`
+	// OS: updates of the operating system (docs/os-updates.md).
+	OS OSUpdatesConfig `yaml:"os"`
+}
+
+// OSUpdatesConfig: updates of the operating system's packages, with a planned
+// maintenance window in the box's local time.
+type OSUpdatesConfig struct {
+	// Mode: off | notify (default: look once a day, show what waits) | auto
+	// (install at Days/Time).
+	Mode string `yaml:"mode"`
+	// Days: daily | weekdays (mon,thu) | days of the month (1,15). Default sun.
+	Days string `yaml:"days"`
+	// Time HH:MM (default 04:00).
+	Time string `yaml:"time"`
+	// Scope: all (default) | security (Debian/Ubuntu, RHEL family, openSUSE).
+	Scope string `yaml:"scope"`
+	// Reboot after a planned update: never (default) | if-needed.
+	Reboot string `yaml:"reboot"`
+}
+
+// WithDefaults fills in what is not set.
+func (o OSUpdatesConfig) WithDefaults() OSUpdatesConfig {
+	for _, d := range []struct {
+		v   *string
+		def string
+	}{{&o.Mode, osupdate.ModeNotify}, {&o.Days, "sun"}, {&o.Time, "04:00"}, {&o.Scope, "all"}, {&o.Reboot, "never"}} {
+		if *d.v = strings.ToLower(strings.TrimSpace(*d.v)); *d.v == "" {
+			*d.v = d.def
+		}
+	}
+	return o
+}
+
+// Validate checks the values (empty ones are defaults).
+func (o OSUpdatesConfig) Validate() error {
+	o = o.WithDefaults()
+	switch o.Mode {
+	case osupdate.ModeOff, osupdate.ModeNotify, osupdate.ModeAuto:
+	default:
+		return fmt.Errorf("os_update: off, notify or auto")
+	}
+	if o.Scope != "all" && o.Scope != "security" {
+		return fmt.Errorf("os_update_scope: all or security")
+	}
+	if o.Reboot != "never" && o.Reboot != "if-needed" {
+		return fmt.Errorf("os_update_reboot: never or if-needed")
+	}
+	if _, err := osupdate.ParseSchedule(o.Days, o.Time); err != nil {
+		return fmt.Errorf("os_update_%w", err)
+	}
+	return nil
 }
 
 // CheckOn reports whether update checks are on (default true).
@@ -1045,6 +1097,9 @@ func (c *Config) validate() error {
 		return err
 	}
 
+	if err := c.Updates.OS.Validate(); err != nil {
+		return fmt.Errorf("updates.os: %w", err)
+	}
 	if err := ValidateVLANs(c.VLANs, c.TUN.Address); err != nil {
 		return err
 	}

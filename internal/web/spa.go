@@ -188,7 +188,7 @@ const spaHTML = `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MPVPN Admin</title>
-<style>` + themeCSS + cssSPA + netCSS + provCSS + connCSS + `</style></head><body>
+<style>` + themeCSS + cssSPA + netCSS + provCSS + connCSS + osuCSS + `</style></head><body>
 <nav class="topnav">
 <img src="/logo.png" alt="MPVPN" class="navlogo">
 <div class="nav-links">
@@ -356,6 +356,18 @@ async function send(method,path,body){
 // Server errors are English (API stays stable for scripts); the German UI
 // translates the common ones and keeps the rest as they are.
 const ERR_DE=[
+ [/^an operating system update is already running$/,'Eine Systemaktualisierung läuft bereits.'],
+ [/^updates cannot be installed on this system$/,'Auf diesem System lassen sich Updates nicht einspielen.'],
+ [/^the planned time is in the past$/,'Der geplante Zeitpunkt liegt in der Vergangenheit.'],
+ [/^planned time: YYYY-MM-DD HH:MM$/,'Bitte Datum und Uhrzeit angeben.'],
+ [/^os_update_days: .*$/,'Bitte mindestens einen Wochentag oder Monatstage von 1 bis 28 angeben.'],
+ [/^os_update_time: .*$/,'Bitte eine Uhrzeit angeben (HH:MM).'],
+ [/^not enough free space on (.*): (.*) MB, needs (.*) MB$/,'Zu wenig freier Speicher auf $1: $2 MB, nötig sind $3 MB.'],
+ [/^package lists could not be loaded: /,'Paketlisten nicht ladbar: '],
+ [/^updates could not be listed: /,'Updates nicht ermittelbar: '],
+ [/^the update process ended unexpectedly.*$/,'Der Update-Vorgang wurde unerwartet beendet – bitte erneut starten.'],
+ [/^the update process did not start/,'Der Update-Vorgang startete nicht'],
+ [/^the update planned for (.*) was skipped.*$/,'Das für $1 geplante Update wurde ausgelassen (Box aus oder zu der Zeit beschäftigt).'],
  [/^connect at least one device through the management tunnel first.*$/,'Verbinde zuerst mindestens ein Gerät über den Management-Tunnel (noch keine Verbindung) – sonst könntest du dich aussperren.'],
  [/^the admin UI can only be locked.*$/,'Das Webinterface lässt sich nur auf den Tunnel beschränken, wenn er an ist und mindestens ein Gerät hat.'],
  [/^this is the last device while.*$/,'Das ist das letzte Gerät, während das Webinterface nur über den Tunnel erreichbar ist – erst den LAN-Zugang erlauben.'],
@@ -749,6 +761,7 @@ async function renderDashboard(el){
   if(d.image){const im=d.image,k={ok:'imgOk',failed:'imgFailed',unsigned:'imgUnsigned',unverifiable:'imgUnverifiable',off:'imgOff'}[im.status]||'imgUnverifiable';h+=' <span class="badge '+(im.status==='ok'?'ok':(im.status==='failed'?'bad':'warn'))+'" id="imgBadge" title="'+esc((im.version?im.version+' – ':'')+(im.reason||''))+'">'+t(k)+(im.untrusted?' · '+t('imgUntrusted'):'')+'</span>'}
   h+='</h2>';
   if(d.update)h+=updBanner(d.update);
+  if(d.os_update)h+=osuBanner(d.os_update);
   if(d.panic)h+='<div class="em-banner">'+t('emPanicked')+'</div>';
   if(typeof nwNavCount==='function')nwNavCount(d.new_devices||0);
   if(d.new_devices)h+='<div class="em-banner" style="background:#7c4a03;cursor:pointer" onclick="showTab(\'network\')">⚠ '+esc(t('dashNewDev').replace('{n}',num(d.new_devices)))+'</div>';
@@ -999,6 +1012,7 @@ async function renderSettings(el){
   h+=grp('remote',t('gRemote'),g,false);
   g='';
   g+='<div class="card" id="upd-card"><h3>'+t('updTitle')+'</h3><p class="hint">'+t('updHint')+'</p><div id="upd-body" class="muted">…</div></div>';
+  g+='<div class="card" id="osu-card"><h3>'+t('osuTitle')+'</h3><p class="hint">'+t('osuHint')+'</p><div id="osu-body" class="muted">…</div></div>';
   h+=grp('licupd',t('gLicUpd'),g,false);
   g='<div class="card" id="em-card"><h3>'+t('emDm')+'</h3><p class="hint">'+t('emDmHint')+'</p><div id="em-dm-body" class="muted">…</div></div>';
   g+='<div class="card" id="pm-card"><h3>'+t('pmTitle')+'</h3><p class="hint">'+t('pmHint')+'</p><div id="pm-body" class="muted">…</div></div>';
@@ -1011,6 +1025,7 @@ async function renderSettings(el){
   renderTwoFA();
   renderDeadman();
   renderUpdate();
+  renderOSUpdate();
   renderParanoid();
   renderMgmt();renderTailscale();
   renderRW();
@@ -1337,7 +1352,7 @@ function updBanner(u){
     h+=updLogHTML(u)}
   if(u.error)h+='<div class="err small">'+esc(u.error)+'</div>';
   return h+'</div>'}
-function updGoto(){showTab('settings');let n=0;const f=()=>{const c=document.getElementById('upd-card');if(c){sgShow('licupd');if(c.scrollIntoView)c.scrollIntoView({block:'start'})}else if(n++<20)setTimeout(f,150)};setTimeout(f,150)}
+function updGoto(id){showTab('settings');let n=0;const f=()=>{const c=document.getElementById(id||'upd-card');if(c){sgShow('licupd');if(c.scrollIntoView)c.scrollIntoView({block:'start'})}else if(n++<20)setTimeout(f,150)};setTimeout(f,150)}
 let updPoll=0,updArmed=false;
 async function renderUpdate(){
   const el=document.getElementById('upd-body');if(!el)return;
@@ -1794,7 +1809,7 @@ function selectField(name,label,val,opts){return '<label>'+label+'<select name="
 function yesNoField(name,label,val,yesLbl,noLbl){const v=(val==='yes')?'yes':'no';return '<label>'+label+'<select name="'+esc(name)+'"><option value="yes"'+(v==='yes'?' selected':'')+'>'+esc(yesLbl)+'</option><option value="no"'+(v==='no'?' selected':'')+'>'+esc(noLbl)+'</option></select></label>'}
 function fmtB(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
 render();setInterval(()=>{if(currentTab==='dashboard')render();else if(currentTab==='audit')renderAudit(document.getElementById('app'),true);else if(currentTab==='dhcp')dhRefresh()},3000);
-` + netJS + provJS + connJS + `
+` + netJS + provJS + connJS + osuJS + `
 </script></body></html>`
 
 const cssSPA = `

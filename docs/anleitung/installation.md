@@ -348,6 +348,8 @@ MPVPN fragt alle 6 Stunden nach einer neuen Version – beim öffentlichen Relea
 - **RAM-Disk vom USB-Stick oder qcow2**: Das neue Image wird auf den Start-Stick geschrieben und ist nach dem nächsten Neustart aktiv. Von CD, PXE oder einem selbst gebauten Image gibt es nur einen Hinweis – dann ISO neu herunterladen und auf den Stick schreiben; der Schlüssel-Stick mit deinen Einstellungen bleibt unverändert.
 - Installiert wird nur, was mit dem Release-Schlüssel signiert ist und dessen Prüfsummen stimmen.
 
+**Betriebssystem:** Die Pakete des Systems (Kernel, OpenSSL, SSH …) aktualisiert MPVPN auf Weg B ebenfalls – sofort, einmalig zu einem Termin oder nach Zeitplan: Einstellungen → Updates → *Betriebssystem*, oder `mpvpn-pro -os-update-check` / `-os-update-apply`. Standard ist „nur melden“. Einzelheiten: [docs/os-updates.md](../os-updates.md).
+
 ## 11. Aus dem Quellcode bauen
 
 Ausführlich – Go installieren (Alpine, Debian, Ubuntu, Alma, macOS, Windows), bauen, für andere Systeme bauen, bereitstellen, ohne Internet bauen: **[Go-Anwendung](go-anwendung.md)**. Kurzfassung mit Go (Version wie in `go.mod`, ältere Go-Versionen laden sie selbst nach) und `make`:

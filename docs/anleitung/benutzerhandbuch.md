@@ -417,6 +417,17 @@ Die Karte zeigt die installierte und die neueste Version, wann zuletzt geprüft 
 
 MPVPN lädt Updates aus den öffentlichen, signierten Releases des Projekts (GitHub) – ohne Konto und ohne Geräte-ID. Jede Datei ist signiert; was nicht passt, wird nicht installiert.
 
+#### Betriebssystem
+
+Die Karte **Betriebssystem** darunter kümmert sich um die Pakete des Systems, auf dem MPVPN läuft (Kernel, OpenSSL, SSH …).
+
+- **Jetzt prüfen** / **Jetzt einspielen** (zweimal klicken). Die Liste zeigt jedes Paket mit alter und neuer Version, bei Debian, Ubuntu und AlmaLinux auch, was ein Sicherheitsupdate ist.
+- **Zeitplan**: aus, nur melden (Standard, prüft täglich) oder automatisch einspielen – täglich, an Wochentagen oder an Monatstagen, zu einer Uhrzeit. **Neustart danach** steht auf „nie“; „wenn nötig“ startet die Box nach dem Update neu, falls Kernel oder Bibliotheken das verlangen.
+- **Einmalig planen**: ein Termin für genau einen Lauf, auch wenn der Zeitplan aus ist.
+- **Neustart nötig** erscheint, wenn noch alte Programmteile im Speicher laufen. Erst nach dem Neustart wirkt das Update ganz.
+- Alle Zeiten gelten nach der **Uhr der Box** (steht in der Karte).
+- RAM-Disk-Box: Das System gehört zum MPVPN-Image. Der Zeitplan spielt dort das neue Image ein; aktiv nach dem nächsten Neustart.
+
 ## 10. Notfall
 
 ![Notfall](bilder/11-notfall.png)

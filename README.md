@@ -54,6 +54,7 @@ license server. Releases (binaries and boot images) are on the
 | Rotation | switch active uplinks from a pool and WireGuard servers, manual or automatic with jitter – [docs/rotation.md](docs/rotation.md) |
 | Paranoid mode | short-interval dead-man switch kept alive by knocks on IMAP/IMAPS/SMTP/DNS that look like failed logins, see [docs/paranoid.md](docs/paranoid.md) |
 | Signed updates | signed releases fetched from GitHub (no account, no machine ID), signed manifest + changelog, notice in admin UI/CLI/login, optional `updates.auto_apply` (binary or RAM-disk image), see [docs/updates.md](docs/updates.md) |
+| Operating system updates | packages of the system below MPVPN (Alpine, Debian/Ubuntu, RHEL family, openSUSE): daily check, dashboard/login notice, install now, once at a planned time or in a recurring maintenance window, optional reboot when needed; RAM-disk: the window installs the signed image; end-of-support warning – [docs/os-updates.md](docs/os-updates.md) |
 
 Update checks are on by default (`updates.enabled`), installing is opt-in
 (`updates.auto_apply`). Every release file is SHA256-hashed and the manifest is

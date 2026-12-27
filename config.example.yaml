@@ -167,6 +167,13 @@ updates:
   auto_apply: false
   # url: ""            # default: <license server>/v1/update
   # interval: 6h
+  # Packages of the operating system (docs/os-updates.md), box-local time.
+  os:
+    mode: notify       # off | notify (daily check, show only) | auto (install as planned)
+    days: sun          # daily | weekdays (mon,thu) | days of the month (1,15)
+    time: "04:00"
+    scope: all         # all | security (not on Alpine: it does not mark them)
+    reboot: never      # never | if-needed (after a planned update)
 
 # Rotation (Pro, network fingerprint): switch regularly which VPN connections
 # carry the traffic. From the pool (empty = all uplinks) only `active` are on;

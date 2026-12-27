@@ -85,6 +85,11 @@ var settingNeedsRestart = map[string]bool{
 	"mgmt_wg_lan":        false,
 	"update_auto":        false,
 	"update_url":         false,
+	"os_update":          false,
+	"os_update_days":     false,
+	"os_update_time":     false,
+	"os_update_scope":    false,
+	"os_update_reboot":   false,
 	"dns_local":          true,
 	"tun_name":           true,
 	"tun_mtu":            true,
@@ -111,7 +116,7 @@ var settingNeedsRestart = map[string]bool{
 var hostnameRE = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // SettingKeys lists the admin-editable settings in display order.
-var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mullvad_api", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "rw_h3_acme", "rw_h3_email", "rw_h3_staging", "rw_h3_dns", "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page", "rw_h3_server", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
+var SettingKeys = []string{"strategy", "tun_name", "tun_mtu", "tun_address", "dns_local", "dns_tunnel", "dns_direct", "dns_top_domains", "no_log", "health_interval", "health_probe", "admin_listen", "ssh_port", "ssh_password", "ssh_user", "ssh_keys", "update_check", "update_auto", "update_url", "os_update", "os_update_days", "os_update_time", "os_update_scope", "os_update_reboot", "deadman_days", "obfs_enabled", "obfs_mode", "obfs_listen", "obfs_target", "obfs_path", "obfs_domain", "obfs_decoy", "paranoid", "paranoid_interval", "paranoid_grace", "paranoid_protocols", "paranoid_bind", "paranoid_action", "rotation", "rotation_mode", "rotation_interval", "rotation_pool", "rotation_active", "rotation_order", "rotation_endpoints", "rotation_unit", "rotation_groups", "pq_auto", "mullvad_api", "mgmt_wg", "mgmt_wg_port", "mgmt_wg_address", "mgmt_wg_endpoint", "mgmt_wg_lan", "rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https", "rw_h3_acme", "rw_h3_email", "rw_h3_staging", "rw_h3_dns", "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page", "rw_h3_server", "vlans", "clients_discovery", "clients_scan", "clients_log", "clients_notify", "clients_known", "clients_notify_url", "tailscale", "tailscale_server", "tailscale_hostname", "tailscale_exit_node", "tailscale_routes", "tailscale_snat", "tailscale_port", "tailscale_admin", "tailscale_ephemeral"}
 
 // HostSettings change services of the host (admin UI listener, sshd); they
 // are applied right away and rejected when that fails.
@@ -555,6 +560,24 @@ func ApplySetting(c *Config, key, val string) error {
 			return fmt.Errorf("update_url: an http(s) URL of the release directory, or empty for the default")
 		}
 		c.Updates.URL = u
+	case "os_update", "os_update_days", "os_update_time", "os_update_scope", "os_update_reboot":
+		next := c.Updates.OS
+		switch key {
+		case "os_update":
+			next.Mode = val
+		case "os_update_days":
+			next.Days = val
+		case "os_update_time":
+			next.Time = val
+		case "os_update_scope":
+			next.Scope = val
+		case "os_update_reboot":
+			next.Reboot = val
+		}
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		c.Updates.OS = next
 	case "vlans":
 		vs, err := ParseVLANs(val)
 		if err != nil {
@@ -853,6 +876,16 @@ func SettingValue(c *Config, key string) string {
 		return "no"
 	case "update_url":
 		return c.Updates.URL
+	case "os_update":
+		return c.Updates.OS.WithDefaults().Mode
+	case "os_update_days":
+		return c.Updates.OS.WithDefaults().Days
+	case "os_update_time":
+		return c.Updates.OS.WithDefaults().Time
+	case "os_update_scope":
+		return c.Updates.OS.WithDefaults().Scope
+	case "os_update_reboot":
+		return c.Updates.OS.WithDefaults().Reboot
 	case "admin_listen":
 		return c.Admin.Listen
 	case "ssh_port":

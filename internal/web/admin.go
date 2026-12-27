@@ -110,7 +110,8 @@ type AdminServer struct {
 	// Callback to apply changes live
 	OnConfigChange func()
 
-	updater *updater.Updater
+	updater  *updater.Updater
+	osUpdate OSUpdate
 }
 
 type AdminConfig struct {
@@ -179,6 +180,8 @@ type AdminConfig struct {
 	Commit    string
 	// Updater checks for and installs new releases (nil: no update API).
 	Updater *updater.Updater
+	// OSUpdate updates the operating system (nil: not available).
+	OSUpdate OSUpdate
 }
 
 func NewAdmin(cfg AdminConfig) *AdminServer {
@@ -220,6 +223,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		commit:         cfg.Commit,
 		configPath:     cfg.ConfigPath,
 		updater:        cfg.Updater,
+		osUpdate:       cfg.OSUpdate,
 	}
 	if cfg.BackupDir != "" {
 		a.backups = backup.NewScheduler(cfg.BackupDir, a.makeBackup)
@@ -282,6 +286,8 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/update", s.handleUpdate)
 	mux.HandleFunc("/api/update/check", s.handleUpdateCheck)
 	mux.HandleFunc("/api/update/apply", s.handleUpdateApply)
+	mux.HandleFunc("/api/osupdate", s.handleOSUpdate)
+	mux.HandleFunc("/api/osupdate/", s.handleOSUpdateAction)
 	mux.HandleFunc("/api/backup", s.handleBackup)
 	mux.HandleFunc("/api/backup/restore", s.handleBackupRestore)
 	mux.HandleFunc("/api/backup/auto", s.handleBackupAuto)
@@ -969,6 +975,7 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Persist  *persistInfo     `json:"persist,omitempty"`
 		Image    *imageVerifyInfo `json:"image,omitempty"`
 		Update   *updater.State   `json:"update,omitempty"`
+		OSUpdate *osUpdateBrief   `json:"os_update,omitempty"`
 		Deadman  map[string]any   `json:"deadman,omitempty"`
 		Paranoid *paranoid.Status `json:"paranoid,omitempty"`
 		Panic    bool             `json:"panic,omitempty"`
@@ -1015,6 +1022,7 @@ func (s *AdminServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 			st.Update = &us
 		}
 	}
+	st.OSUpdate = s.osUpdateBrief()
 	for _, u := range s.liveUplinks() {
 		ur, ui, uo, ua := u.Metrics().Snapshot()
 		heals := 0
