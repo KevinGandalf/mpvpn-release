@@ -280,7 +280,8 @@ func main() {
 	}
 
 	if *doSetup || setup.NeedFirstRun(*cfgPath) {
-		if err := setup.Run(setup.Options{Addr: *setupAddr, OutPath: *cfgPath, Reconfigure: *reconfigure}); err != nil {
+		if err := setup.Run(setup.Options{Addr: *setupAddr, OutPath: *cfgPath, Reconfigure: *reconfigure,
+			AdminListen: os.Getenv("MPVPN_SETUP_ADMIN_LISTEN"), DNSLocal: os.Getenv("MPVPN_SETUP_DNS_LOCAL")}); err != nil {
 			slog.Error("setup", "error", err)
 			os.Exit(1)
 		}

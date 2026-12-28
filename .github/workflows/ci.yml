@@ -103,3 +103,23 @@ jobs:
             /usr/local/bin/mpvpn-pro -version
           ' 2>&1 | tee install.log
           grep -q "no OpenRC or systemd found" install.log   # containers have no running init
+
+  # The OpenWrt package between a LAN client and a test "internet": install,
+  # wizard, tunnels, DNS, kill switch, reboot, upgrade, removal
+  # (docs/openwrt.md).
+  openwrt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["25.12.6", "24.10.6"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: package test on OpenWrt ${{ matrix.release }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q wireguard-tools
+          sudo env "PATH=$PATH" "GOTOOLCHAIN=$(go env GOTOOLCHAIN)" tests/openwrt-e2e.sh ${{ matrix.release }}

@@ -1,0 +1,198 @@
+#!/bin/sh
+# Connects MPVPN with the OpenWrt configuration and takes it back.
+#
+#   mpvpn-openwrt apply     firewall zone, dnsmasq upstream, no IPv6 for clients
+#   mpvpn-openwrt revert    previous settings, kill switch and routes removed
+#   mpvpn-openwrt status    what is connected
+#
+# The previous values are kept in /etc/mpvpn/openwrt (a UCI file).
+
+. /lib/functions.sh
+
+STATE=/etc/mpvpn
+TUN=mpvpn0
+
+state() { uci -q -c "$STATE" "$@"; }
+
+# save CONFIG.SECTION.OPTION – remember the value (or that there was none)
+save() {
+	local key val
+	key=$(echo "$1" | tr -c 'A-Za-z0-9\n' '_')
+	state get "openwrt.$key" >/dev/null && return
+	state set "openwrt.$key=saved"
+	state set "openwrt.$key.path=$1"
+	val=$(uci -q get "$1") && state set "openwrt.$key.value=$val"
+}
+
+restore_one() {
+	local path value
+	config_get path "$1" path
+	config_get value "$1" value
+	uci -q get "${path%.*}" >/dev/null || return # section is gone
+	if [ -n "$value" ]; then uci set "$path=$value"; else uci -q delete "$path"; fi
+}
+
+# put CONFIG.SECTION.OPTION VALUE
+put() {
+	[ "$(uci -q get "$1")" = "$2" ] && return
+	save "$1"
+	uci set "$1=$2"
+}
+
+lan_name() { uci -q get mpvpn.main.lan || echo lan; }
+
+# firewall zone that contains a network
+zone_of() {
+	local net=$1 found=""
+	_zone() {
+		local name networks n
+		config_get name "$1" name
+		config_get networks "$1" network
+		for n in $networks; do [ "$n" = "$net" ] && found=$name; done
+	}
+	config_load firewall
+	config_foreach _zone zone
+	echo "$found"
+}
+
+apply_firewall() {
+	local zone
+	zone=$(zone_of "$(lan_name)")
+	[ -n "$zone" ] || { echo "mpvpn-openwrt: network $(lan_name) is in no firewall zone" >&2; return 1; }
+	uci batch <<-EOF
+		set firewall.mpvpn=zone
+		set firewall.mpvpn.name='mpvpn'
+		set firewall.mpvpn.input='REJECT'
+		set firewall.mpvpn.output='ACCEPT'
+		set firewall.mpvpn.forward='REJECT'
+		set firewall.mpvpn.mtu_fix='1'
+		set firewall.mpvpn.device='$TUN'
+		set firewall.mpvpn_lan=forwarding
+		set firewall.mpvpn_lan.src='$zone'
+		set firewall.mpvpn_lan.dest='mpvpn'
+	EOF
+}
+
+# dnsmasq keeps serving the LAN and asks MPVPN only. Servers for single
+# domains (/name/address) stay; general ones would bypass the domain rules.
+apply_dns() {
+	local port s keep=""
+	port=$(uci -q get mpvpn.main.dns_port || echo 5453)
+	uci -q get dhcp.@dnsmasq[0] >/dev/null || return 0
+	if [ -z "$(state get openwrt.servers)" ]; then
+		state set openwrt.servers=servers
+		for s in $(uci -q get dhcp.@dnsmasq[0].server); do state add_list "openwrt.servers.server=$s"; done
+	fi
+	for s in $(uci -q get dhcp.@dnsmasq[0].server); do
+		case "$s" in /*) keep="$keep $s" ;; esac
+	done
+	keep="$keep 127.0.0.1#$port"
+	if [ "$(uci -q get dhcp.@dnsmasq[0].server)" != "${keep# }" ]; then
+		uci -q delete dhcp.@dnsmasq[0].server
+		for s in $keep; do uci add_list "dhcp.@dnsmasq[0].server=$s"; done
+	fi
+	put dhcp.@dnsmasq[0].noresolv 1
+}
+
+# MPVPN is IPv4 only and switches IPv6 off on the router. Clients must not
+# get IPv6 addresses either, or they wait for connections that never work.
+apply_ipv6() {
+	_dhcp() {
+		local o
+		for o in ra dhcpv6 ndp; do
+			case "$(uci -q get "dhcp.$1.$o")" in '' | disabled) ;; *) put "dhcp.$1.$o" disabled ;; esac
+		done
+	}
+	config_load dhcp
+	config_foreach _dhcp dhcp
+	_iface() {
+		local proto
+		config_get proto "$1" proto
+		[ "$proto" = dhcpv6 ] && put "network.$1.auto" 0
+	}
+	config_load network
+	config_foreach _iface interface
+}
+
+# remember the settings, so services restart only when something changes
+begin() {
+	local c
+	for c in network firewall dhcp; do eval "sum_$c=\$(uci export $c | md5sum)"; done
+}
+
+# commit CONFIG and run the command if something changed
+commit() {
+	eval "[ \"\$sum_$1\" != \"\$(uci export $1 | md5sum)\" ]" || {
+		uci revert "$1"
+		return 0
+	}
+	uci commit "$1"
+	shift
+	"$@"
+}
+
+commit_all() {
+	commit network ubus call network reload
+	commit firewall /etc/init.d/firewall reload
+	commit dhcp reload_dhcp
+}
+
+reload_dhcp() {
+	/etc/init.d/dnsmasq restart
+	[ ! -x /etc/init.d/odhcpd ] || /etc/init.d/odhcpd restart
+}
+
+apply() {
+	umask 077
+	mkdir -p "$STATE"
+	touch "$STATE/openwrt"
+	begin
+	apply_firewall && apply_dns && apply_ipv6
+	state commit openwrt
+	commit_all
+}
+
+revert() {
+	local t s p
+	begin
+	# kill switch, routes and rules, so the router is online again without MPVPN
+	if ! pidof mpvpn-pro >/dev/null; then
+		for t in $(nft list tables | awk '$3 ~ /^mpvpn/ { print $2 "/" $3 }'); do
+			nft delete table "${t%/*}" "${t#*/}"
+		done
+		for p in 32762 32763 32764 32765; do
+			while ip rule del priority "$p" 2>/dev/null; do :; done
+		done
+		ip route flush table 23900 2>/dev/null
+		for p in /proc/sys/net/ipv6/conf/*/disable_ipv6; do
+			[ ! -e "$p" ] || echo 0 >"$p"
+		done
+		rm -f "$STATE/firewall.nft"
+	else
+		echo "mpvpn-openwrt: MPVPN is running, its kill switch stays; stop it first: service mpvpn stop" >&2
+	fi
+	uci -q delete firewall.mpvpn
+	uci -q delete firewall.mpvpn_lan
+	if [ -f "$STATE/openwrt" ]; then
+		if [ -n "$(state get openwrt.servers)" ]; then
+			uci -q delete dhcp.@dnsmasq[0].server
+			for s in $(state get openwrt.servers.server); do uci add_list "dhcp.@dnsmasq[0].server=$s"; done
+		fi
+		UCI_CONFIG_DIR=$STATE config_load openwrt
+		config_foreach restore_one saved
+		rm -f "$STATE/openwrt"
+	fi
+	commit_all
+}
+
+status() {
+	uci -q get firewall.mpvpn >/dev/null && echo "firewall: zone mpvpn ($TUN), forwarding from $(uci -q get firewall.mpvpn_lan.src)" || echo "firewall: not connected"
+	echo "dnsmasq upstream: $(uci -q get dhcp.@dnsmasq[0].server || echo "from the WAN")"
+	nft list table inet mpvpn >/dev/null 2>&1 && echo "kill switch: loaded" || echo "kill switch: not loaded"
+	pidof mpvpn-pro >/dev/null && echo "mpvpn: running" || echo "mpvpn: not running"
+}
+
+case "$1" in
+apply | revert | status) "$1" ;;
+*) sed -n '2,8p' "$0"; exit 2 ;;
+esac

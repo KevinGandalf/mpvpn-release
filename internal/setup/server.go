@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
+
 	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 	"log/slog"
 	"net"
@@ -29,12 +31,32 @@ type Options struct {
 	Addr        string
 	OutPath     string
 	Reconfigure bool
+	// AdminListen and DNSLocal replace the wizard's defaults (":8443",
+	// "127.0.0.1:53") on hosts where those ports are taken, e.g. OpenWrt with
+	// dnsmasq on port 53.
+	AdminListen string
+	DNSLocal    string
+}
+
+const (
+	defaultAdminListen = ":8443"
+	defaultDNSLocal    = "127.0.0.1:53"
+)
+
+func (o *Options) defaults() {
+	if o.AdminListen == "" {
+		o.AdminListen = defaultAdminListen
+	}
+	if o.DNSLocal == "" {
+		o.DNSLocal = defaultDNSLocal
+	}
 }
 
 func Run(opt Options) error {
 	if opt.OutPath == "" {
 		opt.OutPath = "/etc/mpvpn/config.vault"
 	}
+	opt.defaults()
 	out := config.VaultPath(opt.OutPath)
 	if !opt.Reconfigure && !NeedFirstRun(opt.OutPath) {
 		return fmt.Errorf("setup already completed (%s) – refuse to run again (use -reconfigure)", doneFile(opt.OutPath))
@@ -83,6 +105,7 @@ func Run(opt Options) error {
 			"{{PIN}}", pin,
 			"{{PASSWORD}}", suggested,
 			"{{ADMIN_PASSWORD}}", suggestedAdmin,
+			"{{DNS_LOCAL}}", html.EscapeString(opt.DNSLocal),
 		).Replace(pageHTML)
 		fmt.Fprint(w, page)
 	})
@@ -141,6 +164,7 @@ func Run(opt Options) error {
 			jsonErr(w, err.Error(), 400)
 			return
 		}
+		cfg.Admin.Listen = opt.AdminListen
 		if err := config.SaveVault(cfg, out, password); err != nil {
 			jsonErr(w, err.Error(), 400)
 			return
@@ -259,7 +283,7 @@ func (f form) toConfig() (*config.Config, string, error) {
 		DNS:         config.DNSConfig{Local: f.DNSLocal, TunnelDNS: f.DNSTunnel},
 		Admin: config.AdminConfig{
 			Enabled:      true,
-			Listen:       ":8443",
+			Listen:       defaultAdminListen,
 			TLS:          true,
 			PasswordHash: adminHash,
 		},

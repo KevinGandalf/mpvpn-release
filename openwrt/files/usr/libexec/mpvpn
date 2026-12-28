@@ -1,0 +1,60 @@
+#!/bin/sh
+# Launcher of the procd service (its name is the tag in logread): prepares the system, then becomes mpvpn-pro.
+
+. /lib/functions.sh
+. /lib/functions/network.sh
+
+STATE=/etc/mpvpn
+VAULT=$STATE/config.vault
+
+fail() {
+	echo "$*" >&2
+	exit 1
+}
+
+port_used() {
+	netstat -ltn 2>/dev/null | awk '{ print $4 }' | grep -q ":$1\$"
+}
+
+config_load mpvpn
+config_get lan main lan lan
+config_get dns_port main dns_port 5453
+config_get mem main memory_limit auto
+config_get_bool integrate main integrate 1
+
+ip -V 2>/dev/null | grep -q iproute2 || fail "BusyBox ip found, the package ip-full is missing"
+command -v nft >/dev/null || fail "nft not found (package nftables)"
+[ -c /dev/net/tun ] || modprobe tun 2>/dev/null
+[ -c /dev/net/tun ] || fail "/dev/net/tun missing (package kmod-tun)"
+
+# /var is a RAM disk on OpenWrt: database, certificates and Tailscale state
+# have to live on the flash.
+umask 077
+mkdir -p "$STATE/data" "$STATE/tailscale" /var/lib
+ln -sfn "$STATE/data" /var/lib/mpvpn
+ln -sfn "$STATE/tailscale" /var/lib/mpvpn-tailscale
+
+if [ "$mem" = auto ]; then
+	mem=$(awk '/^MemTotal:/ { print int($2 / 2048) }' /proc/meminfo)
+fi
+case "$mem" in
+'' | 0 | *[!0-9]*) ;;
+*) export GOMEMLIMIT="${mem}MiB" ;;
+esac
+
+# Locking all memory keeps keys out of the swap, but takes far more RAM.
+[ "$(wc -l </proc/swaps)" -gt 1 ] || export MPVPN_MLOCK=0
+
+if [ ! -s "$VAULT" ]; then
+	network_get_ipaddr addr "$lan"
+	[ -n "$addr" ] || fail "network '$lan' has no IPv4 address yet"
+	# 8443 is LuCI's HTTPS port on GL.iNet firmware
+	admin=8443
+	while port_used "$admin"; do admin=$((admin + 1)); done
+	export MPVPN_SETUP_ADMIN_LISTEN=":$admin"
+	export MPVPN_SETUP_DNS_LOCAL="127.0.0.1:$dns_port"
+	exec /usr/bin/mpvpn-pro -config "$VAULT" -setup-addr "$addr:9090"
+fi
+
+[ "$integrate" = 1 ] && /usr/sbin/mpvpn-openwrt apply
+exec /usr/bin/mpvpn-pro -config "$VAULT"

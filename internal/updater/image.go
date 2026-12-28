@@ -40,10 +40,19 @@ func (u *Updater) detectMode() {
 	mode, target, note := ModeBinary, u.exe, ""
 	if kv := readKV(u.verify); kv != nil {
 		mode, target, note = u.imageTarget(kv)
+	} else if fileExists(u.packaged) {
+		// The binary belongs to a package: replacing it behind the package
+		// manager's back would be undone or mixed up by the next upgrade.
+		mode, target, note = ModeManual, "", "installed as an OpenWrt package – install the new mpvpn package"
 	} else if dir := filepath.Dir(u.exe); !writableDir(dir) {
 		mode, note = ModeManual, dir+" is not writable"
 	}
 	u.set(func(s *State) { s.Mode, s.Target, s.Note = mode, target, note })
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return p != "" && err == nil
 }
 
 func writableDir(dir string) bool {

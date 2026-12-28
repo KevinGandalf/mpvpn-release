@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# Loads MPVPN's kill switch before the network comes up, so no traffic leaves
+# outside the tunnels before MPVPN runs. Counterpart of
+# deploy/mpvpn-firewall.initd.
+
+START=18
+
+RULES=/etc/mpvpn/firewall.nft
+
+start() {
+	[ "$(uci -q get mpvpn.main.enabled)" = 1 ] || return 0
+	[ -f "$RULES" ] || return 0 # written on the first MPVPN start
+	nft -f "$RULES" || logger -t mpvpn -p daemon.err "kill switch not loaded at boot"
+}
+
+stop() {
+	# The rules stay loaded on purpose; "mpvpn-openwrt revert" removes them.
+	return 0
+}

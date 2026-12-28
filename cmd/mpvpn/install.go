@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/KevinGandalf/mpvpn-Full/deploy"
+	"github.com/KevinGandalf/mpvpn-Full/internal/hostcfg"
 )
 
 // runInstall sets this box up with nothing but the downloaded binary:
@@ -16,6 +17,10 @@ import (
 func runInstall() int {
 	if os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, "-install: run as root (sudo / doas)")
+		return 1
+	}
+	if hostcfg.IsOpenWrt() {
+		fmt.Fprintln(os.Stderr, "-install: on OpenWrt install the mpvpn package instead (docs/openwrt.md)")
 		return 1
 	}
 	self, err := os.Executable()

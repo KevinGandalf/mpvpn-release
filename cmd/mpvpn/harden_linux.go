@@ -4,6 +4,7 @@ package main
 
 import (
 	"log/slog"
+	"os"
 
 	"golang.org/x/sys/unix"
 )
@@ -33,6 +34,13 @@ func hardenProcess() {
 		slog.Warn("harden: could not disable core dumps (RLIMIT_CORE)", "error", err)
 	} else {
 		slog.Info("harden: core dumps disabled (RLIMIT_CORE=0)")
+	}
+
+	// Without swap nothing can be written out, and locked pages cost RAM that
+	// small routers do not have (openwrt/files/usr/libexec/mpvpn).
+	if os.Getenv("MPVPN_MLOCK") == "0" {
+		slog.Info("harden: memory not locked (MPVPN_MLOCK=0, no swap on this host)")
+		return
 	}
 
 	// Lock memory so secrets cannot be swapped out. Best effort: without

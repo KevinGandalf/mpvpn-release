@@ -93,6 +93,7 @@ type Updater struct {
 	exe      string
 	verify   string // RAM-disk image check result (/run/mpvpn/image-verify)
 	sysBlock string
+	packaged string // exists when a distribution package owns the binary
 	tmpDir   string
 	client   *http.Client
 	applying sync.Mutex
@@ -105,7 +106,7 @@ func New(current string, cfg Config) *Updater {
 	if p, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = p
 	}
-	u := &Updater{cfg: cfg, exe: exe, verify: "/run/mpvpn/image-verify", sysBlock: "/sys/class/block",
+	u := &Updater{cfg: cfg, exe: exe, verify: "/run/mpvpn/image-verify", sysBlock: "/sys/class/block", packaged: "/usr/lib/mpvpn/packaged",
 		tmpDir: os.TempDir(), client: &http.Client{}, wake: make(chan struct{}, 1), HintFile: "/run/mpvpn-update"}
 	u.st = State{Current: current, Enabled: cfg.Check, Auto: cfg.Auto, RolledBack: LastRollback(exe)}
 	u.detectMode()

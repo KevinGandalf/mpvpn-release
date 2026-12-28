@@ -23,6 +23,7 @@ MPVPN ist ein statisches Programm (`mpvpn-pro`, ohne C-Bibliotheken): **dasselbe
 | Ubuntu 24.04 LTS | systemd | **unterstützt** (Live-Test 18/18) | `iproute2`, `nftables` (apt) | Anpassungen 1+2 (systemd-resolved), automatisch; Fingerprint: nur MAC + TTL |
 | AlmaLinux 10 | systemd | **unterstützt** (Live-Test 18/18, SELinux enforcing, firewalld) | `iproute`, `nftables` (dnf) | firewalld: Ports werden geöffnet (`MPVPN_FIREWALLD=no` aus); SELinux enforcing: Labels gesetzt; Anpassung 3 (sudo-Pfad), automatisch; Fingerprint: nur MAC + TTL |
 | Rocky Linux 9 | systemd | CI | `iproute`, `nftables` (dnf) | wie Alma |
+| OpenWrt 25.12, 24.10 | procd | CI (Container mit echter OpenWrt-Umgebung, keine Hardware) | eigenes Paket statt `install.sh` | [openwrt.md](openwrt.md); GL.iNet nur mit Firmware ab OpenWrt 24.10 |
 | openSUSE, Arch, andere | systemd | best effort | zypper bzw. von Hand | – |
 
 Architektur: `linux/amd64` (Releases). `linux/arm64` baut (`build/release.sh`), ist aber nicht getestet.

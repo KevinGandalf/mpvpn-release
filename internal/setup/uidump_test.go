@@ -15,7 +15,7 @@ func TestUIDump(t *testing.T) {
 	if dir == "" {
 		t.Skip("MPVPN_UI_DUMP not set")
 	}
-	p := strings.NewReplacer("{{PIN}}", "TESTPIN", "{{PASSWORD}}", "pw-pw-pw-pw", "{{ADMIN_PASSWORD}}", "apw-apw-apw").Replace(pageHTML)
+	p := strings.NewReplacer("{{PIN}}", "TESTPIN", "{{PASSWORD}}", "pw-pw-pw-pw", "{{ADMIN_PASSWORD}}", "apw-apw-apw", "{{DNS_LOCAL}}", defaultDNSLocal).Replace(pageHTML)
 	if err := os.WriteFile(filepath.Join(dir, "wizard.html"), []byte(p), 0o644); err != nil {
 		t.Fatal(err)
 	}

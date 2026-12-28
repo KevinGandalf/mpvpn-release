@@ -149,7 +149,7 @@ ul.chk small{color:#cbd5e1}
   <h2>DNS</h2>
   <p class="muted" id="t-dnsp" style="font-size:.9rem"></p>
   <div class="row">
-    <div><label id="t-dnslocal"></label><input id="dns_local" value="127.0.0.1:53"></div>
+    <div><label id="t-dnslocal"></label><input id="dns_local" value="{{DNS_LOCAL}}"></div>
     <div><label>Tunnel</label><input id="dns_tunnel" value="1.1.1.1:53"></div>
   </div>
 </div>

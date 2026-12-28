@@ -1,0 +1,13 @@
+
+config mpvpn 'main'
+	# 1 = start MPVPN; the first start runs the setup wizard (see logread)
+	option enabled '0'
+	# 1 = connect MPVPN with the OpenWrt firewall and dnsmasq and stop
+	# handing out IPv6 (undo: mpvpn-openwrt revert)
+	option integrate '1'
+	# OpenWrt network whose devices use the tunnels; the wizard listens there
+	option lan 'lan'
+	# port of MPVPN's own resolver on 127.0.0.1, asked by dnsmasq
+	option dns_port '5453'
+	# memory for the Go runtime in MiB; auto = half of the RAM
+	option memory_limit 'auto'
