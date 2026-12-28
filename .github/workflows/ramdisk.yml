@@ -36,9 +36,10 @@ concurrency:
 
 jobs:
   # Daily: does the published image still hold the newest Alpine release and
-  # packages? Only in the public repository, where the boxes get it from.
+  # packages? Everything here runs by itself only in the public repository,
+  # where the boxes get the images from; elsewhere by hand.
   check:
-    if: github.event.schedule != '41 4 * * 0,2-6' || endsWith(github.repository, '/mpvpn-release')
+    if: github.event_name == 'workflow_dispatch' || endsWith(github.repository, '/mpvpn-release')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

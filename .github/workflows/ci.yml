@@ -1,4 +1,6 @@
-# Unit tests, vet and the admin UI checks on every push and pull request.
+# Unit tests, vet and the admin UI checks on every pull request. On a push to
+# main only in the public repository: there the runs are free, in the private
+# ones they would repeat the pull request's checks and use up the minutes.
 name: ci
 
 on:
@@ -12,6 +14,7 @@ permissions:
 
 jobs:
   test:
+    if: github.event_name != 'push' || endsWith(github.repository, '/mpvpn-release')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,6 +45,7 @@ jobs:
   # Supply chain: module checksums, known vulnerabilities, reproducible build,
   # SBOM (docs/supply-chain.md).
   supply-chain:
+    if: github.event_name != 'push' || endsWith(github.repository, '/mpvpn-release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -78,6 +82,7 @@ jobs:
   # IPv6 sysctl file, binary starts; the service part needs a real init and is
   # covered by the live tests on test VMs, see docs/support-matrix.md).
   distro-install:
+    if: github.event_name != 'push' || endsWith(github.repository, '/mpvpn-release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -108,6 +113,7 @@ jobs:
   # wizard, tunnels, DNS, kill switch, reboot, upgrade, removal
   # (docs/openwrt.md).
   openwrt:
+    if: github.event_name != 'push' || endsWith(github.repository, '/mpvpn-release')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

@@ -27,7 +27,7 @@ scripts/export.sh check /tmp/rel
 
 ## Release bauen
 
-Automatisch: Jeder Push auf `main` mit Code-Änderungen startet den Workflow `ramdisk-images`. Er baut Image und Binary, testet alle Boot-Wege unter QEMU/KVM und veröffentlicht danach das Release `v<JJJJ.MM.TT.N>` mit Changelog. Die zehn neuesten Releases bleiben stehen.
+Automatisch: Jeder Push auf `main` von `mpvpn-release` mit Code-Änderungen startet den Workflow `ramdisk-images`. Er baut Image und Binary, testet alle Boot-Wege unter QEMU/KVM und veröffentlicht danach das Release `v<JJJJ.MM.TT.N>` mit Changelog. Die zehn neuesten Releases bleiben stehen. In den privaten Repos läuft er nur von Hand (`workflow_dispatch`), die Tests dort nur bei Pull Requests, weil private Läufe GitHub-Minuten kosten.
 
 Von Hand (z. B. ohne GitHub Actions):
 
