@@ -11,3 +11,6 @@ config mpvpn 'main'
 	option dns_port '5453'
 	# memory for the Go runtime in MiB; auto = half of the RAM
 	option memory_limit 'auto'
+	# 1 = after a firmware update install ip-full and kmod-tun again; this
+	# download uses the WAN directly, because the tunnels need them
+	option restore '1'

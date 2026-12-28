@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPVPN for OpenWrt</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}pre{overflow-x:auto;padding:1rem;background:#8882;border-radius:6px}:root{color-scheme:light dark}</style>
+</head>
+<body>
+<h1>MPVPN for OpenWrt</h1>
+<p>Signed package feed, version @VERSION@. Run these commands on the router as root (SSH).</p>
+<h2>OpenWrt 25.12</h2>
+<pre>B=BASEURL
+wget -O /etc/apk/keys/mpvpn.pem $B/mpvpn.pem
+echo "$B/25.12/$(cat /etc/apk/arch)/packages.adb" &gt;&gt; /etc/apk/repositories.d/customfeeds.list
+apk update &amp;&amp; apk add mpvpn</pre>
+<h2>OpenWrt 24.10</h2>
+<pre>B=BASEURL
+wget -O /tmp/mpvpn.pub $B/mpvpn.pub &amp;&amp; opkg-key add /tmp/mpvpn.pub
+. /etc/openwrt_release
+echo "src/gz mpvpn $B/24.10/$DISTRIB_ARCH" &gt;&gt; /etc/opkg/customfeeds.conf
+opkg update &amp;&amp; opkg install mpvpn</pre>
+<h2>Start</h2>
+<pre>uci set mpvpn.main.enabled=1 &amp;&amp; uci commit mpvpn
+service mpvpn start
+service mpvpn setup_info   # address and PIN of the setup wizard</pre>
+<script>const b=location.href.replace(/\/[^/]*$/,"");document.querySelectorAll("pre").forEach(p=>{p.textContent=p.textContent.replace("BASEURL",b)})</script>
+</body>
+</html>

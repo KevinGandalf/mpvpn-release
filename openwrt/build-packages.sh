@@ -35,6 +35,9 @@ scripts() { # DIR – maintainer scripts, the same as OpenWrt's own packages
 		[ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
 		. "${IPKG_INSTROOT}/lib/functions.sh"
 		export root="${IPKG_INSTROOT}" pkgname="mpvpn"
+		# kept over a firmware update (keep.d), so apk takes it for a changed file
+		new="$root/etc/init.d/mpvpn-firewall.apk-new"
+		[ ! -f "$new" ] || mv "$new" "${new%.apk-new}"
 		default_postinst
 	EOF
 	cat >"$1/prerm" <<-'EOF'
@@ -71,6 +74,13 @@ for arch; do
 	install -Dm755 "$bin" "$d/root/usr/bin/mpvpn-pro"
 	chmod 600 "$d/root/etc/config/mpvpn"
 	find "$d/root" -type d -exec chmod 755 {} +
+	# A firmware update keeps the whole program, not only its data, so MPVPN
+	# comes back by itself (usr/libexec/mpvpn-restore).
+	{
+		printf '%s\n' /etc/mpvpn/ /lib/upgrade/keep.d/mpvpn /etc/apk/keys/mpvpn.pem
+		(cd "$d/root" && find . -type f | sed 's/^\.//' | sort)
+		printf '/etc/rc.d/%s\n' S18mpvpn-firewall S95mpvpn K10mpvpn
+	} >"$WORK/keep" && mkdir -p "$d/root/lib/upgrade/keep.d" && mv "$WORK/keep" "$d/root/lib/upgrade/keep.d/mpvpn"
 	scripts "$d/scripts"
 	size=$(du -sb "$d/root" | cut -f1)
 

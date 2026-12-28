@@ -4,6 +4,7 @@
 #   mpvpn-openwrt apply     firewall zone, dnsmasq upstream, no IPv6 for clients
 #   mpvpn-openwrt revert    previous settings, kill switch and routes removed
 #   mpvpn-openwrt status    what is connected
+#   mpvpn-openwrt sync      apply, unless integrate is 0 (called by MPVPN)
 #
 # The previous values are kept in /etc/mpvpn/openwrt (a UCI file).
 
@@ -71,6 +72,74 @@ apply_firewall() {
 		set firewall.mpvpn_lan.src='$zone'
 		set firewall.mpvpn_lan.dest='mpvpn'
 	EOF
+	apply_own "$zone"
+	apply_ports
+}
+
+# Ports of MPVPN's own servers for access from the internet (WireGuard,
+# HTTP/3). MPVPN writes the list and calls "sync" when it changes.
+apply_ports() {
+	local zone proto ports
+	zone=$(zone_of wan)
+	for proto in udp tcp; do
+		uci -q delete "firewall.mpvpn_in_$proto"
+		ports=$(awk -v p="$proto" '$1 == p { printf "%s%s", s, $2; s = " " }' "$STATE/openwrt-ports" 2>/dev/null)
+		[ -n "$ports" ] && [ -n "$zone" ] || continue
+		uci batch <<-EOF
+			set firewall.mpvpn_in_$proto=rule
+			set firewall.mpvpn_in_$proto.name='MPVPN remote access ($proto)'
+			set firewall.mpvpn_in_$proto.src='$zone'
+			set firewall.mpvpn_in_$proto.family='ipv4'
+			set firewall.mpvpn_in_$proto.proto='$proto'
+			set firewall.mpvpn_in_$proto.dest_port='$ports'
+			set firewall.mpvpn_in_$proto.target='ACCEPT'
+		EOF
+	done
+}
+
+# VLANs and WireGuard for remote access: interfaces that MPVPN creates and
+# filters itself (isolation, admin VLAN), so fw4 lets them through. Their DNS
+# goes into the tunnel interface, where MPVPN answers it with the uplinks and
+# rules of that VLAN; dnsmasq would mix it with the LAN's.
+apply_own() {
+	local zone=$1 devs="" d
+	for d in mpvpn-rw mpvpn-mgmt $(cat "$STATE/vlans.state" 2>/dev/null); do
+		[ -e "/sys/class/net/$d" ] && devs="$devs $d"
+	done
+	uci -q delete firewall.mpvpn_own
+	uci -q delete firewall.mpvpn_own_vpn
+	uci -q delete firewall.mpvpn_own_lan
+	uci -q delete firewall.mpvpn_lan_own
+	uci -q delete firewall.mpvpn_own_dns
+	[ -n "$devs" ] || return 0
+	uci batch <<-EOF
+		set firewall.mpvpn_own=zone
+		set firewall.mpvpn_own.name='mpvpn_own'
+		set firewall.mpvpn_own.input='ACCEPT'
+		set firewall.mpvpn_own.output='ACCEPT'
+		set firewall.mpvpn_own.forward='ACCEPT'
+		set firewall.mpvpn_own.mtu_fix='1'
+		set firewall.mpvpn_own_vpn=forwarding
+		set firewall.mpvpn_own_vpn.src='mpvpn_own'
+		set firewall.mpvpn_own_vpn.dest='mpvpn'
+		set firewall.mpvpn_own_lan=forwarding
+		set firewall.mpvpn_own_lan.src='mpvpn_own'
+		set firewall.mpvpn_own_lan.dest='$zone'
+		set firewall.mpvpn_lan_own=forwarding
+		set firewall.mpvpn_lan_own.src='$zone'
+		set firewall.mpvpn_lan_own.dest='mpvpn_own'
+		set firewall.mpvpn_own_dns=redirect
+		set firewall.mpvpn_own_dns.name='mpvpn_own DNS'
+		set firewall.mpvpn_own_dns.src='mpvpn_own'
+		set firewall.mpvpn_own_dns.proto='tcp udp'
+		set firewall.mpvpn_own_dns.src_dport='53'
+		set firewall.mpvpn_own_dns.dest='mpvpn'
+		set firewall.mpvpn_own_dns.dest_ip='1.1.1.1'
+		set firewall.mpvpn_own_dns.dest_port='53'
+		set firewall.mpvpn_own_dns.target='DNAT'
+		set firewall.mpvpn_own_dns.reflection='0'
+	EOF
+	for d in $devs; do uci add_list "firewall.mpvpn_own.device=$d"; done
 }
 
 # dnsmasq keeps serving the LAN and asks MPVPN only. Servers for single
@@ -172,7 +241,7 @@ revert() {
 		echo "mpvpn-openwrt: MPVPN is running, its kill switch stays; stop it first: service mpvpn stop" >&2
 	fi
 	uci -q delete firewall.mpvpn
-	uci -q delete firewall.mpvpn_lan
+	for s in mpvpn_lan mpvpn_own mpvpn_own_vpn mpvpn_own_lan mpvpn_lan_own mpvpn_own_dns mpvpn_in_udp mpvpn_in_tcp; do uci -q delete "firewall.$s"; done
 	if [ -f "$STATE/openwrt" ]; then
 		if [ -n "$(state get openwrt.servers)" ]; then
 			uci -q delete dhcp.@dnsmasq[0].server
@@ -192,7 +261,19 @@ status() {
 	pidof mpvpn-pro >/dev/null && echo "mpvpn: running" || echo "mpvpn: not running"
 }
 
+# called while MPVPN runs: interfaces or ports changed
+sync() {
+	[ "$(uci -q get mpvpn.main.integrate)" = 0 ] || apply
+}
+
 case "$1" in
-apply | revert | status) "$1" ;;
-*) sed -n '2,8p' "$0"; exit 2 ;;
+apply | revert | sync)
+	# One at a time: MPVPN, the hotplug script and the service call this
+	# whenever something changes, and uci's staging area is shared.
+	exec 9>/var/lock/mpvpn-openwrt.lock
+	flock 9
+	"$1"
+	;;
+status) status ;;
+*) sed -n '2,9p' "$0"; exit 2 ;;
 esac

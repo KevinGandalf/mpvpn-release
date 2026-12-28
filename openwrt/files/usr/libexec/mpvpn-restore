@@ -1,0 +1,58 @@
+#!/bin/sh
+# A firmware update removes every package. MPVPN's own files stay
+# (lib/upgrade/keep.d/mpvpn), but ip-full and kmod-tun belong to the firmware:
+# this installs the ones of the new firmware from OpenWrt's package feeds.
+# The launcher calls it when they are missing; procd repeats it until it works.
+#
+# The tunnels are still down, so this one download uses the WAN directly. Only
+# the router's own requests get through: devices in the LAN stay blocked by
+# the kill switch, their DNS queries too (dnsmasq runs as another user).
+# Off with: uci set mpvpn.main.restore=0
+
+. /lib/functions/network.sh
+
+TABLE="inet mpvpn_restore"
+RESOLV=/tmp/resolv.conf
+
+[ "$(uci -q get mpvpn.main.restore)" != 0 ] || { echo "ip-full or kmod-tun missing, restore is off"; exit 1; }
+
+network_find_wan wan
+network_get_dnsserver dns "$wan"
+servers=
+for s in $dns; do
+	case "$s" in *:*) ;; *) servers="$servers${servers:+, }$s" ;; esac
+done
+[ -n "$servers" ] || { echo "firmware update: waiting for the internet connection"; exit 1; }
+
+done_() {
+	nft delete table $TABLE 2>/dev/null
+	[ ! -f "$RESOLV.mpvpn" ] || mv "$RESOLV.mpvpn" "$RESOLV"
+}
+trap done_ EXIT
+trap 'exit 1' INT TERM
+
+nft delete table $TABLE 2>/dev/null
+nft -f - <<-EOF || exit 1
+	table $TABLE {
+		chain output {
+			type route hook output priority mangle; policy accept;
+			meta skuid 0 ip daddr { $servers } meta l4proto { tcp, udp } th dport 53 meta mark set 0x6d7076
+			meta skuid 0 tcp dport { 80, 443 } meta mark set 0x6d7076
+		}
+	}
+EOF
+[ -f "$RESOLV.mpvpn" ] || cp "$RESOLV" "$RESOLV.mpvpn"
+for s in $dns; do echo "nameserver $s"; done >"$RESOLV"
+
+echo "firmware update: installing ip-full and kmod-tun for the new firmware"
+if command -v apk >/dev/null; then
+	apk update
+	apk add ip-full kmod-tun
+else
+	opkg update
+	opkg install ip-full kmod-tun
+fi >/tmp/mpvpn-restore.log 2>&1 || {
+	echo "firmware update: installation failed, trying again: $(grep -v '^WARNING' /tmp/mpvpn-restore.log | tail -n 1)"
+	exit 1
+}
+echo "firmware update: packages installed"

@@ -1,0 +1,6 @@
+# Interfaces that MPVPN creates while it runs (VLANs, WireGuard for remote
+# access) need a firewall zone, or fw4 rejects everything on them.
+[ "$ACTION" = add ] || [ "$ACTION" = remove ] || return 0
+case "${DEVICENAME:-$INTERFACE}" in
+mpvpn-rw | mpvpn-mgmt | *.[0-9]*) pidof mpvpn-pro >/dev/null && (sleep 2; /usr/sbin/mpvpn-openwrt sync) & ;;
+esac

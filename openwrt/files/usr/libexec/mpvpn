@@ -22,9 +22,13 @@ config_get dns_port main dns_port 5453
 config_get mem main memory_limit auto
 config_get_bool integrate main integrate 1
 
+[ -c /dev/net/tun ] || modprobe tun 2>/dev/null
+if [ -s "$VAULT" ] && { [ ! -c /dev/net/tun ] || ! ip -V 2>/dev/null | grep -q iproute2; }; then
+	/usr/libexec/mpvpn-restore || exit 1
+	modprobe tun 2>/dev/null
+fi
 ip -V 2>/dev/null | grep -q iproute2 || fail "BusyBox ip found, the package ip-full is missing"
 command -v nft >/dev/null || fail "nft not found (package nftables)"
-[ -c /dev/net/tun ] || modprobe tun 2>/dev/null
 [ -c /dev/net/tun ] || fail "/dev/net/tun missing (package kmod-tun)"
 
 # /var is a RAM disk on OpenWrt: database, certificates and Tailscale state

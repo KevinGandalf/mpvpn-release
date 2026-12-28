@@ -19,6 +19,15 @@ def web():
 def answer(c, a):
     try:
         req = c.recv(2048).decode(errors="replace")
+        if req.startswith("GET /feed/") and ".." not in req:  # package feed
+            with open("/w" + req.split()[1], "rb") as f:
+                data = f.read()
+            # OpenWrt's downloader insists on the length
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(data) + data)
+            c.shutdown(socket.SHUT_WR)
+            while c.recv(2048):  # until the router closes; a reset would cut the file
+                pass
+            return
         c.sendall(b"HTTP/1.0 200 OK\r\n\r\n")
         if req.startswith("GET /bulk"):
             block = bytes(65536)

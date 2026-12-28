@@ -1,0 +1,69 @@
+# Signed OpenWrt package feed on GitHub Pages (docs/openwrt.md): after each
+# published release the packages of that version, only in the public repository.
+#
+# Settings > Pages > Source must be "GitHub Actions". Secret
+# OPENWRT_FEED_KEY: the signing key (openwrt/build-feed.sh). Without it the
+# workflow does nothing.
+name: openwrt-feed
+
+on:
+  workflow_run:
+    workflows: [ramdisk-images]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openwrt-feed
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: endsWith(github.repository, '/mpvpn-release') && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      built: ${{ steps.feed.outputs.built }}
+    steps:
+      - name: latest release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.rel.outputs.tag }}
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: build and sign
+        id: feed
+        env:
+          OPENWRT_FEED_KEY: ${{ secrets.OPENWRT_FEED_KEY }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          if [ -z "$OPENWRT_FEED_KEY" ]; then
+            echo "::warning::secret OPENWRT_FEED_KEY not set – no OpenWrt feed"; exit 0; fi
+          openwrt/build-feed.sh "$TAG" site
+          echo "built=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.feed.outputs.built == 'yes'
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -367,7 +367,9 @@ func PanicLockdown(stateDir, tunName string) error {
 func applyFirewall(stateDir, tunName string, killSwitch bool) error {
 	fw.mu.Lock()
 	fw.applied, fw.stateDir, fw.tun, fw.kill = true, stateDir, tunName, killSwitch
+	guard := fw.guard
 	fw.mu.Unlock()
+	defer syncOpenWrt(stateDir, guard)
 	rules := FirewallRuleset(tunName, killSwitch)
 	if stateDir != "" {
 		if err := os.MkdirAll(stateDir, 0o700); err == nil {

@@ -2,6 +2,9 @@
 # Loads MPVPN's kill switch before the network comes up, so no traffic leaves
 # outside the tunnels before MPVPN runs. Counterpart of
 # deploy/mpvpn-firewall.initd.
+# A firmware update removes the package. This script and mpvpn-openwrt are kept
+# (lib/upgrade/keep.d/mpvpn), so the kill switch stays until MPVPN is installed
+# again or "mpvpn-openwrt revert" takes it away.
 
 START=18
 
