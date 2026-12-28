@@ -96,4 +96,4 @@ Im Leerlauf belegte MPVPN 97 MB (1 Tunnel) bis 114 MB (20 Tunnel), unter Last bi
 
 `tests/openwrt-e2e.sh 25.12.6` und `tests/openwrt-e2e.sh 24.10.6` (root, Docker): Client, Router und „Internet“ mit WireGuard-Server; Installation, Assistent, Tunnel, DNS-Leck, Kill-Switch bei Stopp, Absturz und Firewall-Neustart, Neustart, Paket-Update, Entfernen. Je 33 Prüfungen, am 28.12.2026 alle bestanden.
 
-Nicht abgedeckt: echte Hardware, Kernel-Module aus den OpenWrt-Paketquellen (im Test Platzhalter für `ip-full` und `kmod-tun`), IPv6 (fehlt im Testkernel), arm64 zur Laufzeit, `sysupgrade`, GL.iNet-Firmware.
+Nicht abgedeckt: echte Hardware, die Kernel-Module selbst (`kmod-tun` und `ip-full` werden aus den OpenWrt-Paketquellen installiert, der Kernel ist aber der des Testrechners), IPv6 (fehlt im Testkernel), arm64 zur Laufzeit, `sysupgrade`, GL.iNet-Firmware.

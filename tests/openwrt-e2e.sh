@@ -11,8 +11,8 @@
 # packages of the last run. MEASURE=1 only prints memory and CPU use with that
 # many uplinks; LIMIT=MiB sets memory_limit for it.
 # The kernel is the one of this machine: kernel modules, flash and Wi-Fi of a
-# router are not covered. ip-full and kmod-tun are replaced by stub packages
-# with this machine's iproute2, because the test runs without the internet.
+# router are not covered. ip-full, kmod-tun and their libraries come from
+# downloads.openwrt.org once (dist/openwrt/deps).
 set -u
 REL=${1:-25.12.6}
 UPLINKS=${UPLINKS:-2}
@@ -43,37 +43,31 @@ wait_for() { # SECONDS COMMAND…
 }
 TUNNEL=10.77.0 DIRECT=203.0.113.2
 
-# --- packages: two versions of mpvpn, stubs for ip-full and kmod-tun ----------
+# --- packages: two versions of mpvpn, its dependencies from OpenWrt -----------
 case "$REL" in 24.*) ext=ipk ;; *) ext=apk ;; esac
 docker build -q -t mpvpn-openwrt-peer tests/openwrt >/dev/null || exit 1
 if [ -z "${REUSE:-}" ] || [ ! -f "dist/openwrt/mpvpn_$V2-r1_x86_64.$ext" ]; then
 	openwrt/build-packages.sh $V1 x86_64 >/dev/null && openwrt/build-packages.sh $V2 x86_64 >/dev/null || exit 1
 fi
 cp dist/openwrt/mpvpn_{$V1,$V2}-r1_x86_64.$ext "$W/"
-lib="$W/stub/usr/lib/stubip"
-mkdir -p "$lib"
-ipbin=$(readlink -f "$(command -v ip)")
-cp "$ipbin" "$lib/ip"
-ldd "$ipbin" | grep -o '/[^ ]*' | xargs -I{} cp -L {} "$lib/"
-# shellcheck disable=SC2016
-printf '#!/bin/sh\nexec /usr/lib/stubip/ld-linux-x86-64.so.2 --library-path /usr/lib/stubip /usr/lib/stubip/ip "$@"\n' >"$W/ip"
-chmod 755 "$W/ip"
 if [ $ext = ipk ]; then
-	for p in ip-full kmod-tun; do
-		d="$W/$p"; mkdir -p "$d/c" "$d/r"
-		[ $p = kmod-tun ] || cp -a "$W/stub/usr" "$d/r/"
-		printf 'Package: %s\nVersion: 1\nArchitecture: x86_64\nDescription: stub\n' $p >"$d/c/control"
-		echo 2.0 >"$d/debian-binary"
-		tar -C "$d/r" -czf "$d/data.tar.gz" . && tar -C "$d/c" -czf "$d/control.tar.gz" . &&
-			tar -C "$d" -czf "$W/$p.ipk" ./debian-binary ./data.tar.gz ./control.tar.gz
-	done
 	INSTALL="opkg install" REMOVE="opkg remove mpvpn"
 else
-	docker run --rm --network none -v "$W:/w" alpine:3.25 sh -c '
-		apk mkpkg --info name:ip-full --info version:1 --info arch:x86_64 --files /w/stub --output /w/ip-full.apk &&
-		apk mkpkg --info name:kmod-tun --info version:1 --info arch:x86_64 --output /w/kmod-tun.apk' || exit 1
 	INSTALL="apk add --allow-untrusted --no-network" REMOVE="apk del --no-network mpvpn"
 fi
+deps="dist/openwrt/deps/$REL"
+fetch_deps() {
+	local base=https://downloads.openwrt.org/releases/$REL dir kmods pkg file
+	mkdir -p "$deps"
+	kmods=$(curl -fsS "$base/targets/x86/64/kmods/" | grep -oE 'href="[0-9][^"/]*' | cut -d'"' -f2 | head -n 1)
+	for pkg in base/ip-full base/libbpf1 base/libelf1 base/libmnl0 base/zlib base/libcap packages/libzstd kmod-tun; do
+		case $pkg in kmod-tun) dir=$base/targets/x86/64/kmods/$kmods ;; *) dir=$base/packages/x86_64/${pkg%/*} ;; esac
+		file=$(curl -fsS "$dir/" | grep -oE "href=\"${pkg##*/}[-_][0-9][^\"]*" | cut -d'"' -f2 | head -n 1)
+		curl -fsS -o "$deps/${pkg##*/}.$ext" "$dir/$file" || return 1
+	done
+}
+[ -f "$deps/kmod-tun.$ext" ] || fetch_deps || { echo "cannot load ip-full and kmod-tun from downloads.openwrt.org"; exit 1; }
+mkdir "$W/deps" && cp "$deps"/* "$W/deps/"
 
 # --- three machines: client -- router -- internet -----------------------------
 for n in "$C" "$I"; do docker run -d --name "$n" --network none --privileged -v "$ROOT/tests/openwrt:/t:ro" -v "$W:/w" mpvpn-openwrt-peer sleep infinity >/dev/null; done
@@ -127,7 +121,7 @@ settings >"$W/before"
 # --- install + wizard ---------------------------------------------------------
 # shellcheck disable=SC2086 # INSTALL and REMOVE are commands with arguments
 {
-	r $INSTALL /w/ip-full.$ext /w/kmod-tun.$ext && r ln -sf /w/ip /sbin/ip
+	r sh -c "$INSTALL /w/deps/*" # ip-full, kmod-tun and their libraries
 	r $INSTALL "/w/mpvpn_$V1-r1_x86_64.$ext"
 } >"$W/install.log" 2>&1; ok $? "package installs"
 r mpvpn-pro -version 2>/dev/null | grep -q "$V1"; ok $? "program runs"
