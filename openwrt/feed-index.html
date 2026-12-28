@@ -81,7 +81,7 @@ footer p{color:#64748b;margin-bottom:.5rem}
 </table>
 
 <h2><span data-l="en">Install</span><span data-l="de">Installieren</span></h2>
-<p data-l="en">Run these commands on the router as root (SSH). Updates then come through the package manager.</p><p data-l="de">Diese Befehle auf dem Router als root ausführen (SSH). Updates kommen danach über die Paketverwaltung.</p>
+<p data-l="en">Run these commands on the router as root (SSH). Updates then come through the package manager. The <a href="https://github.com/KevinGandalf/mpvpn-release/blob/main/docs/anleitung/openwrt-en.md">guide</a> takes you through setup, updates and removal step by step.</p><p data-l="de">Diese Befehle auf dem Router als root ausführen (SSH). Updates kommen danach über die Paketverwaltung. Einrichtung, Updates und Entfernen zeigt die <a href="https://github.com/KevinGandalf/mpvpn-release/blob/main/docs/anleitung/openwrt.md">Anleitung</a> Schritt für Schritt.</p>
 <h3>OpenWrt 25.12</h3>
 <pre>B=BASEURL
 wget -O /etc/apk/keys/mpvpn.pem $B/mpvpn.pem
@@ -100,7 +100,7 @@ opkg update &amp;&amp; opkg install mpvpn</pre>
 <pre>uci set mpvpn.main.enabled=1 &amp;&amp; uci commit mpvpn
 service mpvpn start
 service mpvpn setup_info   # address and PIN of the setup wizard</pre>
-<div class="cta"><a class="btn" href="https://github.com/KevinGandalf/mpvpn-release/blob/main/docs/openwrt.md"><span data-l="en">Documentation (German)</span><span data-l="de">Dokumentation</span></a> <a class="btn" href="https://mpvpn.dev/"><span data-l="en">About MPVPN</span><span data-l="de">Über MPVPN</span></a></div>
+<div class="cta"><a class="btn" data-l="en" href="https://github.com/KevinGandalf/mpvpn-release/blob/main/docs/anleitung/openwrt-en.md">OpenWrt guide</a><a class="btn" data-l="de" href="https://github.com/KevinGandalf/mpvpn-release/blob/main/docs/anleitung/openwrt.md">OpenWrt-Anleitung</a> <a class="btn" href="https://mpvpn.dev/"><span data-l="en">About MPVPN</span><span data-l="de">Über MPVPN</span></a></div>
 
 </div>
 
