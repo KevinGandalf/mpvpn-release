@@ -11,7 +11,7 @@
 
 ## Installieren
 
-**Aus der Paketquelle:** Die Startseite der Paketquelle zeigt die fertigen Befehle ([Paketquelle](#paketquelle)). Danach kommen Updates über die Paketverwaltung.
+**Aus der Paketquelle:** Schritt für Schritt in der [Anleitung](anleitung/openwrt.md), Befehle auch auf [openwrt.mpvpn.dev](https://openwrt.mpvpn.dev). Danach kommen Updates über die Paketverwaltung.
 
 **Von Hand:** Pakete bauen (Go, dazu Docker oder apk-tools 3):
 
