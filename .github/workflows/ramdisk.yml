@@ -21,7 +21,7 @@ name: ramdisk-images
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**.md", "uitest/**"]
+    paths-ignore: ["docs/**", "**.md", "uitest/**", "windows/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
   schedule:
     - cron: "41 4 * * 1"       # weekly: always a new image

@@ -3,8 +3,8 @@
 #
 #   build/release-manifest.sh DIR VERSION CHANGELOG_FILE
 #
-# DIR holds the release files: mpvpn-pro-linux-amd64 (binary update) and/or
-# mpvpn-x86_64.iso (RAM-disk image update). Writes DIR/manifest.json and, with
+# DIR holds the release files: mpvpn-pro-linux-amd64 (binary update),
+# mpvpn-x86_64.iso (RAM-disk image update), MPVPN-Lite-Setup.exe (Windows). Writes DIR/manifest.json and, with
 # MPVPN_SIGNING_KEY (base64 Ed25519 release key), DIR/manifest.json.sig.
 # The box verifies the signature with the key built into mpvpn-pro and every
 # file against the SHA-256 in the manifest (internal/update.Release).
@@ -40,6 +40,8 @@ for n in sorted(os.listdir(d)):
         add(n)
 if os.path.exists(os.path.join(d, "mpvpn-x86_64.iso")):
     add("mpvpn-x86_64.iso"); image["iso"] = "mpvpn-x86_64.iso"
+if os.path.exists(os.path.join(d, "MPVPN-Lite-Setup.exe")):
+    add("MPVPN-Lite-Setup.exe"); image["windows"] = "MPVPN-Lite-Setup.exe"
 if not files:
     sys.exit("no release files in " + d)
 log = open(chl).read().strip() if chl and os.path.exists(chl) else ""

@@ -14,11 +14,11 @@ MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard-Tunnel g
 
 ## 2. Installieren
 
-1. Öffne die [Releases](https://github.com/KevinGandalf/mpvpn-release/releases?q=windows) und lade `MPVPN-Lite-Setup-….exe`. Sperrt dein Browser den Download, nimm die `.zip` und entpacke sie.
+1. Öffne die [Download-Seite](https://github.com/KevinGandalf/mpvpn-release/releases/tag/windows-lite) und lade `MPVPN-Lite-Setup.exe`. Sperrt dein Browser den Download, nimm die `.zip` und entpacke sie.
 2. Wenn du sichergehen willst, vergleiche die Prüfsumme in der PowerShell mit `SHA256SUMS`:
 
    ```powershell
-   Get-FileHash .\MPVPN-Lite-Setup-*.exe
+   Get-FileHash .\MPVPN-Lite-Setup.exe
    ```
 
 3. Starte den Installer. Er ist nicht signiert, deshalb warnt Windows: Klicke auf **Weitere Informationen**, dann auf **Trotzdem ausführen**.
@@ -75,7 +75,8 @@ Ab Werk aus. Mit dem Haken **Mit Windows starten** läuft MPVPN Lite nach der An
 
 ## 8. Aktualisieren und entfernen
 
-- **Aktualisieren:** den neuen Installer starten. Tunnel und Einstellungen bleiben. Automatische Updates gibt es noch nicht.
+- **Aktualisieren:** Unter **Updates** auf **Jetzt suchen** und dann auf **Installieren** klicken. Das Programm prüft die Signatur, startet neu und verbindet sich wieder. Tunnel und Einstellungen bleiben. Mit Kill-Switch bleibt das Internet solange gesperrt. Einmal am Tag sucht es von selbst, aber nur durch einen Tunnel; das lässt sich dort abschalten. Installiert wird nie ungefragt.
+- **Von Version 2026.12.29.5 oder älter:** einmal den neuen Installer von Hand laden und starten.
 - **Entfernen:** Windows-Einstellungen → Apps → MPVPN Lite. Der Deinstaller fragt, ob er auch die gespeicherten Tunnel löschen soll.
 
 Einstellungen und Protokoll liegen in `C:\ProgramData\MPVPN Lite`, lesbar nur für Administratoren.

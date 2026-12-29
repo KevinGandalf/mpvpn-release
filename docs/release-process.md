@@ -39,6 +39,10 @@ gh release create v2026.12.01.1 --repo KevinGandalf/mpvpn-release --title "MPVPN
    --notes-file changelog.md ramdisk/dist/* dist/*
 ```
 
+## MPVPN Lite für Windows
+
+Der Quelltext liegt nur in `mpvpn-release` als Ordner `windows/`; `scripts/export.sh` lässt ihn stehen. Änderungen dort starten nur den Workflow `windows-lite`, nicht den Image-Build. Er testet, baut den Installer, signiert das Manifest und ersetzt das Release `windows-lite`. Dort sucht das Programm nach Updates. Es ist als Vorabversion markiert, damit „Latest“ bei MPVPN bleibt.
+
 ## Signatur
 
 Mit `MPVPN_SIGNING_KEY` (und `MPVPN_SIGNING_CERT` für einen zertifizierten Unterschlüssel) werden `SHA256SUMS`, die Boot-Dateien (`BOOTSUMS.sig`) und das Update-Manifest signiert. Boxen installieren Updates **nur** aus einem Manifest, das mit dem eingebauten Release-Schlüssel (oder einem davon zertifizierten Unterschlüssel) signiert ist. Ohne Schlüssel entsteht ein unsigniertes Release: Es lässt sich herunterladen und von Hand installieren, wird aber nicht automatisch eingespielt.

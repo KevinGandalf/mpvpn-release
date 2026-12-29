@@ -1,0 +1,84 @@
+# MPVPN Lite for Windows (folder windows/, only in the public repository):
+# tests, installer, signed update manifest, release "windows-lite".
+#
+# The release keeps its name and always holds the newest version: the program
+# looks for updates there. "Latest" stays with MPVPN itself, whose boxes
+# update from it.
+name: windows-lite
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-lite
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: endsWith(github.repository, '/mpvpn-release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+      - name: vet + test
+        working-directory: windows
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+      - name: Installer
+        working-directory: windows
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq nsis
+          # + 10: versions up to .6 were built by hand before this workflow
+          V=$(date -u +%Y.%m.%d).$((GITHUB_RUN_NUMBER + 10))
+          echo "V=$V" >> "$GITHUB_ENV"
+          scripts/build.sh "$V"
+          mkdir ../rel
+          cp "dist/MPVPN-Lite-Setup-$V.exe" ../rel/MPVPN-Lite-Setup.exe
+          cp dist/THIRD-PARTY.txt ../rel/
+          # newest section of the changelog
+          awk '/^## /{n++; next} n==1' CHANGELOG.md > ../changelog.txt
+      - name: Signed manifest
+        env:
+          MPVPN_SIGNING_KEY: ${{ secrets.MPVPN_SIGNING_KEY }}
+          MPVPN_SIGNING_CERT: ${{ secrets.MPVPN_SIGNING_CERT }}
+        run: |
+          build/release-manifest.sh rel "$V" changelog.txt
+          test -s rel/manifest.json.sig   # the program refuses anything else
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd rel && zip -q MPVPN-Lite-Setup.zip MPVPN-Lite-Setup.exe && sha256sum MPVPN-Lite-Setup.* > SHA256SUMS)
+          {
+            echo "**MPVPN Lite für Windows (Vorabversion) / MPVPN Lite for Windows (preview)**"
+            echo
+            echo "Schickt den Verkehr dieses PCs durch deine WireGuard-Tunnel, mit Kill-Switch, Werbeblocker und Split-Tunneling. Windows 10 oder 11, 64 Bit (x64 oder ARM)."
+            echo "Sends this PC's traffic through your WireGuard tunnels, with kill switch, ad blocker and split tunneling. Windows 10 or 11, 64 bit (x64 or ARM)."
+            echo
+            echo "- \`MPVPN-Lite-Setup.exe\` laden und starten. Sperrt der Browser die Datei, nimm die \`.zip\`. / Download and run it; if your browser blocks the file, take the \`.zip\`."
+            echo "- Der Installer hat noch keine Windows-Signatur, deshalb warnt Windows beim Start. / The installer has no Windows signature yet, so Windows shows a warning."
+            echo "- Anleitung: [deutsch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/anleitung/windows-lite.md), [English]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/anleitung/windows-lite-en.md)"
+            echo
+            echo "#### Neu in dieser Version"
+            cat changelog.txt
+            echo; echo '```'; cat rel/SHA256SUMS; echo '```'
+          } > notes.md
+          # anew, so that the tag names the source of this build
+          gh release delete windows-lite --yes 2>/dev/null || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/windows-lite" >/dev/null 2>&1 || true
+          gh release create windows-lite --target "$GITHUB_SHA" --title "MPVPN Lite für Windows $V" \
+            --notes-file notes.md --prerelease --latest=false rel/*

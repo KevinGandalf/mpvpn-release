@@ -14,11 +14,11 @@ MPVPN Lite sends the internet traffic of one PC through several WireGuard tunnel
 
 ## 2. Install
 
-1. Open the [releases](https://github.com/KevinGandalf/mpvpn-release/releases?q=windows) and download `MPVPN-Lite-Setup-….exe`. If your browser blocks it, take the `.zip` and unpack it.
+1. Open the [download page](https://github.com/KevinGandalf/mpvpn-release/releases/tag/windows-lite) and download `MPVPN-Lite-Setup.exe`. If your browser blocks it, take the `.zip` and unpack it.
 2. To be sure, compare the checksum in PowerShell with `SHA256SUMS`:
 
    ```powershell
-   Get-FileHash .\MPVPN-Lite-Setup-*.exe
+   Get-FileHash .\MPVPN-Lite-Setup.exe
    ```
 
 3. Start the installer. It is not signed, so Windows shows a warning: choose **More info**, then **Run anyway**.
@@ -75,7 +75,8 @@ Off by default. With **Mit Windows starten** ticked, MPVPN Lite runs in the back
 
 ## 8. Update and remove
 
-- **Update:** run the new installer. Tunnels and settings stay. There are no automatic updates yet.
+- **Update:** under **Updates** click **Jetzt suchen** (check now), then **Installieren** (install). The program checks the signature, restarts and connects again. Tunnels and settings stay. With the kill switch on, the internet stays blocked meanwhile. It also checks once a day by itself, but only through a tunnel; you can switch that off there. Nothing is installed without asking.
+- **From version 2026.12.29.5 or older:** download and run the new installer by hand once.
 - **Remove:** Windows settings → Apps → MPVPN Lite. The uninstaller asks whether to delete the stored tunnels too.
 
 Settings and log are in `C:\ProgramData\MPVPN Lite`, readable for administrators only.
