@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MPVPN Lite</title>
+<link rel="icon" href="{{logo}}">
+<style nonce="{{nonce}}">
+:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#a3b1c6;--accent:#38bdf8;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;color-scheme:dark}
+@media(prefers-color-scheme:light){:root{--bg:#f1f5f9;--card:#fff;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--accent:#0369a1;--ok:#15803d;--warn:#a16207;--bad:#b91c1c;color-scheme:light}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:1.5rem 1rem 3rem}
+header{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}h1{font-size:1.5rem;margin:0;flex:1}
+h2{font-size:1.1rem}p{margin:.4rem 0}.muted{color:var(--muted)}.small{font-size:.88rem}
+details.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:0 1.2rem;margin:1rem 0}
+summary{cursor:pointer}details.card>summary{display:flex;align-items:center;gap:.6rem;padding:.9rem 0;list-style:none}details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::before{content:"";width:.5rem;height:.5rem;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none;margin:0 .2rem}details.card[open]>summary::before{transform:rotate(45deg)}
+details.card[open]{padding-bottom:1rem}summary h2{margin:0;flex:1}summary .hint{color:var(--muted);font-size:.88rem;text-align:right}.low{min-height:4.5rem}.chips{margin:.4rem 0}.chips button{padding:.15rem .6rem;font-size:.88rem}#sprogram{margin-bottom:.4rem}details.sub{border-top:1px solid var(--border);padding:.6rem 0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{padding:.45rem .9rem;border:1px solid var(--border);border-radius:8px;background:transparent;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.55;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,textarea,select{width:100%;padding:.5rem;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+textarea{font-family:Consolas,monospace;font-size:.85rem;min-height:9rem}label{display:block;margin:.6rem 0 .2rem}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:12rem}
+.item{border-top:1px solid var(--border);padding:.7rem 0}.item:first-child{border-top:0}
+.state{font-weight:600;white-space:nowrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.unknown{color:var(--muted)}
+#msg:not(:empty){background:var(--card);border:1px solid var(--bad);border-radius:8px;padding:.6rem 1rem}
+.check{width:auto;margin-right:.5rem}pre{white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:20rem;overflow:auto}
+</style></head><body><main>
+<header><img src="{{logo}}" alt="" width="40" height="40"><h1>MPVPN Lite</h1><button id="lock" type="button" hidden>Internet sperren</button><button id="free" type="button" hidden>Internet freigeben</button><button id="toggle" class="main" type="button" disabled>…</button></header>
+<p id="msg" role="alert"></p>
+<details class="card" id="s-state" open><summary><h2 id="headline">Lade …</h2></summary><p id="detail" class="muted"></p></details>
+<details class="card" id="s-tunnels" open><summary><h2>Tunnel</h2><span class="hint" id="h-tunnels"></span></summary><div id="tunnels"></div>
+<details id="adder"><summary>Tunnel hinzufügen</summary>
+<p class="small muted">WireGuard-Datei deines Anbieters auswählen oder den Inhalt einfügen. Für mehrere Tunnel brauchst du mehrere Dateien.</p>
+<label for="file">Dateien (.conf)</label><input id="file" type="file" accept=".conf,.txt" multiple>
+<label for="name">Name</label><input id="name" maxlength="40" autocomplete="off">
+<label for="conf">Inhalt</label><textarea id="conf" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="add" type="button">Hinzufügen</button></p></details></details>
+<details class="card" id="s-block" open><summary><h2>Werbeblocker</h2><span class="hint" id="h-block"></span></summary>
+<label><input id="bon" type="checkbox" class="check">Werbung und Tracker sperren</label>
+<p class="small muted">Gilt für alle Programme auf diesem PC, solange du verbunden bist. Werbung, die eine Seite von ihrer eigenen Adresse lädt (zum Beispiel bei YouTube), lässt sich so nicht sperren. Ein Browser mit eigenem „sicheren DNS“ umgeht den Blocker.</p>
+<div id="bbox" hidden><p id="bstat"></p><p id="blists" class="small muted"></p>
+<p class="row"><button id="bpause" type="button">5 Minuten pausieren</button><button id="bload" type="button">Listen jetzt laden</button></p>
+<details class="sub" id="s-recent"><summary>Zuletzt gesperrt</summary><p class="small muted">Funktioniert eine Seite nicht mehr, erlaube hier den passenden Namen. Die Liste steht nur im Arbeitsspeicher.</p><div id="brecent"></div></details>
+<details class="sub" id="s-lists"><summary>Listen</summary>
+<label for="blevel">Stärke</label><select id="blevel"></select>
+<div id="bextra"></div>
+<label for="bown">Eigene Listen, eine https-Adresse je Zeile</label><textarea id="bown" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="bsave" type="button">Listen übernehmen</button></p>
+<p class="small muted">Die Listen kommen von HaGeZi (GPL-3.0) und werden einmal am Tag durch einen Tunnel geladen.</p></details>
+<details class="sub" id="s-names"><summary>Ausnahmen und eigene Sperren</summary>
+<label for="ballow">Immer erlauben, ein Name je Zeile</label><textarea id="ballow" spellcheck="false" autocomplete="off"></textarea>
+<label for="bdeny">Immer sperren, ein Name je Zeile</label><textarea id="bdeny" spellcheck="false" autocomplete="off"></textarea>
+<p><button id="bnames" type="button">Namen übernehmen</button></p>
+<p class="small muted">Ein Name gilt samt allen Unterdomains und geht vor den Listen.</p></details></div></details>
+<details class="card" id="s-split" open><summary><h2>Split-Tunneling</h2><span class="hint" id="h-split"></span></summary>
+<p class="small muted">Was nicht durch das VPN soll oder durch einen bestimmten Tunnel, zum Beispiel die Bank, ein Spiel oder ein Programm. Alles andere läuft wie gewohnt durch die Tunnel. Die oberste passende Regel gilt.</p>
+<div id="slist"></div>
+<details id="sedit"><summary id="stitle">Regel hinzufügen</summary>
+<label for="sname">Name</label><input id="sname" maxlength="40" autocomplete="off" placeholder="zum Beispiel Bank">
+<label for="starget">Weg</label><select id="starget"></select>
+<label for="sservice">Dienste aus Vorlagen</label><select id="sservice"></select><div id="schips" class="row chips"></div>
+<label for="sprogram">Programme, eines je Zeile (firefox.exe, ganzer Pfad oder Ordner mit \ am Ende)</label><select id="sprogram"></select><textarea id="sprograms" class="low" spellcheck="false" autocomplete="off"></textarea>
+<label for="sdomains">Domains, eine je Zeile (mit allen Unterdomains)</label><textarea id="sdomains" class="low" spellcheck="false" autocomplete="off"></textarea>
+<label for="sips">IP-Adressen oder Netze, je Zeile eins</label><textarea id="sips" class="low" spellcheck="false" autocomplete="off"></textarea>
+<p class="row"><button id="ssave" type="button">Regel speichern</button><button id="scancel" type="button" hidden>Abbrechen</button></p></details>
+<p class="small muted">„Direkt“ heißt: ohne VPN, die Gegenseite sieht deine echte Adresse und dein Anbieter den Namen der Seite. Das gilt auch bei eingeschaltetem Kill-Switch. Regeln gelten für neue Verbindungen und nur, solange du verbunden bist.</p></details>
+<details class="card" id="s-set" open><summary><h2>Einstellungen</h2></summary>
+<label for="strategy">Verteilung der Verbindungen</label>
+<select id="strategy"><option value="sites">Je Webseite ein fester Tunnel (empfohlen)</option><option value="leastconn">Tunnel mit den wenigsten Verbindungen</option><option value="lowest-rtt">Immer der schnellste Tunnel</option><option value="failover">Nur der oberste Tunnel, die anderen als Ersatz</option></select>
+<p class="small muted">Gilt für neue Verbindungen. Ein einzelner Download wird durch mehrere Tunnel nicht schneller.</p>
+<label><input id="kill" type="checkbox" class="check">Kill-Switch: Nichts geht am Tunnel vorbei ins Internet</label>
+<p class="small muted">Gilt ab „Verbinden“ und bleibt auch dann aktiv, wenn MPVPN Lite abstürzt. „Trennen“ und „Beenden“ heben die Sperre auf, ebenso „MPVPN Lite - Internet freigeben“ im Startmenü und ein Neustart von Windows. Mit „Internet sperren“ ganz oben sperrst du sofort von Hand, auch ohne Tunnel.</p>
+<label><input id="lan" type="checkbox" class="check">Geräte im eigenen Netz erlauben (Drucker, NAS)</label>
+<label><input id="guard" type="checkbox" class="check">DNS-Schutz: DNS-Anfragen am Tunnel vorbei sperren</label>
+<p id="guardnote" class="small muted" hidden>Der Kill-Switch enthält den DNS-Schutz schon.</p>
+<label><input id="autostart" type="checkbox" class="check">Mit Windows starten</label>
+<p class="small muted">Startet bei der Anmeldung im Hintergrund, ohne Nachfrage. War MPVPN Lite zuletzt verbunden, verbindet es sich wieder. Mit Kill-Switch bleibt das Internet ab dem Programmstart gesperrt, bis ein Tunnel steht. Gilt für Konten mit Administratorrechten.</p></details>
+<details class="card" id="s-update"><summary><h2>Updates</h2><span class="hint" id="h-update"></span></summary>
+<p id="ustat"></p><pre id="ulog" hidden></pre>
+<p class="row"><button id="ucheck" type="button">Jetzt suchen</button><button id="uapply" type="button" class="main" hidden>Installieren</button></p>
+<label><input id="check_updates" type="checkbox" class="check">Einmal am Tag nach Updates suchen</label>
+<p class="small muted">MPVPN Lite fragt dafür GitHub, von selbst nur durch einen Tunnel. Installiert wird erst, wenn du es sagst, und nur mit gültiger Signatur von MPVPN. Dabei ist das Internet kurz weg; mit Kill-Switch bleibt es so lange gesperrt.</p></details>
+<details class="card" id="s-leak"><summary><h2>Leak-Test</h2></summary>
+<p class="small muted">Der Test fragt ipinfo.io oder einen ähnlichen Dienst nach deinen Adressen, nutzt die STUN-Server von Google und Cloudflare und versucht, beide über IPv6 zu erreichen. Er gilt für diesen Browser. Hast du ihn oder google.com unter „Split-Tunneling“ auf „Direkt“ gelegt, zeigt der Test zu Recht deine echte Adresse.</p>
+<p><button id="leak" type="button">Test starten</button></p><div id="leakout" aria-live="polite"></div></details>
+<details class="card" id="s-check"><summary><h2>Systemprüfung</h2></summary>
+<p class="small muted">Prüft Webinterface, Windows-Firewall, Kill-Switch und DNS-Schutz auf diesem PC. Für den Kill-Switch versucht ein anderes Programm, 1.1.1.1 (Cloudflare) am Tunnel vorbei zu erreichen.</p>
+<p><button id="check" type="button">Prüfen</button></p><div id="checkout" aria-live="polite"></div></details>
+<details class="card" id="s-log"><summary><h2>Protokoll</h2></summary><p class="row"><button id="log" type="button">Anzeigen</button><button id="quit" type="button">MPVPN Lite beenden</button></p><pre id="logout"></pre></details>
+<p class="small muted">Version <span id="version"></span>, Prototyp</p>
+</main><script nonce="{{nonce}}">
+'use strict';
+const $=i=>document.getElementById(i);let st=null,busy=false,ended=false;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+async function call(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-MPVPN':'1'},body:JSON.stringify(body)};
+  let r;try{r=await fetch('/api/'+path,o)}catch(e){throw new Error('MPVPN Lite antwortet nicht. Läuft das Programm noch?')}
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Fehler '+r.status);return d}
+const say=t=>{$('msg').textContent=t||''};
+async function act(path,body){busy=true;say();try{show(await call(path,body));return true}catch(e){say(e.message);return false}finally{busy=false;await poll()}}
+const size=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1000&&i<4){n/=1000;i++}return n.toLocaleString('de-DE',{maximumFractionDigits:i?1:0})+' '+u[i]};
+const STATE={up:['verbunden','ok'],starting:['wartet auf Antwort','warn'],down:['ausgefallen','bad'],error:['Fehler','bad'],off:['aus','unknown']};
+// which sections are open is remembered in this browser
+let folds={};try{folds=JSON.parse(localStorage.getItem('folds'))||{}}catch(e){}
+for(const d of document.querySelectorAll('details[id^="s-"]')){if(d.id in folds)d.open=folds[d.id];d.addEventListener('toggle',()=>{folds[d.id]=d.open;try{localStorage.setItem('folds',JSON.stringify(folds))}catch(e){}if(d.open&&d.id==='s-block')blocker();if(d.open&&d.id==='s-split')loadSplit()})}
+let drawn='',splitTunnels='';
+function show(s){
+  st=s;if(s.version)$('version').textContent=s.version;
+  const up=s.tunnels.filter(t=>t.state==='up').length;
+  $('toggle').disabled=busy;$('toggle').textContent=s.connected?'Trennen':'Verbinden';
+  const h=$('headline');h.className=s.locked?'bad':!s.connected?'unknown':up?'ok':'bad';
+  h.textContent=s.locked?'Nicht verbunden, Internet gesperrt':!s.connected?'Nicht verbunden':up?'Verbunden über '+up+(up===1?' Tunnel':' Tunnel'):s.online?'Kein Tunnel antwortet':'Keine Netzwerkverbindung';
+  $('detail').textContent=s.locked?(s.error?s.error+' ':'')+(s.by_hand?'Du hast das Internet gesperrt.':'Der Kill-Switch sperrt das Internet, bis MPVPN Lite verbunden ist.')+' Klicke auf „Verbinden“, oder gib das Internet ohne Schutz frei.':!s.connected?(s.error||'Der PC geht direkt ins Internet.'):up?
+    (s.card?'Netzwerk: '+s.card+'. ':'')+s.dns_queries.toLocaleString('de-DE')+' DNS-Anfragen, '+s.dns_failed.toLocaleString('de-DE')+' ohne Antwort.'+(s.kill_on?' Kill-Switch aktiv.':' Kill-Switch aus.')+(s.guard_error?' Windows hat eine Schutzregel nicht angenommen: '+s.guard_error:''):
+    'Das Internet ist gesperrt, bis ein Tunnel wieder antwortet. Zum direkten Surfen auf „Trennen“ klicken.';
+  if(document.activeElement!==$('strategy'))$('strategy').value=s.strategy;
+  $('free').hidden=!s.locked;$('lock').hidden=s.locked;$('lock').disabled=busy;$('autostart').checked=s.autostart;$('kill').checked=s.kill_switch;$('lan').checked=s.lan;$('lan').disabled=!s.kill_switch;
+  $('guard').checked=s.dns_guard||s.kill_switch;$('guard').disabled=s.kill_switch;$('guardnote').hidden=!s.kill_switch;
+  $('h-tunnels').textContent=s.tunnels.length?(s.connected?up+' von '+s.tunnels.filter(t=>t.enabled).length+' verbunden':s.tunnels.length+' gespeichert'):'';
+  $('h-block').textContent=s.blocker?'an':'aus';
+  $('h-split').textContent=!s.split?'aus':s.connected&&(s.direct.in||s.direct.out)?'direkt: '+size(s.direct.in)+' empfangen, '+size(s.direct.out)+' gesendet':s.split+(s.split===1?' Regel':' Regeln');
+  showUpdate(s);
+  const names=JSON.stringify(s.tunnels.map(t=>t.name));if(names!==splitTunnels){splitTunnels=names;loadSplit()}
+  const key=JSON.stringify([s.tunnels,s.connected,s.strategy]);if(key===drawn)return;drawn=key;
+  const focus=document.activeElement&&document.activeElement.dataset.k;
+  const box=$('tunnels');box.replaceChildren();
+  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Füge unten die WireGuard-Datei deines Anbieters hinzu.','muted'));$('adder').open=$('s-tunnels').open=true}
+  s.tunnels.forEach((t,i)=>{
+    const d=el('div',null,'item'),r=el('div',null,'row'),n=el('div',null,'grow');
+    n.append(el('strong',t.name),el('div',t.endpoint,'small muted'));
+    let [label,cls]=STATE[t.state]||[t.state,''];if(t.state==='off'&&t.enabled)label='bereit';
+    r.append(n,el('span',label,'state '+cls));
+    const b=(text,k,f)=>{const x=el('button',text);x.type='button';x.dataset.k=k+t.name;x.setAttribute('aria-label',t.name+': '+text);x.addEventListener('click',f);r.append(x)};
+    if(s.strategy==='failover'&&i)b('Nach oben','f',()=>act('tunnel/first',{name:t.name}));
+    b(t.enabled?'Ausschalten':'Einschalten','e',()=>act('tunnel/enable',{name:t.name,on:!t.enabled}));
+    b('Löschen','d',e=>{const x=e.currentTarget;if(x.dataset.sure){act('tunnel/remove',{name:t.name});return}x.dataset.sure=1;x.textContent='Wirklich löschen?';x.classList.add('bad')});
+    d.append(r);
+    if(t.problem)d.append(el('p',t.problem,'small bad'));
+    if(t.state==='up'||t.state==='down')d.append(el('p',(t.rtt_ms?t.rtt_ms+' ms, ':'')+t.active+' Verbindungen, '+size(t.in)+' empfangen, '+size(t.out)+' gesendet','small muted'));
+    box.append(d)});
+  if(focus){const f=[...box.querySelectorAll('button')].find(x=>x.dataset.k===focus);if(f)f.focus()}}
+async function poll(){if(busy||ended)return;try{const s=await call('status');if(!busy)show(s);if($('s-block').open)blocker();if($('msg').dataset.lost){delete $('msg').dataset.lost;say()}}catch(e){if(updating){ended=true;say('MPVPN Lite wird aktualisiert und öffnet gleich eine neue Seite. Diese hier kannst du schließen. Kommt keine, öffne MPVPN Lite über das Startmenü.');return}$('msg').dataset.lost=1;say(e.message)}}
+const BUSY={checking:'Suche …',installing:'Installiere. MPVPN Lite startet gleich neu und öffnet eine neue Seite.'};
+let updating=false;
+function showUpdate(s){const u=s.update;$('check_updates').checked=s.check_updates;
+  updating=u.busy==='installing';
+  $('h-update').textContent=u.available?'Version '+u.latest+' verfügbar':u.checked_at?'aktuell':'';$('h-update').className='hint'+(u.available?' ok':'');
+  $('ustat').className=u.error&&!u.busy?'bad':'';
+  $('ustat').textContent=u.busy==='downloading'?'Lade Version '+u.latest+' … '+(u.total?Math.round(100*u.done/u.total)+' %':''):BUSY[u.busy]||u.error||(u.available?'Version '+u.latest+' ist verfügbar, du hast '+u.current+'.':u.checked_at?'Du hast die neueste Version '+u.current+' (geprüft am '+new Date(u.checked_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})+').':'Du hast Version '+u.current+'.');
+  $('ulog').hidden=!(u.available&&u.changelog);$('ulog').textContent=u.changelog||'';
+  $('uapply').hidden=!u.available;$('uapply').disabled=$('ucheck').disabled=!!u.busy}
+let sp=null,editing=-1,chosen=[];
+const lines=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+const label=k=>{for(const t of sp.templates){if(t.id===k)return t.name;for(const v of t.services)if(v.key===k)return v.name}return k};
+async function loadSplit(){try{showSplit(await call('split'))}catch(e){}}
+function showSplit(d){
+  sp=d;const box=$('slist');box.replaceChildren();
+  d.rules.forEach((r,i)=>{
+    const x=el('div',null,'item'),w=el('div',null,'row'),n=el('div',null,'grow'),gone=r.tunnel&&!d.tunnels.includes(r.tunnel);
+    n.append(el('strong',r.name),el('div',[...r.services.map(label),...r.programs,...r.domains,...r.ips].slice(0,8).join(', ')+(r.services.length+r.programs.length+r.domains.length+r.ips.length>8?' …':''),'small muted'));
+    w.append(n,el('span',r.off?'aus':r.tunnel?'über '+r.tunnel:'Direkt','state '+(r.off?'unknown':gone||!r.tunnel?'warn':'ok')));
+    const b=(text,f)=>{const y=el('button',text);y.type='button';y.setAttribute('aria-label',r.name+': '+text);y.addEventListener('click',f);w.append(y)};
+    const put=f=>{const l=d.rules.map(z=>({...z}));f(l);endEdit();saveSplit(l)};
+    if(i)b('Nach oben',()=>put(l=>l.splice(i-1,0,...l.splice(i,1))));
+    b(r.off?'Einschalten':'Ausschalten',()=>put(l=>{l[i].off=!r.off}));
+    b('Bearbeiten',()=>edit(i));
+    b('Löschen',e=>{const y=e.currentTarget;if(y.dataset.sure){put(l=>l.splice(i,1));return}y.dataset.sure=1;y.textContent='Wirklich löschen?';y.classList.add('bad')});
+    x.append(w);if(gone&&!r.off)x.append(el('p','Den Tunnel „'+r.tunnel+'“ gibt es nicht mehr. Bis du einen anderen wählst, gilt die normale Verteilung.','small warn'));box.append(x)});
+  const t=$('starget'),old=t.value;t.replaceChildren(new Option('Direkt, ohne VPN','-'),...d.tunnels.map(n=>new Option('Über den Tunnel '+n,'+'+n)));if([...t.options].some(o=>o.value===old))t.value=old;
+  if(!$('sservice').options.length){$('sservice').append(new Option('Dienst hinzufügen …',''));
+    for(const g of d.templates){const o=el('optgroup');o.label=g.name;o.append(new Option('Alles aus '+g.name,g.id),...g.services.map(v=>new Option(v.name,v.key)));$('sservice').append(o)}}}
+function chips(){$('schips').replaceChildren(...chosen.map(k=>{const b=el('button',label(k)+' ✕');b.type='button';b.setAttribute('aria-label',label(k)+' entfernen');b.addEventListener('click',()=>{chosen=chosen.filter(x=>x!==k);chips()});return b}))}
+function endEdit(){editing=-1;chosen=[];chips();for(const k of ['sname','sprograms','sdomains','sips'])$(k).value='';$('starget').value='-';$('stitle').textContent='Regel hinzufügen';$('scancel').hidden=true;$('sedit').open=false}
+function edit(i){const r=sp.rules[i];$('sedit').open=true;editing=i;chosen=[...r.services];chips();$('sname').value=r.name;$('starget').value=r.tunnel?'+'+r.tunnel:'-';$('sprograms').value=r.programs.join('\n');$('sdomains').value=r.domains.join('\n');$('sips').value=r.ips.join('\n');$('stitle').textContent='„'+r.name+'“ bearbeiten';$('scancel').hidden=false;$('sname').focus()}
+async function saveSplit(l){say();try{showSplit(await call('split/set',l));return true}catch(e){say(e.message);return false}finally{poll()}}
+$('sservice').addEventListener('change',e=>{const k=e.target.value;if(k&&!chosen.includes(k)){chosen.push(k);chips()}e.target.value=''});
+$('sprogram').addEventListener('change',e=>{const k=e.target.value;if(k&&!lines('sprograms').includes(k))$('sprograms').value=[...lines('sprograms'),k].join('\n');e.target.value=''});
+$('sedit').addEventListener('toggle',async()=>{if(!$('sedit').open)return;const s=$('sprogram');s.replaceChildren(new Option('Laufendes Programm hinzufügen …',''));try{s.append(...(await call('programs')).map(p=>new Option(p,p)))}catch(e){}});
+$('scancel').addEventListener('click',endEdit);
+$('ucheck').addEventListener('click',()=>{$('ucheck').disabled=true;act('update/check',{})});
+$('uapply').addEventListener('click',()=>{$('uapply').disabled=true;act('update/apply',{})});
+$('ssave').addEventListener('click',async()=>{const t=$('starget').value,l=sp.rules.map(z=>({...z})),r={name:$('sname').value,off:editing>=0&&!!sp.rules[editing].off,tunnel:t.startsWith('+')?t.slice(1):'',services:chosen,programs:lines('sprograms'),domains:lines('sdomains'),ips:lines('sips')};
+  if(!t){say('Bitte einen Weg wählen: Den bisherigen Tunnel gibt es nicht mehr.');return}
+  if(editing>=0)l[editing]=r;else l.push(r);if(await saveSplit(l))endEdit()});
+const num=n=>n.toLocaleString('de-DE'),LEVEL={'hagezi-light':'Light: nur das Nötigste','hagezi-normal':'Normal (empfohlen)','hagezi-pro':'Pro: strenger, ab und zu eine Ausnahme nötig','hagezi-proplus':'Pro++: sehr streng'},
+  EXTRA={'hagezi-threats':'Zusätzlich Schadsoftware, Phishing und Betrug sperren','hagezi-doh':'Zusätzlich verschlüsselte DNS-Dienste sperren, mit denen Programme den Blocker umgehen'};
+for(const k in LEVEL)$('blevel').append(new Option(LEVEL[k],k));$('blevel').append(new Option('Keine, nur die Auswahl darunter',''));
+for(const k in EXTRA){const l=el('label'),c=el('input',null,'check');c.type='checkbox';c.dataset.list=k;l.append(c,EXTRA[k]);$('bextra').append(l)}
+// a field somebody is editing is left alone
+const filled={};function fill(id,v){const k=JSON.stringify(v);if(filled[id]===k)return;filled[id]=k;$(id).value=v}
+let blk=null,recent='',listed='';
+function showBlocker(b){
+  blk=b;$('bon').checked=b.enabled;$('bbox').hidden=!b.enabled;$('h-block').textContent=!b.enabled?'aus':b.state.paused_until?'pausiert':b.blocked?num(b.blocked)+' gesperrt':'an';if(!b.enabled)return;
+  $('bstat').textContent=b.state.paused_until?'Pausiert bis '+new Date(b.state.paused_until).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr.':b.total?num(b.blocked)+' von '+num(b.total)+' DNS-Anfragen gesperrt ('+Math.round(100*b.blocked/b.total)+' %), seit dem Programmstart oder dem Einschalten.':'Noch keine Anfragen gezählt.';
+  $('bpause').textContent=b.state.paused_until?'Weiter sperren':'5 Minuten pausieren';$('bload').disabled=!b.connected||b.state.busy;
+  $('blists').textContent=b.state.lists.map(l=>l.name+': '+(l.entries?num(l.entries)+' Namen'+(l.fetched_at?', Stand '+new Date(l.fetched_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):''):b.connected?(l.error?'':'wird geladen …'):'wird nach dem Verbinden geladen')+(l.error?' Laden fehlgeschlagen, neuer Versuch folgt ('+l.error+')':'')).join(' · ')||'Keine Liste ausgewählt.';
+  const L=JSON.stringify(b.lists);if(L!==listed){listed=L;$('blevel').value=Object.keys(LEVEL).find(k=>b.lists.includes(k))||'';for(const c of $('bextra').querySelectorAll('input'))c.checked=b.lists.includes(c.dataset.list);fill('bown',b.lists.filter(l=>l.startsWith('https://')).join('\n'))}
+  fill('ballow',b.allow.join('\n'));fill('bdeny',b.deny.join('\n'));
+  const R=JSON.stringify([b.recent,b.allow]);if(R===recent)return;recent=R;const focus=document.activeElement&&document.activeElement.dataset.n,box=$('brecent');box.replaceChildren();
+  if(!b.recent.length)box.append(el('p','Noch nichts gesperrt.','muted'));
+  for(const n of b.recent){const r=el('div',null,'row item'),t=el('div',null,'grow');t.append(el('strong',n.name),el('div',(n.count>1?n.count+'-mal, zuletzt ':'')+new Date(n.last).toLocaleTimeString('de-DE')+', '+(n.list||'eigene Sperre'),'small muted'));r.append(t);
+    if(b.allow.includes(n.name))r.append(el('span','erlaubt','state ok'));else{const x=el('button','Erlauben');x.type='button';x.dataset.n=n.name;x.setAttribute('aria-label',n.name+' erlauben');x.addEventListener('click',()=>ask('allow',{name:n.name}));r.append(x);if(focus===n.name)setTimeout(()=>x.focus())}box.append(r)}}
+let asking=false;
+async function blocker(){if(asking||ended)return;try{const b=await call('blocker');if(!asking)showBlocker(b)}catch(e){}}
+async function ask(path,body){asking=true;say();try{showBlocker(await call('blocker/'+path,body));return true}catch(e){say(e.message);if(blk)$('bon').checked=blk.enabled;return false}finally{asking=false}}
+$('bon').addEventListener('change',e=>ask('set',{enabled:e.target.checked}));
+$('bpause').addEventListener('click',()=>ask('pause',{minutes:blk&&blk.state.paused_until?0:5}));
+$('bload').addEventListener('click',()=>ask('refresh',{}));
+$('bsave').addEventListener('click',()=>{listed='';delete filled.bown;ask('set',{lists:[$('blevel').value,...[...$('bextra').querySelectorAll('input:checked')].map(c=>c.dataset.list),...$('bown').value.split(/\s+/)].filter(Boolean)}).then(ok=>{if(!ok&&blk)listed=JSON.stringify(blk.lists)})});
+$('bnames').addEventListener('click',()=>ask('set',{allow:$('ballow').value,deny:$('bdeny').value}).then(ok=>{if(ok){delete filled.ballow;delete filled.bdeny;showBlocker(blk)}}));
+$('toggle').addEventListener('click',()=>{const on=!st.connected;$('toggle').disabled=true;$('toggle').textContent=on?'Verbinde …':'Trenne …';act(on?'connect':'disconnect',{})});
+$('strategy').addEventListener('change',e=>act('strategy',{name:e.target.value}));
+for(const k of ['kill','lan','autostart','check_updates'])$(k).addEventListener('change',e=>act(k,{on:e.target.checked}));
+$('lock').addEventListener('click',()=>{$('lock').disabled=true;act('lock',{})});
+$('free').addEventListener('click',()=>act('disconnect',{}));
+$('guard').addEventListener('change',e=>act('guard',{on:e.target.checked}));
+$('file').addEventListener('change',async e=>{
+  const fs=[...e.target.files];if(!fs.length)return;const base=f=>f.name.replace(/\.[^.]*$/,'').slice(0,40);
+  if(fs.length===1){$('name').value=base(fs[0]);$('conf').value=await fs[0].text();return}
+  const bad=[];for(const f of fs){try{show(await call('tunnel/add',{name:base(f),conf:await f.text()}))}catch(x){bad.push(f.name+': '+x.message)}}
+  e.target.value='';say(bad.join(' '))});
+$('add').addEventListener('click',async()=>{const b=$('add');b.disabled=true;if(await act('tunnel/add',{name:$('name').value,conf:$('conf').value})){$('name').value=$('conf').value=$('file').value='';$('adder').open=false}b.disabled=false});
+const WORD={ok:'in Ordnung',warn:'Hinweis',bad:'Problem',unknown:'unklar'};
+function results(box,list){for(const c of list){const d=el('div',null,'item'),r=el('div',null,'row');r.append(el('strong',c.title,'grow'),el('span',WORD[c.state],'state '+c.state));d.append(r,el('p',c.text));
+  if(c.fix==='firewall'){const b=el('button','Regeln für MPVPN Lite anlegen');b.type='button';b.addEventListener('click',async()=>{b.disabled=true;if(await act('firewall',{}))$('check').click();b.disabled=false});d.append(b)}box.append(d)}}
+$('check').addEventListener('click',async()=>{const b=$('check'),o=$('checkout');b.disabled=true;o.textContent='Prüfe …';try{const l=await call('check');o.replaceChildren();results(o,l)}catch(e){o.textContent=e.message}b.disabled=false});
+const wait=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
+const reach=u=>wait(Promise.any(u.map(x=>fetch(x,{mode:'no-cors',cache:'no-store'}))).then(()=>true,()=>false),5000).then(x=>!!x);
+const lookups=n=>wait(Promise.allSettled(n.map(x=>fetch('https://'+x+'/',{mode:'no-cors',cache:'no-store'}))),6000);
+async function candidates(stun){if(!window.RTCPeerConnection)return null;const got=new Set();let pc;
+  try{pc=new RTCPeerConnection({iceServers:stun.map(u=>({urls:u}))})}catch(e){return null}
+  try{await wait(new Promise((res,rej)=>{pc.onicecandidate=e=>{if(!e.candidate){res();return}const f=(e.candidate.candidate||'').split(' ');if(f[4])got.add(f[4]);const i=f.indexOf('raddr');if(i>0&&f[i+1])got.add(f[i+1])};
+    pc.createDataChannel('x');pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(rej)}),7000)}catch(e){return null}finally{pc.close()}
+  return [...got].slice(0,64)}
+$('leak').addEventListener('click',async()=>{const b=$('leak'),o=$('leakout');b.disabled=true;o.textContent='Teste … (bis zu 30 Sekunden)';
+  try{const s=await call('leak/start',{});const [v6,,a]=await Promise.all([reach(s.ipv6),lookups(s.dns),candidates(s.stun)]);
+    const d=await call('leak/result',{token:s.token,ipv6:v6,webrtc:!!a,addrs:a||[]});o.replaceChildren();results(o,d.results);
+    const w=x=>x.error?x.error:[x.ip,x.country,x.org].filter(Boolean).join(', ');
+    const u=el('div',null,'item');u.append(el('p','Dein Anschluss: '+w(d.line),'small'));for(const t of d.tunnels)u.append(el('p',t.name+': '+w(t),'small'));o.append(u)
+  }catch(e){o.textContent=e.message}b.disabled=false});
+$('log').addEventListener('click',async()=>{try{$('logout').textContent=(await call('log')).log||'Noch leer.'}catch(e){say(e.message)}});
+$('quit').addEventListener('click',async()=>{try{await call('quit',{});ended=true;$('toggle').disabled=true;say('MPVPN Lite ist beendet. Der PC geht wieder direkt ins Internet.')}catch(e){say(e.message)}});
+poll();setInterval(poll,2000);
+</script></body></html>
