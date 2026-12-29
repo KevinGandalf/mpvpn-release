@@ -9,7 +9,7 @@ name: windows-lite
 on:
   push:
     branches: [main]
-    paths: ["windows/**"]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
           test -z "$(gofmt -l cmd internal)"
           go vet ./...
           GOOS=windows go vet ./...
-          go test ./...
+          go test -exec sudo ./...   # the engine sets SO_MARK (CAP_NET_ADMIN)
       - name: Installer
         working-directory: windows
         run: |
