@@ -1,0 +1,91 @@
+# MPVPN Lite für Windows
+
+> Für alle, die nur einen Windows-PC schützen wollen. English: [windows-lite-en.md](windows-lite-en.md). Stand: 29. Dezember 2026, **Vorabversion**.
+>
+> Das Verbinden ist auf einem echten Windows-PC getestet. Werbeblocker, Split-Tunneling, Autostart und das Sperren von Hand sind es noch nicht.
+
+MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard-Tunnel gleichzeitig. Es ist kein Gateway für andere Geräte. Dafür gibt es [MPVPN selbst](installation.md).
+
+## 1. Was du brauchst
+
+- Windows 10 oder 11 mit 64 Bit, auch auf ARM
+- ein Konto mit Administratorrechten
+- eine oder mehrere WireGuard-Dateien (`.conf`) deines VPN-Anbieters. AmneziaWG-Dateien gehen auch, OpenVPN und IPsec nicht.
+
+## 2. Installieren
+
+1. Öffne die [Releases](https://github.com/KevinGandalf/mpvpn-release/releases?q=windows) und lade `MPVPN-Lite-Setup-….exe`. Sperrt dein Browser den Download, nimm die `.zip` und entpacke sie.
+2. Wenn du sichergehen willst, vergleiche die Prüfsumme in der PowerShell mit `SHA256SUMS`:
+
+   ```powershell
+   Get-FileHash .\MPVPN-Lite-Setup-*.exe
+   ```
+
+3. Starte den Installer. Er ist nicht signiert, deshalb warnt Windows: Klicke auf **Weitere Informationen**, dann auf **Trotzdem ausführen**.
+
+Der Installer bringt alles mit, auch den Netzwerktreiber Wintun, und legt die Regeln in der Windows-Firewall an.
+
+## 3. Verbinden
+
+1. Öffne **MPVPN Lite** im Startmenü. Die Bedienseite erscheint im Browser. Sie ist nur von diesem PC aus erreichbar.
+2. Klappe **Tunnel hinzufügen** auf und wähle deine Dateien aus, gern mehrere auf einmal.
+3. Klicke auf **Verbinden**.
+4. Starte den **Leak-Test**. Er zeigt, ob Webseiten noch deine echte Adresse sehen.
+
+Das Symbol neben der Uhr zeigt den Stand. Ein Linksklick öffnet die Bedienseite, ein Rechtsklick das Menü. Windows versteckt neue Symbole oft hinter dem Pfeil ^; zieh es von dort auf die Taskleiste.
+
+Alle Bereiche der Bedienseite lassen sich mit einem Klick auf die Überschrift ein- und ausklappen.
+
+## 4. Kill-Switch und Sperren von Hand
+
+Der Kill-Switch ist ab Werk an. Ab **Verbinden** geht nichts mehr am Tunnel vorbei, auch dann nicht, wenn MPVPN Lite abstürzt.
+
+- **Aufheben:** „Trennen“, „Beenden“, „MPVPN Lite - Internet freigeben“ im Startmenü oder Windows neu starten.
+- **Internet sperren** (oben auf der Bedienseite und im Menü neben der Uhr) kappt sofort alles, auch ohne Tunnel. „Verbinden“ oder „Internet freigeben“ beendet die Sperre.
+- Geräte im eigenen Netz wie Drucker und NAS bleiben erreichbar. Das lässt sich in den Einstellungen abschalten.
+- Virtuelle Maschinen, WSL und Docker sind nach einem Absturz nicht geschützt.
+
+## 5. Werbeblocker
+
+Ab Werk aus. Mit dem Haken **Werbung und Tracker sperren** filtert MPVPN Lite die DNS-Anfragen aller Programme. Voreingestellt ist die Liste „HaGeZi Normal“; sie wird durch einen Tunnel geladen.
+
+- Geht eine Seite nicht mehr, suche den Namen unter **Zuletzt gesperrt** und klicke auf **Erlauben**. Oder pausiere den Blocker für 5 Minuten und vergleiche.
+- Unter **Listen** stellst du die Stärke ein und bindest eigene Listen ein.
+- Werbung, die eine Seite von ihrer eigenen Adresse lädt, zum Beispiel bei YouTube, bleibt.
+- Browser mit eigenem „sicheren DNS“ umgehen den Blocker. Schalte es im Browser aus.
+
+## 6. Split-Tunneling
+
+Manches soll nicht durch das VPN, etwa die Bank, die VPN-Adressen sperrt, oder ein Spiel. Lege dafür unter **Split-Tunneling** eine Regel an:
+
+1. **Weg** wählen: „Direkt, ohne VPN“ oder ein bestimmter Tunnel.
+2. Auswählen, was die Regel betrifft: Dienste aus den Vorlagen (Banking, Streaming, Spiele und mehr), Programme, Domains oder IP-Adressen. Laufende Programme stehen in der Auswahlliste.
+3. **Regel speichern.** Sie gilt für neue Verbindungen. Starte ein betroffenes Programm am besten neu.
+
+Passen mehrere Regeln, gilt die oberste.
+
+> **Direkt heißt ohne Schutz:** Die Gegenseite sieht deine echte Adresse, und dein Internetanbieter sieht den Namen der Seite. Das gilt auch bei eingeschaltetem Kill-Switch.
+
+- Domain-Regeln brauchen den DNS von MPVPN Lite. Schalte „sicheres DNS“ im Browser aus.
+- Teilen sich zwei Seiten eine Adresse, können beide denselben Weg nehmen.
+
+## 7. Mit Windows starten
+
+Ab Werk aus. Mit dem Haken **Mit Windows starten** läuft MPVPN Lite nach der Anmeldung im Hintergrund, ohne Nachfrage. War es zuletzt verbunden, verbindet es sich wieder; mit Kill-Switch bleibt das Internet bis dahin gesperrt. Zwischen dem Hochfahren und dem Programmstart ist der PC ohne Schutz.
+
+## 8. Aktualisieren und entfernen
+
+- **Aktualisieren:** den neuen Installer starten. Tunnel und Einstellungen bleiben. Automatische Updates gibt es noch nicht.
+- **Entfernen:** Windows-Einstellungen → Apps → MPVPN Lite. Der Deinstaller fragt, ob er auch die gespeicherten Tunnel löschen soll.
+
+Einstellungen und Protokoll liegen in `C:\ProgramData\MPVPN Lite`, lesbar nur für Administratoren.
+
+## 9. Wenn etwas nicht geht
+
+| Problem | Lösung |
+|---|---|
+| Kein Internet, MPVPN Lite läuft nicht | „MPVPN Lite - Internet freigeben“ im Startmenü, sonst Windows neu starten (nicht nur herunterfahren) |
+| Tunnel „wartet auf Antwort“ | Datei beim Anbieter neu erzeugen; manche Anbieter erlauben jede Datei nur auf einem Gerät |
+| Der Leak-Test meldet „DNS im Browser“ | „sicheres DNS“ im Browser ausschalten |
+| Die Bedienseite öffnet nicht | über das Startmenü öffnen, nicht über ein Lesezeichen |
+| Etwas anderes | **Systemprüfung** starten und das **Protokoll** ansehen |

@@ -1,0 +1,91 @@
+# MPVPN Lite for Windows
+
+> For everyone who wants to protect a single Windows PC. Deutsch: [windows-lite.md](windows-lite.md). As of 29 December 2026, **preview**.
+>
+> Connecting was tested on a real Windows PC. The ad blocker, split tunneling, start with Windows and the manual block were not yet. The interface is in German for now, so this guide gives the German labels.
+
+MPVPN Lite sends the internet traffic of one PC through several WireGuard tunnels at once. It is not a gateway for other devices. For that there is [MPVPN itself](installation.md) (German).
+
+## 1. What you need
+
+- Windows 10 or 11, 64-bit, also on ARM
+- an account with administrator rights
+- one or more WireGuard files (`.conf`) from your VPN provider. AmneziaWG files work too, OpenVPN and IPsec do not.
+
+## 2. Install
+
+1. Open the [releases](https://github.com/KevinGandalf/mpvpn-release/releases?q=windows) and download `MPVPN-Lite-Setup-….exe`. If your browser blocks it, take the `.zip` and unpack it.
+2. To be sure, compare the checksum in PowerShell with `SHA256SUMS`:
+
+   ```powershell
+   Get-FileHash .\MPVPN-Lite-Setup-*.exe
+   ```
+
+3. Start the installer. It is not signed, so Windows shows a warning: choose **More info**, then **Run anyway**.
+
+The installer brings everything along, including the Wintun network driver, and adds the rules to the Windows firewall.
+
+## 3. Connect
+
+1. Open **MPVPN Lite** in the start menu. The control page opens in your browser. Only this PC can reach it.
+2. Open **Tunnel hinzufügen** (add tunnel) and choose your files, several at once if you like.
+3. Click **Verbinden** (connect).
+4. Run the **Leak-Test**. It shows whether websites still see your real address.
+
+The symbol beside the clock shows the state. Left click opens the control page, right click the menu. Windows often hides new symbols behind the ^ arrow; drag it onto the taskbar from there.
+
+Click a heading to fold or unfold a section of the control page.
+
+## 4. Kill switch and manual block
+
+The kill switch is on by default. After **Verbinden** nothing gets past the tunnels, even if MPVPN Lite crashes.
+
+- **To lift it:** "Trennen" (disconnect), "Beenden" (quit), "MPVPN Lite - Internet freigeben" in the start menu, or restart Windows.
+- **Internet sperren** (block the internet; top of the page and in the tray menu) cuts everything off at once, even without a tunnel. "Verbinden" or "Internet freigeben" ends it.
+- Devices in your own network such as printers and NAS stay reachable. You can switch that off in the settings (Einstellungen).
+- Virtual machines, WSL and Docker are not protected after a crash.
+
+## 5. Ad blocker (Werbeblocker)
+
+Off by default. With **Werbung und Tracker sperren** ticked, MPVPN Lite filters the DNS queries of all programs. The default list is "HaGeZi Normal"; it is downloaded through a tunnel.
+
+- If a page stops working, find the name under **Zuletzt gesperrt** (recently blocked) and click **Erlauben** (allow). Or pause the blocker for 5 minutes and compare.
+- Under **Listen** you set the strength and add your own lists.
+- Ads that a page loads from its own address, as on YouTube, stay.
+- Browsers with their own "secure DNS" bypass the blocker. Switch it off in the browser.
+
+## 6. Split tunneling
+
+Some things should not use the VPN, such as a bank that blocks VPN addresses, or a game. Add a rule under **Split-Tunneling**:
+
+1. Choose the way (**Weg**): "Direkt, ohne VPN" (direct, without VPN) or a certain tunnel.
+2. Choose what the rule is about: services from the templates (banking, streaming, games and more), programs, domains or IP addresses. Running programs are in the drop-down list.
+3. **Regel speichern** (save rule). It applies to new connections. It is best to restart the program concerned.
+
+If several rules match, the topmost one applies.
+
+> **Direct means unprotected:** the other side sees your real address, and your internet provider sees the name of the site. This is also true with the kill switch on.
+
+- Domain rules need MPVPN Lite's DNS. Switch off "secure DNS" in the browser.
+- If two sites share an address, both may take the same way.
+
+## 7. Start with Windows
+
+Off by default. With **Mit Windows starten** ticked, MPVPN Lite runs in the background after you sign in, without a prompt. If it was connected last, it connects again; with the kill switch the internet stays blocked until then. Between booting and the program's start the PC is unprotected.
+
+## 8. Update and remove
+
+- **Update:** run the new installer. Tunnels and settings stay. There are no automatic updates yet.
+- **Remove:** Windows settings → Apps → MPVPN Lite. The uninstaller asks whether to delete the stored tunnels too.
+
+Settings and log are in `C:\ProgramData\MPVPN Lite`, readable for administrators only.
+
+## 9. If something does not work
+
+| Problem | Solution |
+|---|---|
+| No internet, MPVPN Lite is not running | "MPVPN Lite - Internet freigeben" in the start menu, otherwise restart Windows (shutting down is not enough) |
+| Tunnel "wartet auf Antwort" (waiting for an answer) | create a new file at your provider; some allow each file on one device only |
+| The leak test complains about "DNS im Browser" | switch off "secure DNS" in the browser |
+| The control page does not open | open it from the start menu, not from a bookmark |
+| Something else | run the **Systemprüfung** (system check) and look at the **Protokoll** (log) |

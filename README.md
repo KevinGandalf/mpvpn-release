@@ -16,6 +16,7 @@ license server. Releases (binaries and boot images) are on the
 - **Start here:** [Installationsanleitung](docs/anleitung/installation.md) (German, step by step:
   RAM-disk image on USB/ISO/KVM/PXE, an Alpine box from scratch with `mpvpn-pro -install`, Debian/Ubuntu/Alma, first setup, updates)
 - **Build and deploy the Go application:** [Go-Anwendung](docs/anleitung/go-anwendung.md) (German: installing Go and tools on Alpine/Debian/Ubuntu/Alma/macOS/Windows, building, cross-compiling, deploying, offline builds)
+- **Only one Windows PC to protect?** MPVPN Lite: [guide](docs/anleitung/windows-lite-en.md), [Anleitung](docs/anleitung/windows-lite.md), preview
 - [Benutzerhandbuch](docs/anleitung/benutzerhandbuch.md) and [Administratorhandbuch](docs/anleitung/administratorhandbuch.md) (German)
 - Topics: [hardening](docs/hardening.md), [Netz-Fingerprint](docs/netz-fingerprint.md), [Rotation](docs/rotation.md), [Notfall](docs/notfall.md), [Paranoid](docs/paranoid.md), [Spuren & Speicher](docs/spuren-und-speicher.md), [updates](docs/updates.md), [supply chain](docs/supply-chain.md), [support matrix](docs/support-matrix.md), [OpenWrt](docs/openwrt.md), [Mac client](docs/obfuscation-mac.md), [management WireGuard](docs/management-wireguard.md), [Zugang für unterwegs](docs/roadwarrior.md), [Tailscale/Headscale](docs/tailscale.md), [Anbieter-Client](docs/fremd-client.md), [VLANs & Netzwerk](docs/vlan.md), [release process](docs/release-process.md)
 - RAM-disk image build: [ramdisk/README.md](ramdisk/README.md)
