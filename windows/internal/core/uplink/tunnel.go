@@ -30,9 +30,9 @@ type tunnel struct {
 
 	healthMu   sync.Mutex
 	healthStop chan struct{}
-	kick       chan struct{} // buffered(1): run the next health probe now
-	suspect    atomic.Bool   // a connect failed; cleared by the next good probe
-	dns        string        // provider resolver reached through this tunnel ("ip:53")
+	kick       chan struct{}          // buffered(1): run the next health probe now
+	suspect    atomic.Bool            // a connect failed; cleared by the next good probe
+	dns        atomic.Pointer[string] // provider resolver reached through this tunnel ("ip:53")
 }
 
 func (t *tunnel) init(name string, weight int) {
@@ -61,7 +61,14 @@ type Checked interface {
 func (t *tunnel) tun() *tunnel { return t }
 
 // DNSServer is the provider's resolver, reached through this tunnel ("" = none).
-func (t *tunnel) DNSServer() string { return t.dns }
+func (t *tunnel) DNSServer() string {
+	if s := t.dns.Load(); s != nil {
+		return *s
+	}
+	return ""
+}
+
+func (t *tunnel) setDNS(s string) { t.dns.Store(&s) }
 
 // Kick marks the uplink suspect (new flows prefer other uplinks) and asks the
 // health loop to probe right away. A connect that timed out through this

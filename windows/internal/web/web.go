@@ -22,6 +22,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-win/internal/app"
 	"github.com/KevinGandalf/mpvpn-win/internal/check"
+	"github.com/KevinGandalf/mpvpn-win/internal/core/openvpn"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/uplink"
 	"github.com/KevinGandalf/mpvpn-win/internal/engine"
 	"github.com/KevinGandalf/mpvpn-win/internal/split"
@@ -156,7 +157,13 @@ func (s *Server) handler() http.Handler {
 	m.HandleFunc("GET /api/exits", s.api(s.exits))
 	m.HandleFunc("POST /api/connect", s.do(func(request) error { return s.App.Connect() }))
 	m.HandleFunc("POST /api/disconnect", s.do(func(request) error { return s.App.Disconnect() }))
-	m.HandleFunc("POST /api/tunnel/add", s.do(func(q request) error { return s.App.Add(q.Name, q.Conf) }))
+	m.HandleFunc("POST /api/tunnel/add", s.do(func(q request) error {
+		x := app.Extra{User: q.User, Password: q.Password}
+		for _, f := range q.Files {
+			x.Files = append(x.Files, openvpn.File{Name: f.Name, Data: []byte(f.Text)})
+		}
+		return s.App.AddWith(q.Name, q.Conf, x)
+	}))
 	m.HandleFunc("POST /api/tunnel/remove", s.do(func(q request) error { return s.App.Remove(q.Name) }))
 	m.HandleFunc("POST /api/tunnel/enable", s.do(func(q request) error { return s.App.Enable(q.Name, q.On) }))
 	m.HandleFunc("POST /api/tunnel/first", s.do(func(q request) error { return s.App.First(q.Name) }))
@@ -246,6 +253,13 @@ type request struct {
 	Name string `json:"name"`
 	Conf string `json:"conf"`
 	On   bool   `json:"on"`
+	// OpenVPN only
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Files    []struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	} `json:"files"`
 }
 
 func (s *Server) api(f func(r *http.Request) (any, error)) http.HandlerFunc {

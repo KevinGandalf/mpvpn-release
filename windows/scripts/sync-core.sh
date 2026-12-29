@@ -22,6 +22,7 @@ copy() { # package file...
 
 copy metrics metrics.go
 copy wgquick wgquick.go check.go
+copy openvpn cbc.go client.go config.go data.go files.go fragment.go key.go packet.go pemcheck.go proxy.go reliable.go
 copy transport config.go packet.go shadowsocks.go
 copy geo geo.go
 copy proxy splice.go
@@ -32,14 +33,19 @@ rm -rf "$dst/presets/builtin"
 cp -R "$src/internal/presets/builtin" "$dst/presets/builtin"
 copy balancer balancer.go failover.go leastconn.go lowestrtt.go sticky.go
 # Not copied: uplink types and binds that need Linux or are out of scope
-# (OpenVPN, IPsec, Tailscale, provider clients, obfuscation).
+# (IPsec, Tailscale, provider clients, obfuscation).
 copy uplink uplink.go tunnel.go set.go health.go heal.go uapi.go \
-	wireguard.go amneziawg.go bind_chain.go ephemeral.go
+	wireguard.go amneziawg.go openvpn.go bind_chain.go ephemeral.go
 
 # uplink.New knows every uplink type of MPVPN; Lite calls NewWGUplink itself.
 awk '/^\/\/ New starts an uplink of the type/ {exit} {print}' "$dst/uplink/tunnel.go" >"$dst/uplink/tunnel.tmp"
 mv "$dst/uplink/tunnel.tmp" "$dst/uplink/tunnel.go"
 sed -i '/^\t"fmt"$/d' "$dst/uplink/tunnel.go"
+
+# AmneziaWG too must go through bindFor, which ties the socket to the physical
+# network card; its own bind would send into our own tunnel.
+grep -q '} else if !amnezia || usesObfuscation(uapiConf) {' "$dst/uplink/wireguard.go"
+sed -i 's/} else if !amnezia || usesObfuscation(uapiConf) {/} else {/; s#^\t} // else AmneziaWG on its own UDP bind$#\t}#' "$dst/uplink/wireguard.go"
 
 # From the rules only the domain patterns: the rest needs MPVPN's configuration.
 mkdir -p "$dst/rules"

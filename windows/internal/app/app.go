@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/KevinGandalf/mpvpn-win/internal/core/geo"
+	"github.com/KevinGandalf/mpvpn-win/internal/core/openvpn"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/uplink"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/wgquick"
@@ -344,6 +345,14 @@ func ordered(ups []uplink.Uplink, ts []Tunnel) []uplink.Uplink {
 }
 
 func startTunnel(t Tunnel) (uplink.Uplink, error) {
+	if openvpn.IsProfile(t.Conf) {
+		u, err := uplink.NewOpenVPN(t.Name, t.Conf, defaultMTU)
+		if err != nil {
+			return nil, err
+		}
+		uplink.StartHealth(u, probeTarget, probeInterval, probeTimeout, probeFails)
+		return u, nil
+	}
 	ip, ok := wgquick.LocalIP(t.Conf)
 	if !ok {
 		return nil, errors.New("Address fehlt in der Datei")
@@ -478,16 +487,26 @@ func (a *App) disconnect(keepLock bool) {
 }
 
 // Add stores a WireGuard file and starts it when connected.
-func (a *App) Add(name, conf string) error {
+func (a *App) Add(name, conf string) error { return a.AddWith(name, conf, Extra{}) }
+
+// AddWith is Add for WireGuard and OpenVPN files.
+func (a *App) AddWith(name, conf string, x Extra) error {
 	a.op.Lock()
 	defer a.op.Unlock()
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }) {
 		return errors.New("Bitte einen Namen mit höchstens 40 Zeichen angeben")
 	}
+	if openvpn.IsProfile(conf) {
+		var err error
+		if conf, err = profile(conf, x); err != nil {
+			return err
+		}
+		return a.store(name, conf)
+	}
 	conf = wgquick.Repair(conf)
 	if !wgquick.Is(conf) {
-		return errors.New("Das ist keine WireGuard-Datei: [Interface] und [Peer] fehlen")
+		return errors.New("Das ist weder eine WireGuard-Datei ([Interface] und [Peer]) noch ein OpenVPN-Profil (client und remote)")
 	}
 	for _, i := range wgquick.Check(conf).Issues {
 		if i.Level == wgquick.LevelError {
@@ -497,6 +516,11 @@ func (a *App) Add(name, conf string) error {
 	if _, err := wgquick.Parse(conf); err != nil {
 		return err
 	}
+	return a.store(name, conf)
+}
+
+// store needs op locked.
+func (a *App) store(name, conf string) error {
 	err := a.change(func(c *Config) error {
 		if len(c.Tunnels) >= maxTunnels {
 			return fmt.Errorf("Mehr als %d Tunnel gehen nicht", maxTunnels)
@@ -703,7 +727,7 @@ func (a *App) Status() Status {
 		s.Locked, _ = a.lock.Locked()
 	}
 	for _, t := range c.Tunnels {
-		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Endpoint: wgquick.Check(t.Conf).Endpoint}
+		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Endpoint: endpoint(t.Conf)}
 		if p := problems[t.Name]; p != "" && t.Enabled {
 			ts.State, ts.Problem = "error", p
 		}
@@ -718,6 +742,9 @@ func (a *App) Status() Status {
 					ts.State = "starting"
 				default:
 					ts.State = "down"
+				}
+				if o, ok := u.(*uplink.OVPNUplink); ok && ts.State != "up" {
+					ts.Problem = why(o.LastError())
 				}
 			}
 		}

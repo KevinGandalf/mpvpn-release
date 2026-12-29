@@ -31,10 +31,13 @@ textarea{font-family:Consolas,monospace;font-size:.85rem;min-height:9rem}label{d
 <details class="card" id="s-state" open><summary><h2 id="headline">Lade …</h2></summary><p id="detail" class="muted"></p></details>
 <details class="card" id="s-tunnels" open><summary><h2>Tunnel</h2><span class="hint" id="h-tunnels"></span></summary><div id="tunnels"></div>
 <details id="adder"><summary>Tunnel hinzufügen</summary>
-<p class="small muted">WireGuard-Datei deines Anbieters auswählen oder den Inhalt einfügen. Für mehrere Tunnel brauchst du mehrere Dateien.</p>
-<label for="file">Dateien (.conf)</label><input id="file" type="file" accept=".conf,.txt" multiple>
+<p class="small muted">WireGuard- oder OpenVPN-Datei deines Anbieters auswählen oder den Inhalt einfügen. Für mehrere Tunnel brauchst du mehrere Dateien. Liegen neben der .ovpn-Datei noch Zertifikate (.crt, .key, .pem), wähle sie zusammen mit ihr aus.</p>
+<label for="file">Dateien (.conf, .ovpn)</label><input id="file" type="file" accept=".conf,.ovpn,.txt,.crt,.cer,.key,.pem" multiple><p id="picked" class="small" hidden></p>
 <label for="name">Name</label><input id="name" maxlength="40" autocomplete="off">
 <label for="conf">Inhalt</label><textarea id="conf" spellcheck="false" autocomplete="off"></textarea>
+<div id="login" hidden><p class="small">OpenVPN braucht hier die Zugangsdaten deines VPN-Anbieters. Manche Anbieter geben dafür eigene aus, nicht die der Webseite.</p>
+<label for="ouser">Benutzername</label><input id="ouser" autocomplete="off" spellcheck="false">
+<label for="opass">Passwort</label><input id="opass" type="password" autocomplete="off"></div>
 <p><button id="add" type="button">Hinzufügen</button></p></details></details>
 <details class="card" id="s-block" open><summary><h2>Werbeblocker</h2><span class="hint" id="h-block"></span></summary>
 <label><input id="bon" type="checkbox" class="check">Werbung und Tracker sperren</label>
@@ -125,7 +128,7 @@ function show(s){
   const key=JSON.stringify([s.tunnels,s.connected,s.strategy]);if(key===drawn)return;drawn=key;
   const focus=document.activeElement&&document.activeElement.dataset.k;
   const box=$('tunnels');box.replaceChildren();
-  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Füge unten die WireGuard-Datei deines Anbieters hinzu.','muted'));$('adder').open=$('s-tunnels').open=true}
+  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Füge unten die WireGuard- oder OpenVPN-Datei deines Anbieters hinzu.','muted'));$('adder').open=$('s-tunnels').open=true}
   s.tunnels.forEach((t,i)=>{
     const d=el('div',null,'item'),r=el('div',null,'row'),n=el('div',null,'grow');
     n.append(el('strong',t.name),el('div',t.endpoint,'small muted'));
@@ -215,12 +218,30 @@ for(const k of ['kill','lan','autostart','check_updates'])$(k).addEventListener(
 $('lock').addEventListener('click',()=>{$('lock').disabled=true;act('lock',{})});
 $('free').addEventListener('click',()=>act('disconnect',{}));
 $('guard').addEventListener('change',e=>act('guard',{on:e.target.checked}));
+// profiles that wait for a login, and certificates chosen beside a profile
+let pending=[],certs=[];
+const needsLogin=t=>/^[ \t]*(--)?auth-user-pass\b/im.test(t)&&!/<auth-user-pass>/i.test(t);
+const base=f=>f.name.replace(/\.[^.]*$/,'').slice(0,40);
+function picked(){$('login').hidden=!(pending.length||needsLogin($('conf').value));
+  const p=[];if(pending.length)p.push('Wartet auf die Zugangsdaten: '+pending.map(x=>x.name).join(', '));if(certs.length)p.push('Dazu gewählt: '+certs.map(c=>c.name).join(', '));
+  $('picked').hidden=!p.length;$('picked').textContent=p.join('. ')}
+const body=(name,conf)=>({name,conf,user:$('ouser').value,password:$('opass').value,files:certs});
+$('conf').addEventListener('input',()=>{pending=[];picked()});
 $('file').addEventListener('change',async e=>{
-  const fs=[...e.target.files];if(!fs.length)return;const base=f=>f.name.replace(/\.[^.]*$/,'').slice(0,40);
-  if(fs.length===1){$('name').value=base(fs[0]);$('conf').value=await fs[0].text();return}
-  const bad=[];for(const f of fs){try{show(await call('tunnel/add',{name:base(f),conf:await f.text()}))}catch(x){bad.push(f.name+': '+x.message)}}
-  e.target.value='';say(bad.join(' '))});
-$('add').addEventListener('click',async()=>{const b=$('add');b.disabled=true;if(await act('tunnel/add',{name:$('name').value,conf:$('conf').value})){$('name').value=$('conf').value=$('file').value='';$('adder').open=false}b.disabled=false});
+  const fs=[...e.target.files];if(!fs.length)return;
+  const isCert=f=>/\.(crt|cer|key|pem)$/i.test(f.name),profs=fs.filter(f=>!isCert(f));
+  certs=await Promise.all(fs.filter(isCert).map(async f=>({name:f.name,text:await f.text()})));
+  if(profs.length)pending=[];
+  if(profs.length===1){$('name').value=base(profs[0]);$('conf').value=await profs[0].text()}
+  if(profs.length<2){picked();return}
+  $('name').value=$('conf').value='';const l=[];
+  for(const f of profs){const conf=await f.text();if(needsLogin(conf))pending.push({name:base(f),conf});else l.push({name:base(f),conf})}
+  const bad=await addAll(l);if(!pending.length){certs=[];e.target.value=''}picked();say(bad.map(x=>x.text).join(' '))});
+async function addAll(l){const bad=[];for(const p of l){try{show(await call('tunnel/add',body(p.name,p.conf)))}catch(x){bad.push({...p,text:p.name+': '+x.message})}}return bad}
+$('add').addEventListener('click',async()=>{const b=$('add');b.disabled=true;let ok;
+  if(pending.length){const bad=await addAll(pending);pending=bad.map(({name,conf})=>({name,conf}));say(bad.map(x=>x.text).join(' '));ok=!bad.length}
+  else ok=await act('tunnel/add',body($('name').value,$('conf').value));
+  if(ok){for(const i of ['name','conf','file','ouser','opass'])$(i).value='';certs=[];$('adder').open=false}picked();b.disabled=false});
 const WORD={ok:'in Ordnung',warn:'Hinweis',bad:'Problem',unknown:'unklar'};
 function results(box,list){for(const c of list){const d=el('div',null,'item'),r=el('div',null,'row');r.append(el('strong',c.title,'grow'),el('span',WORD[c.state],'state '+c.state));d.append(r,el('p',c.text));
   if(c.fix==='firewall'){const b=el('button','Regeln für MPVPN Lite anlegen');b.type='button';b.addEventListener('click',async()=>{b.disabled=true;if(await act('firewall',{}))$('check').click();b.disabled=false});d.append(b)}box.append(d)}}

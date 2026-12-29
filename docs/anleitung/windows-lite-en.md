@@ -4,13 +4,14 @@
 >
 > Connecting was tested on a real Windows PC. The ad blocker, split tunneling, start with Windows and the manual block were not yet. The interface is in German for now, so this guide gives the German labels.
 
-MPVPN Lite sends the internet traffic of one PC through several WireGuard tunnels at once. It is not a gateway for other devices. For that there is [MPVPN itself](installation.md) (German).
+MPVPN Lite sends the internet traffic of one PC through several WireGuard and OpenVPN tunnels at once. It is not a gateway for other devices. For that there is [MPVPN itself](installation.md) (German).
 
 ## 1. What you need
 
 - Windows 10 or 11, 64-bit, also on ARM
 - an account with administrator rights
-- one or more WireGuard files (`.conf`) from your VPN provider. AmneziaWG files work too, OpenVPN and IPsec do not.
+- one or more WireGuard files (`.conf`) or OpenVPN files (`.ovpn`) from your VPN provider, mixed if you like. AmneziaWG files work too, IPsec does not. WireGuard is usually faster.
+- for OpenVPN often a user name and password as well. Some providers issue separate ones for this, not those of their website.
 
 ## 2. Install
 
@@ -28,7 +29,7 @@ The installer brings everything along, including the Wintun network driver, and 
 ## 3. Connect
 
 1. Open **MPVPN Lite** in the start menu. The control page opens in your browser. Only this PC can reach it.
-2. Open **Tunnel hinzufügen** (add tunnel) and choose your files, several at once if you like.
+2. Open **Tunnel hinzufügen** (add tunnel) and choose your files, several at once if you like. If certificates (`.crt`, `.key`, `.pem`) came with an `.ovpn` file, choose them together with it. If OpenVPN needs a login, fields for user name (**Benutzername**) and password (**Passwort**) appear.
 3. Click **Verbinden** (connect).
 4. Run the **Leak-Test**. It shows whether websites still see your real address.
 

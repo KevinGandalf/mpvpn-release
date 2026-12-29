@@ -12,10 +12,10 @@ import (
 	"github.com/KevinGandalf/mpvpn-win/internal/wfp"
 )
 
-// Tunnel is a stored WireGuard file.
+// Tunnel is a stored WireGuard file or OpenVPN profile.
 type Tunnel struct {
 	Name    string `json:"name"`
-	Conf    string `json:"conf"` // with the private key: never leaves the program
+	Conf    string `json:"conf"` // with private key and password: never leaves the program
 	Enabled bool   `json:"enabled"`
 }
 

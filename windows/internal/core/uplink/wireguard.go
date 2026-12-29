@@ -58,11 +58,11 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	} else if ok {
 		cb.batchInit = amnezia
 		bind = cb
-	} else if !amnezia || usesObfuscation(uapiConf) {
+	} else {
 		if bind, err = bindFor(name, uapiConf); err != nil {
 			return nil, err
 		}
-	} // else AmneziaWG on its own UDP bind
+	}
 
 	tun, tnet, err := netstack.CreateNetTUN(
 		[]netip.Addr{localIP},
@@ -107,7 +107,7 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	u.net.Store(tnet)
 	if wgquick.Is(uapiConf) {
 		if f, err := wgquick.Parse(uapiConf); err == nil && len(f.DNS) > 0 {
-			u.dns = net.JoinHostPort(f.DNS[0].String(), "53")
+			u.setDNS(net.JoinHostPort(f.DNS[0].String(), "53"))
 		}
 	}
 	u.port.Store(int32(port))

@@ -32,6 +32,9 @@ func ClearPhysical() { setPhysical(0, false) }
 func setPhysical(index uint32, set bool) {
 	phys.Lock()
 	defer phys.Unlock()
+	if phys.index != index || phys.set != set {
+		moveOpenVPN()
+	}
 	phys.index, phys.set = index, set
 	for b := range phys.binds {
 		_ = b.apply()

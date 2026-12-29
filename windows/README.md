@@ -1,6 +1,6 @@
 # MPVPN Lite für Windows
 
-Leitet den Internetverkehr eines Windows-PCs über mehrere WireGuard-Tunnel
+Leitet den Internetverkehr eines Windows-PCs über mehrere WireGuard- und OpenVPN-Tunnel
 gleichzeitig. Die kleine Schwester von MPVPN: Sie schützt nur den PC, auf dem
 sie läuft, und ist kein Gateway für andere Geräte.
 
@@ -8,7 +8,7 @@ sie läuft, und ist kein Gateway für andere Geräte.
 
 ## Was geht
 
-- bis zu 20 WireGuard- oder AmneziaWG-Dateien, alle gleichzeitig verbunden
+- bis zu 20 WireGuard-, AmneziaWG- oder OpenVPN-Dateien, auch gemischt, alle gleichzeitig verbunden
 - Verteilung je Webseite, nach Auslastung, nach Geschwindigkeit oder nur als Ersatz
 - fällt ein Tunnel aus, übernehmen die anderen; antwortet keiner, geht nichts
   ungeschützt hinaus, solange das Programm läuft
@@ -26,7 +26,7 @@ sie läuft, und ist kein Gateway für andere Geräte.
 - Updates auf Knopfdruck, mit geprüfter Signatur
 - Geräte im eigenen Netz (Drucker, NAS) bleiben erreichbar
 
-Nicht dabei: OpenVPN und IPsec.
+Nicht dabei: IPsec.
 
 ## Installieren
 

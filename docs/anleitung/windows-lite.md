@@ -4,13 +4,14 @@
 >
 > Das Verbinden ist auf einem echten Windows-PC getestet. Werbeblocker, Split-Tunneling, Autostart und das Sperren von Hand sind es noch nicht.
 
-MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard-Tunnel gleichzeitig. Es ist kein Gateway für andere Geräte. Dafür gibt es [MPVPN selbst](installation.md).
+MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig. Es ist kein Gateway für andere Geräte. Dafür gibt es [MPVPN selbst](installation.md).
 
 ## 1. Was du brauchst
 
 - Windows 10 oder 11 mit 64 Bit, auch auf ARM
 - ein Konto mit Administratorrechten
-- eine oder mehrere WireGuard-Dateien (`.conf`) deines VPN-Anbieters. AmneziaWG-Dateien gehen auch, OpenVPN und IPsec nicht.
+- eine oder mehrere WireGuard-Dateien (`.conf`) oder OpenVPN-Dateien (`.ovpn`) deines VPN-Anbieters, auch gemischt. AmneziaWG-Dateien gehen auch, IPsec nicht. WireGuard ist meist schneller.
+- für OpenVPN oft auch Benutzername und Passwort. Manche Anbieter geben dafür eigene Zugangsdaten aus, nicht die der Webseite.
 
 ## 2. Installieren
 
@@ -28,7 +29,7 @@ Der Installer bringt alles mit, auch den Netzwerktreiber Wintun, und legt die Re
 ## 3. Verbinden
 
 1. Öffne **MPVPN Lite** im Startmenü. Die Bedienseite erscheint im Browser. Sie ist nur von diesem PC aus erreichbar.
-2. Klappe **Tunnel hinzufügen** auf und wähle deine Dateien aus, gern mehrere auf einmal.
+2. Klappe **Tunnel hinzufügen** auf und wähle deine Dateien aus, gern mehrere auf einmal. Liegen neben einer `.ovpn`-Datei noch Zertifikate (`.crt`, `.key`, `.pem`), wähle sie zusammen mit ihr aus. Braucht OpenVPN Zugangsdaten, erscheinen Felder dafür.
 3. Klicke auf **Verbinden**.
 4. Starte den **Leak-Test**. Er zeigt, ob Webseiten noch deine echte Adresse sehen.
 
