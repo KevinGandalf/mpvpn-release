@@ -114,6 +114,7 @@ type AdminServer struct {
 
 	updater  *updater.Updater
 	osUpdate OSUpdate
+	webProxy WebProxy
 }
 
 type AdminConfig struct {
@@ -187,6 +188,8 @@ type AdminConfig struct {
 	Updater *updater.Updater
 	// OSUpdate updates the operating system (nil: not available).
 	OSUpdate OSUpdate
+	// Proxy is the web proxy (nil: not available).
+	Proxy WebProxy
 }
 
 func NewAdmin(cfg AdminConfig) *AdminServer {
@@ -230,6 +233,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		configPath:     cfg.ConfigPath,
 		updater:        cfg.Updater,
 		osUpdate:       cfg.OSUpdate,
+		webProxy:       cfg.Proxy,
 	}
 	if cfg.BackupDir != "" {
 		a.backups = backup.NewScheduler(cfg.BackupDir, a.makeBackup)
@@ -306,6 +310,8 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/backup/files/", s.handleBackupFile)
 	mux.HandleFunc("/api/backup/keypair", s.handleBackupKeypair)
 	mux.HandleFunc("/api/dhcp", s.handleDHCP)
+	mux.HandleFunc("/api/proxy", s.handleProxy)
+	mux.HandleFunc("/api/proxy/cache", s.handleProxyCache)
 	mux.HandleFunc("/api/network", s.handleNetwork)
 	mux.HandleFunc("/api/network/scan", s.handleNetworkScan)
 	mux.HandleFunc("/api/network/history", s.handleNetworkHistory)

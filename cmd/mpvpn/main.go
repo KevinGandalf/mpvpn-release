@@ -48,6 +48,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/update"
 	"github.com/KevinGandalf/mpvpn-Full/internal/updater"
 	"github.com/KevinGandalf/mpvpn-Full/internal/uplink"
+	"github.com/KevinGandalf/mpvpn-Full/internal/vlan"
 	"github.com/KevinGandalf/mpvpn-Full/internal/web"
 )
 
@@ -499,7 +500,14 @@ func main() {
 	if db != nil {
 		netRT.SetDB(db)
 	}
-	netRT.Apply(cfg)
+	// Web proxy: before the VLANs, whose DHCP servers announce it only when
+	// it runs.
+	webPx := newWebProxy(ing, dnsHandler, netRT, globalMetrics)
+	vlan.Set(vlan.NewPolicy(cfg.VLANs, vlanParent))
+	run := *cfg // applyProxy marks a proxy that could not start as off
+	applyProxy(webPx, &run)
+	defer webPx.Close()
+	netRT.Apply(&run)
 	defer netRT.Close()
 
 	// Optional management WireGuard (admin access from outside only through
@@ -681,6 +689,7 @@ func main() {
 			Commit:       commit,
 			Updater:      upd,
 			OSUpdate:     osUpd,
+			Proxy:        webPx,
 			Deadman:      dm,
 			Paranoid:     guard,
 			Rotation:     rotator,
@@ -753,6 +762,7 @@ func main() {
 				tsRT.Apply(&live, db)
 				applyRW(rw, &live, db)
 				h3.apply(&live, db)
+				applyProxy(webPx, &live)
 				netRT.Apply(&live)
 				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())
@@ -807,10 +817,11 @@ func main() {
 		// VLANs and client settings of the file (the admin database's
 		// "vlans" setting, when set, still wins)
 		if fc, err := config.LoadWithPassword(*cfgPath, pass); err == nil {
-			fileCfg.VLANs, fileCfg.Clients = fc.VLANs, fc.Clients
+			fileCfg.VLANs, fileCfg.Clients, fileCfg.Proxy = fc.VLANs, fc.Clients, fc.Proxy
 			if db == nil {
 				live := *cfg
-				live.VLANs, live.Clients = fc.VLANs, fc.Clients
+				live.VLANs, live.Clients, live.Proxy = fc.VLANs, fc.Clients, fc.Proxy
+				applyProxy(webPx, &live)
 				netRT.Apply(&live)
 				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
 			}
@@ -831,6 +842,9 @@ func main() {
 			newDNS = &live.DNS
 			reloadNoLog, reloadClients = live.Logging.NoLog, live.Clients
 			direct.SetDNS(live.DNS.DirectServers)
+			applyProxy(webPx, &live)
+			netRT.Apply(&live)
+			_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
 		} else {
 			ruleEngine.ReloadAll(newRules, newLists)
 			direct.SetDNS(newDNS.DirectServers)
@@ -1014,7 +1028,10 @@ func closeUplinks(ups *uplink.Set) {
 func runPanicOnly(cfg *config.Config, ctrl *control.Controller) error {
 	slog.Warn("PANIC: tearing down all uplinks and closing the kill switch")
 	stack.MarkPanicked() // first: nothing may start tunnels from now on
-	ctrl.Lockdown()      // waits for a running uplink sync, closes everything
+	if p := webProxy.Load(); p != nil {
+		p.Close() // no more tunnels, cache emptied
+	}
+	ctrl.Lockdown() // waits for a running uplink sync, closes everything
 	err := stack.PanicLockdown(statedir.Dir(), cfg.TUN.Name)
 	if err != nil {
 		slog.Error("panic: kill switch lockdown failed", "error", err)
@@ -1267,6 +1284,7 @@ func inputGuard(c *config.Config, dnsLocal string) stack.InputGuard {
 		g.AdminOnly = mgmtwg.Interface
 	}
 	vlanGuard(&g, c)
+	guardProxy(&g, c)
 	guardRW(&g, c)
 	return g
 }

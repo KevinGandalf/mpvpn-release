@@ -3,6 +3,7 @@ package stack
 import (
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +59,10 @@ type InputGuard struct {
 	// Isolated VLAN interfaces: their clients reach the tunnels and MPVPN's
 	// DNS/DHCP only – no other host service, no LAN, no other VLAN.
 	Isolated []string
+	// ProxyPort of the web proxy: open for the isolated VLANs in
+	// ProxyIsolated (the proxy itself refuses every local destination).
+	ProxyPort     int
+	ProxyIsolated []string
 	// RoadWarrior is the interface of the road-warrior access (mpvpn-rw):
 	// its devices reach DNS (and ping) on the box and no other host service;
 	// forwarded, only into the tunnel – with RoadWarriorLAN also into local
@@ -103,6 +108,28 @@ var DoHAddrs = []string{
 	"185.222.222.222", "45.11.45.11",
 	"223.5.5.5", "223.6.6.6", "1.12.12.12", "120.53.53.53",
 	"193.110.81.0/24", "185.253.5.0/24",
+}
+
+var dohPrefixes = sync.OnceValue(func() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range DoHAddrs {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p)
+		} else if a, err := netip.ParseAddr(s); err == nil {
+			out = append(out, netip.PrefixFrom(a, 32))
+		}
+	}
+	return out
+})
+
+// IsDoHAddr reports whether a belongs to a well-known public DoH resolver.
+func IsDoHAddr(a netip.Addr) bool {
+	for _, p := range dohPrefixes() {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 var fw struct {
@@ -179,6 +206,9 @@ func guardRulesetTS(tunName string, g InputGuard, ts TailnetFirewall) string {
 		fmt.Fprintf(&b, "\t\tiifname %s ct state established,related accept\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s udp dport { 53, 67 } accept comment \"isolated VLAN: DNS and DHCP\"\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s tcp dport 53 accept\n", iso)
+		if len(g.ProxyIsolated) > 0 && g.ProxyPort > 0 {
+			fmt.Fprintf(&b, "\t\tiifname %s tcp dport %d accept comment \"isolated VLAN: web proxy\"\n", ifset(g.ProxyIsolated), g.ProxyPort)
+		}
 		fmt.Fprintf(&b, "\t\tiifname %s udp sport { 137, 5353 } accept comment \"name answers to the client discovery\"\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s icmp type echo-request accept\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s drop comment \"isolated VLAN: no other host service\"\n", iso)

@@ -195,6 +195,7 @@ type Server struct {
 	now     func() time.Time
 	inUse   func(netip.Addr) bool // conflict check (ARP/ping); nil = none
 	onLease func()                // leases changed (DNS names, UI)
+	wpad    int                   // port of the proxy's PAC file on this host, 0 = none
 }
 
 type offer struct {
@@ -222,6 +223,34 @@ func (s *Server) SetConflictCheck(f func(netip.Addr) bool) { s.mu.Lock(); s.inUs
 
 // OnChange is called after leases changed.
 func (s *Server) OnChange(f func()) { s.mu.Lock(); s.onLease = f; s.mu.Unlock() }
+
+// optionWPAD is the address of the proxy configuration file (PAC). It was
+// never standardised, but Windows, macOS and iOS ask for it.
+const optionWPAD = dhcpv4.GenericOptionCode(252)
+
+// asksWPAD compares the numbers: a parsed request has its own code type.
+func asksWPAD(req *dhcpv4.DHCPv4) bool {
+	for _, c := range req.ParameterRequestList() {
+		if c.Code() == optionWPAD.Code() {
+			return true
+		}
+	}
+	return false
+}
+
+// SetWPAD announces the PAC file of the proxy on this host's port to devices
+// that ask for it (0 = no announcement).
+func (s *Server) SetWPAD(port int) { s.mu.Lock(); s.wpad = port; s.mu.Unlock() }
+
+// WPADURL is the announced address ("" = none).
+func (s *Server) WPADURL() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.wpad == 0 || !s.net.Self.IsValid() {
+		return ""
+	}
+	return fmt.Sprintf("http://%s:%d/wpad.dat", s.net.Self, s.wpad)
+}
 
 // Apply installs a new configuration and the static assignments.
 func (s *Server) Apply(c Config, n Network, statics []Static) error {
@@ -551,6 +580,9 @@ func (s *Server) reply(req *dhcpv4.DHCPv4, t dhcpv4.MessageType, ip netip.Addr) 
 	if host != "" {
 		mods = append(mods, dhcpv4.WithOption(dhcpv4.OptHostName(host)))
 	}
+	if u := s.WPADURL(); u != "" && asksWPAD(req) {
+		mods = append(mods, dhcpv4.WithOption(dhcpv4.OptGeneric(optionWPAD, []byte(u))))
+	}
 	r, err := dhcpv4.NewReplyFromRequest(req, mods...)
 	if err != nil {
 		return nil
@@ -650,6 +682,11 @@ func (s *Server) Lookup(name string) (netip.Addr, bool) {
 			a, err := netip.ParseAddr(st.IP)
 			return a, err == nil
 		}
+	}
+	// Browsers look for "wpad" to find their proxy: a device must not take
+	// that name just by calling itself so (a static assignment may).
+	if name == "wpad" || name == "isatap" {
+		return netip.Addr{}, false
 	}
 	for _, l := range s.leases {
 		if l.Hostname == name && (l.Static || l.Expires.After(now)) {

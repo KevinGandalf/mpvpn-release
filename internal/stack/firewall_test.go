@@ -2,6 +2,7 @@ package stack
 
 import (
 	"errors"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,5 +194,18 @@ func TestGuardRoadWarrior(t *testing.T) {
 				t.Fatalf("nft -c: %v\n%s", err, out)
 			}
 		}
+	}
+}
+
+func TestProxyGuard(t *testing.T) {
+	g := InputGuard{TCP: []int{3128}, Isolated: []string{"eth0.10", "eth0.30"}, ProxyPort: 3128, ProxyIsolated: []string{"eth0.10"}}
+	r := guardRuleset("mpvpn0", g)
+	open := strings.Index(r, `iifname { "eth0.10" } tcp dport 3128 accept`)
+	drop := strings.Index(r, `drop comment "isolated VLAN: no other host service"`)
+	if open < 0 || drop < open || !strings.Contains(r, `tcp dport { 3128 } drop comment "MPVPN services: LAN only"`) {
+		t.Errorf("proxy rules:\n%s", r)
+	}
+	if !IsDoHAddr(netip.MustParseAddr("1.1.1.1")) || !IsDoHAddr(netip.MustParseAddr("194.242.2.7")) || IsDoHAddr(netip.MustParseAddr("203.0.113.1")) {
+		t.Error("IsDoHAddr")
 	}
 }

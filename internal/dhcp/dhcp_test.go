@@ -194,3 +194,50 @@ func TestScopedStore(t *testing.T) {
 		t.Fatalf("delete hit the wrong scope: lan %v vlan %v", l, v)
 	}
 }
+
+func TestWPAD(t *testing.T) {
+	s := newSrv(t, &memStore{m: map[string]Lease{}})
+	inform := func(codes ...dhcpv4.OptionCode) string {
+		// over the wire format, as from a real device
+		req, err := dhcpv4.FromBytes(msg(t, "aa:bb:cc:00:00:01", dhcpv4.MessageTypeInform, dhcpv4.WithRequestedOptions(codes...)).ToBytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := s.handle(req)
+		if r == nil {
+			t.Fatal("no answer")
+		}
+		return string(r.Options.Get(dhcpv4.GenericOptionCode(252)))
+	}
+	if got := inform(optionWPAD); got != "" {
+		t.Errorf("announced while off: %q", got)
+	}
+	s.SetWPAD(3128)
+	if got := inform(dhcpv4.OptionRouter, optionWPAD); got != "http://192.168.50.1:3128/wpad.dat" {
+		t.Errorf("option 252 = %q", got)
+	}
+	if got := inform(dhcpv4.OptionRouter); got != "" {
+		t.Errorf("sent to a device that did not ask: %q", got)
+	}
+	s.SetWPAD(0)
+	if got := inform(optionWPAD); got != "" {
+		t.Errorf("still announced: %q", got)
+	}
+}
+
+// A device that calls itself "wpad" must not become the proxy of the others.
+func TestReservedNames(t *testing.T) {
+	s := newSrv(t, &memStore{m: map[string]Lease{}})
+	dora(t, s, "52:54:00:aa:00:01", "wpad")
+	dora(t, s, "52:54:00:aa:00:02", "laptop")
+	if a, ok := s.Lookup("wpad.lan"); ok {
+		t.Errorf("wpad.lan = %v", a)
+	}
+	if _, ok := s.Lookup("laptop.lan"); !ok {
+		t.Error("laptop.lan missing")
+	}
+	s = newSrv(t, &memStore{m: map[string]Lease{}}, Static{MAC: "52:54:00:aa:00:03", IP: "192.168.50.7", Hostname: "wpad"})
+	if _, ok := s.Lookup("wpad"); !ok {
+		t.Error("a static assignment may use the name")
+	}
+}

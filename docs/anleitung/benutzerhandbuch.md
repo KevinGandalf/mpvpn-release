@@ -16,6 +16,7 @@
 6a. [Werbeblocker](#6a-werbeblocker)
 7. [DHCP](#7-dhcp)
 7a. [Netzwerk: Geräte und VLANs](#7a-netzwerk-geräte-und-vlans)
+7b. [Proxy](#7b-proxy)
 8. [Backup](#8-backup)
 9. [Einstellungen](#9-einstellungen)
 10. [Notfall](#10-notfall)
@@ -362,6 +363,18 @@ Mit VLANs teilst du dein Netz auf, zum Beispiel: VLAN 10 für Kameras und Smart 
 - **DHCP-Server im VLAN:** vergibt Adressen im VLAN (Bereich wird vorgeschlagen, `.100`–`.199`).
 
 Die Tabelle zeigt für jedes VLAN die Schnittstelle, ob sie aktiv ist, die Uplinks und den DHCP-Server mit der Zahl der vergebenen Adressen.
+
+## 7b. Proxy
+
+MPVPN hat einen eigenen Web-Proxy für die Geräte in deinen Netzen. Geräte, die MPVPN schon als Gateway benutzen, brauchen ihn nicht. Nützlich ist er für Geräte, deren Gateway noch der Router ist: Ihr Web-Verkehr läuft über den Proxy trotzdem durch die Tunnel.
+
+1. Menü **Proxy** öffnen und **Web-Proxy** einschalten.
+2. Unter **Einstellungen** die Netze wählen, die ihn benutzen dürfen.
+3. Geräte einrichten: Unter **Adressen** steht je Netz der Proxy und die PAC-Adresse zum Eintragen.
+
+**Per DHCP verteilen** gibt die Einstellung automatisch mit, wenn MPVPN der DHCP-Server ist. Geräte übernehmen sie nur, wenn bei ihnen die automatische Proxy-Suche eingeschaltet ist; Android unterstützt das nicht.
+
+HTTPS-Seiten laufen als verschlüsselter Tunnel durch, MPVPN kann nicht hineinsehen. Der **Zwischenspeicher** wirkt deshalb nur bei HTTP. Er liegt im Arbeitsspeicher und ist im No-Log-Modus aus. Regeln, Split DNS und die Uplinks je VLAN gelten auch über den Proxy; Adressen im eigenen Netz sind darüber nicht erreichbar. Einzelheiten: [docs/proxy.md](../proxy.md).
 
 ## 8. Backup
 

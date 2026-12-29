@@ -194,6 +194,7 @@ Vollständig kommentiert in `config.example.yaml`. Die wichtigsten:
 | `obfuscation` | Server-Seite für WireGuard über HTTPS (nur Builds mit `-tags obfs`) |
 | `uplinks`, `rules`, `split_dns` | Startbestand, danach im Webinterface gepflegt (Menü **Verbindung** legt Uplinks an: WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5). Eine AmneziaWG-Datei (`Jc`/`Jmin`/`Jmax`/`S1`–`S4`/`H1`–`H4`/`I1`–`I5` im `[Interface]`) wird als `conf` genauso eingetragen – [docs/amneziawg.md](../amneziawg.md); `[Transport]` für Shadowsocks/SOCKS5/HTTPS-Fallback – [docs/transport-fallback.md](../transport-fallback.md); SOCKS5-Uplink als `[SOCKS5]` mit `Server`, `Via`, `User`, `Password`, `UDP` – [docs/mullvad-spezifisch.md](../mullvad-spezifisch.md) |
 | `vlans`, `clients` | VLANs mit Uplinks, Admin-Zugang, Isolation, DHCP; Geräteerkennung – Kapitel 10b |
+| `proxy` | Web-Proxy für LAN und VLANs: `enabled`, `port` (3128), `dhcp` (PAC-Adresse per Option 252), `networks` (`lan`, VLAN-IDs; leer = alle), `cache_mb`, `ports`; Shell `-set proxy=yes`, `proxy_port`, `proxy_dhcp`, `proxy_networks`, `proxy_cache_mb`, `proxy_ports` – [docs/proxy.md](../proxy.md) |
 
 ## 5. Netzbetrieb: Gateway, Kill-Switch, DNS, IPv6
 

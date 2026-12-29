@@ -200,7 +200,7 @@ sha256sum mpvpn-pro       # muss mit SHA256SUMS bzw. manifest.json des Releases 
 
 **Container und VMs:** In einer VM (KVM, Proxmox, VirtualBox, VMware) läuft MPVPN wie auf echter Hardware. In LXC- oder Docker-Containern braucht es das Gerät `/dev/net/tun`, die Fähigkeit `NET_ADMIN` und ein eigenes Netzwerk-Namespace; der Kill-Switch schützt dort nur den Container. Empfohlen ist eine VM.
 
-**Ports** (aus dem LAN erreichbar, aus dem Internet gesperrt): 9090/tcp Einrichtungsassistent (nur beim ersten Start), 8443/tcp Webinterface, 53/udp+tcp DNS, 67/udp DHCP (wenn eingeschaltet).
+**Ports** (aus dem LAN erreichbar, aus dem Internet gesperrt): 9090/tcp Einrichtungsassistent (nur beim ersten Start), 8443/tcp Webinterface, 53/udp+tcp DNS, 67/udp DHCP (wenn eingeschaltet), 3128/tcp Web-Proxy (wenn eingeschaltet).
 
 ## 6. Bereitstellen
 

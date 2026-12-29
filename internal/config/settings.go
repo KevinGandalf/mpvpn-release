@@ -158,6 +158,9 @@ func ApplySetting(c *Config, key, val string) error {
 	if ok, err := applyTailscaleSetting(c, key, val); ok {
 		return err
 	}
+	if ok, err := applyProxySetting(c, key, val); ok {
+		return err
+	}
 	if strings.HasPrefix(key, "dns_sinkhole") {
 		return applySinkholeSetting(&c.DNS.Sinkhole, key, val)
 	}
@@ -661,6 +664,9 @@ func ApplySetting(c *Config, key, val string) error {
 // SettingValue returns the effective value of a setting in c, as text.
 func SettingValue(c *Config, key string) string {
 	if v, ok := tailscaleSettingValue(c, key); ok {
+		return v
+	}
+	if v, ok := proxySettingValue(c, key); ok {
 		return v
 	}
 	if strings.HasPrefix(key, "dns_sinkhole") {

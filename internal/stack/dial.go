@@ -64,6 +64,18 @@ func (i *Ingress) dialTCP(flow uplink.FlowKey, dst string) (net.Conn, uplink.Upl
 	}, func(tried map[string]bool) bool { return i.hasOther(flow, tried) }, dst, i.acquire, i.release)
 }
 
+// DialProxy connects for a client of the web proxy (internal/webproxy) with the
+// same rules, VLAN pools, failover and connection limits as a routed
+// connection. release must be called when the connection has ended.
+func (i *Ingress) DialProxy(src netip.Addr, domain string, dst netip.AddrPort) (c net.Conn, release func(), err error) {
+	flow := uplink.FlowKey{Src: src, Dst: dst.Addr(), DstPort: dst.Port(), Proto: 6, Domain: domain}
+	c, up, err := i.dialTCP(flow, dst.String())
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, func() { i.release(up.Name()) }, nil
+}
+
 func (i *Ingress) acquire(name string) bool {
 	return i.limiter == nil || i.limiter.Acquire(name)
 }

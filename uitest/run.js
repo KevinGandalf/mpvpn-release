@@ -138,6 +138,10 @@ function load(file, url, routes, lang = 'de') {
         paths: [{ name: 'mullvad-fra', kind: 'uplink', healthy: true, active: 1, bytes_in: 10, bytes_out: 5, rtt_ms: 18, geo: { ip: '185.0.0.1', city: '<b>X</b>', country: 'DE', lat: 50.1, lon: 8.7 } },
           { name: 'direct', kind: 'direct', healthy: true, active: 0, bytes_in: 0, bytes_out: 0 }] }],
       '/assets/world.json': () => [200, { w: 1000, h: 500, d: 'M0,0L10,0L10,10Z' }],
+      'GET /api/proxy': () => [200, { settings: { proxy: 'yes', proxy_port: '3128', proxy_dhcp: 'yes', proxy_networks: 'lan', proxy_cache_mb: '64', proxy_ports: '80,443,1024-65535' },
+        status: { running: true, port: 3128, active: 2, requests: 120, tunnels: 100, refused: 3, bytes: 5242880, cache_hits: 7, cache_bytes: 1048576, cache_size: 2097152, cache_max: 67108864, clients: [{ ip: '192.168.1.40', network: 'lan', requests: 120, refused: 3, active: 2, seen: '2026-12-29T10:00:00Z' }] },
+        networks: [{ id: 'lan', name: 'LAN (eth0)', serve: true, proxy: '192.168.1.36:3128', pac: 'http://192.168.1.36:3128/proxy.pac', dhcp: 'announced' }, { id: '10', name: 'IoT (VLAN 10)', serve: false, proxy: '10.10.0.1:3128', pac: 'http://10.10.0.1:3128/proxy.pac', dhcp: '' }], hosts: { '192.168.1.40': '<b>X</b>' } }],
+      'DELETE /api/proxy/cache': () => [200, { status: 'cleared' }],
       'GET /api/dhcp': () => [200, { config: { enabled: false, range_start: '', range_end: '' }, status: { enabled: false, running: false, rogues: [{ server_ip: '192.168.1.1', offered: '192.168.1.40', router: '192.168.1.1' }], domain: 'lan' },
         statics: [{ mac: 'aa:bb:cc:dd:ee:01', ip: '192.168.1.20', hostname: 'nas' }], interfaces: [{ name: 'eth0', addr: '192.168.1.36', prefix: '192.168.1.0/24' }], default_interface: 'eth0' }],
       'PUT /api/dhcp': (b) => [200, { status: { running: !!b.enabled } }],
@@ -242,7 +246,7 @@ function load(file, url, routes, lang = 'de') {
       ok(miss.length === 0, 'english: no missing translations ' + JSON.stringify(miss));
       const german = /[äöüÄÖÜß]|\b(und|nicht|oder|Einstellungen|Gerät|Schlüssel|Verbindung|aktivieren|speichern|Übernehmen|Abbrechen|löschen|Neustart|Lebenszeichen|erneut)\b/;
       const found = [];
-      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
+      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'backup', 'settings', 'audit']) {
         en.w.showTab(tab); await tick(250);
         en.d.querySelectorAll('details').forEach(x => { x.open = true; });
         const txt = en.d.getElementById('app').textContent + ' ' + en.d.querySelector('nav').textContent;
@@ -252,7 +256,7 @@ function load(file, url, routes, lang = 'de') {
       en.w.close(); }
     const { w, d, sent, errors } = load('spa.html', 'https://h:8443/', routes);
     await tick(150);
-    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
+    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'backup', 'settings', 'audit']) {
       w.showTab(tab); await tick(150);
       ok(d.querySelector('#app h2'), 'spa: tab ' + tab + ' renders');
     }
@@ -506,6 +510,18 @@ function load(file, url, routes, lang = 'de') {
     ok(dp && dp.body.range_start === '192.168.1.100' && dp.body.interface === 'eth0', 'dhcp: save uses the suggested range');
     w.dhMakeStatic({ m: 'aa:bb:cc:dd:ee:02', i: '192.168.1.100', n: 'laptop' }); await tick();
     ok(sent.some(x => x.m === 'POST' && x.p === '/api/dhcp/static' && x.body.mac === 'aa:bb:cc:dd:ee:02'), 'dhcp: lease can be made static');
+    // --- Proxy
+    { w.showTab('proxy'); await tick(200); const g = i => d.getElementById(i);
+      ok(g('px-on').checked && /läuft/.test(g('px-state').textContent) && /192\.168\.1\.36:3128\/proxy\.pac/.test(g('px-nets').textContent) && /wird verteilt/.test(g('px-nets').textContent) && /nicht freigegeben/.test(g('px-nets').textContent), 'proxy: state, PAC address and DHCP per network');
+      ok(/<b>X<\/b>/.test(g('px-dev').textContent) && !g('px-dev').querySelector('b'), 'proxy: devices listed, names escaped');
+      const last = () => sent.filter(x => x.m === 'PUT' && x.p === '/api/settings').pop().body;
+      g('px-port').value = '8118'; await w.pxSave({ preventDefault() {} }); await tick();
+      ok(last().proxy_port === '8118' && last().proxy_networks === 'lan' && last().proxy_dhcp === 'yes', 'proxy: save sends port, networks and DHCP');
+      d.querySelectorAll('.px-net').forEach(x => { x.checked = true; }); await w.pxSave({ preventDefault() {} }); await tick();
+      ok(last().proxy_networks === 'all', 'proxy: every network selected = all');
+      d.querySelectorAll('.px-net').forEach(x => { x.checked = false; }); const n = sent.length; await w.pxSave({ preventDefault() {} }); await tick();
+      ok(sent.length === n && /Mindestens ein Netz/.test(g('px-save').textContent), 'proxy: no network selected is refused');
+      await w.pxToggle(false); await tick(); ok(last().proxy === 'no', 'proxy: switch turns it off'); await tick(800); }
     w.showTab('settings'); await tick(150);
     ok(d.querySelector('[name=strategy]').tagName === 'SELECT', 'spa: strategy is a select');
     ok(d.querySelector('[name=ssh_keys]') && d.querySelector('[name=ssh_password]') && d.querySelector('[name=admin_listen]').value === ':8443', 'settings: access section (admin port, SSH)');

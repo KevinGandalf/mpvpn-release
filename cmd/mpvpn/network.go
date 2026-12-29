@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"text/tabwriter"
@@ -38,6 +39,7 @@ type netRuntime struct {
 	tracker *clients.Tracker
 	cancel  context.CancelFunc
 	notify  *clients.Notifier
+	proxy   config.ProxyConfig // which DHCP servers announce the web proxy
 }
 
 func newNetRuntime(store dhcp.Store) *netRuntime {
@@ -70,7 +72,12 @@ func (n *netRuntime) SetDB(db *store.Store) {
 }
 
 // SetLAN gives the runtime the LAN's DHCP server (leases and names).
-func (n *netRuntime) SetLAN(m *dhcp.Manager) { n.mu.Lock(); n.lan = m; n.mu.Unlock() }
+func (n *netRuntime) SetLAN(m *dhcp.Manager) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.lan = m
+	m.SetWPAD(n.proxy.WPADPort("lan"))
+}
 
 // vlanParent is the interface VLANs without an explicit parent are created on.
 func vlanParent() string { return dhcp.DefaultInterface() }
@@ -86,6 +93,10 @@ func (n *netRuntime) Apply(c *config.Config) {
 		if err := n.links.Apply(vlan.Links(pol)); err != nil {
 			slog.Error("vlan: not every interface is ready", "error", err)
 		}
+	}
+	n.proxy = c.Proxy
+	if n.lan != nil {
+		n.lan.SetWPAD(c.Proxy.WPADPort("lan"))
 	}
 	// DHCP per VLAN
 	want := map[int]bool{}
@@ -112,6 +123,7 @@ func (n *netRuntime) Apply(c *config.Config) {
 			m = dhcp.NewManager(st)
 			n.vdhcp[v.ID] = m
 		}
+		m.SetWPAD(c.Proxy.WPADPort(strconv.Itoa(v.ID)))
 		dc := dhcp.Config{Enabled: true, Interface: e.Iface, RangeStart: v.DHCP.RangeStart, RangeEnd: v.DHCP.RangeEnd,
 			LeaseTime: v.DHCP.LeaseTime, DNS: v.DHCP.DNS, Domain: v.DHCP.Domain}
 		var statics []dhcp.Static
@@ -325,6 +337,21 @@ func (n *netRuntime) Lookup(name string) (netip.Addr, bool) {
 		}
 	}
 	return netip.Addr{}, false
+}
+
+// Domains are the local domains of all DHCP servers.
+func (n *netRuntime) Domains() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := []string{"lan"}
+	if n.lan != nil {
+		out = append(out, n.lan.Domain())
+	}
+	for _, m := range n.vdhcp {
+		out = append(out, m.Domain())
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (n *netRuntime) Domain() string {

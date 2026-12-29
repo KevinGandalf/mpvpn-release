@@ -242,6 +242,18 @@ clients:
   # known: ["aa:bb:cc:dd:ee:ff"] # empty when switched on = the devices present then
   # notify_url: https://ntfy.sh/a-long-random-topic   # optional push (HTTP POST)
 
+# Web proxy for the devices of the LAN and the VLANs (docs/proxy.md): HTTP with
+# a cache in RAM, HTTPS as a tunnel (never decrypted), same uplinks and rules as
+# without it. dhcp: hand out the PAC address (option 252). networks: lan and
+# VLAN IDs, empty = all. Shell: -set proxy=yes -set proxy_dhcp=yes …
+proxy:
+  enabled: false
+  port: 3128
+  dhcp: false
+  # networks: [lan, "10"]
+  cache_mb: 64                   # 0 = off; always off with logging.no_log
+  ports: "80,443,1024-65535"     # destination ports devices may reach
+
 rules:
   - match:
       domain: "api.netflix.com"

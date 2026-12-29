@@ -204,6 +204,7 @@ const spaHTML = `<!DOCTYPE html>
 <a href="#" onclick="showTab('rotation')" class="nav-link" id="nav-rotation"></a>
 <a href="#" onclick="showTab('network')" class="nav-link" id="nav-network"></a>
 <a href="#" onclick="showTab('dhcp')" class="nav-link" id="nav-dhcp"></a>
+<a href="#" onclick="showTab('proxy')" class="nav-link" id="nav-proxy"></a>
 <a href="#" onclick="showTab('backup')" class="nav-link" id="nav-backup"></a>
 <a href="#" onclick="showTab('settings')" class="nav-link" id="nav-settings"></a>
 <a href="#" onclick="showTab('audit')" class="nav-link" id="nav-audit"></a>
@@ -750,6 +751,7 @@ async function render(){
     case 'rotation': await renderRotation(app);break;
     case 'network': await renderNetwork(app);break;
     case 'dhcp': await renderDHCP(app);break;
+    case 'proxy': await renderProxy(app);break;
     case 'backup': await renderBackup(app);break;
     case 'settings': await renderSettings(app);break;
     case 'audit': await renderAudit(app);break;
@@ -1814,7 +1816,7 @@ function selectField(name,label,val,opts){return '<label>'+label+'<select name="
 function yesNoField(name,label,val,yesLbl,noLbl){const v=(val==='yes')?'yes':'no';return '<label>'+label+'<select name="'+esc(name)+'"><option value="yes"'+(v==='yes'?' selected':'')+'>'+esc(yesLbl)+'</option><option value="no"'+(v==='no'?' selected':'')+'>'+esc(noLbl)+'</option></select></label>'}
 function fmtB(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
 render();setInterval(()=>{if(currentTab==='dashboard')render();else if(currentTab==='audit')renderAudit(document.getElementById('app'),true);else if(currentTab==='dhcp')dhRefresh()},3000);
-` + netJS + provJS + connJS + osuJS + leakJS + sinkJS + `
+` + netJS + provJS + connJS + osuJS + leakJS + sinkJS + proxyJS + `
 </script></body></html>`
 
 const cssSPA = `
