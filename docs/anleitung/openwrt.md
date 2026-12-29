@@ -20,17 +20,21 @@ Halte die WireGuard-Dateien deines VPN-Anbieters bereit. OpenVPN und IPsec sind 
 
 | Modell | RAM | Tunnel | Gut für |
 |---|---|---|---|
-| **GL.iNet Flint 2** (GL-MT6000) | 1 GB | bis 10 | Zuhause, mit WLAN. **Unsere erste Wahl** |
-| **OpenWrt One** | 1 GB | bis 10 | Zuhause, mit WLAN, OpenWrt ab Werk |
-| **NanoPi R5C** mit 4 GB | 4 GB | 20 und mehr | viele Tunnel, WLAN nur über ein Zusatzmodul |
-| **Mini-PC** mit x86-64 und zwei Netzwerkanschlüssen | ab 2 GB | 20 und mehr | viele Tunnel, meist ohne WLAN |
-| **GL.iNet Beryl AX** (GL-MT3000) | 512 MB | bis 5 | unterwegs |
-| **GL.iNet Beryl 7** (GL-MT3600BE) | 512 MB | bis 5 | unterwegs |
-| **GL.iNet Brume 2** (GL-MT2500) | 1 GB | bis 10 | hinter einem vorhandenen Router, ohne WLAN |
+| **GL.iNet Beryl 7** (GL-MT3600BE) | 512 MB | bis 5 | klein, mit WLAN, auch unterwegs. **Erste Wahl bis 5 Tunnel** |
+| **Keenetic Titan** (KN-1812) | 1 GB | bis 10 | zuhause, mit WLAN. **Erste Wahl bis 10 Tunnel** |
+| **NanoPi R76S** mit 4 GB | 4 GB | 20 und mehr | WLAN nur über ein Zusatzmodul. **Erste Wahl für viele Tunnel** |
+| **ASUS ZenWiFi BT8** | 1 GB | bis 10 | zuhause, mit WLAN, Umstieg auf OpenWrt aufwendiger |
+| **Cudy WR3000P** | 512 MB | bis 5 | günstig, zuhause, mit WLAN, vorher Zwischenfirmware von Cudy einspielen |
+| **Cudy TR3000** | 512 MB | bis 5 | günstigstes Gerät, unterwegs, vorher Zwischenfirmware von Cudy einspielen |
+| **OpenWrt One** | 1 GB | bis 10 | zuhause, mit WLAN, OpenWrt ab Werk |
+| **Banana Pi BPI-R4 Lite** | 2 GB | 20 und mehr | Platine für Bastler |
+| **Mini-PC** mit x86-64 und zwei Netzwerkanschlüssen | ab 2 GB | 20 und mehr | viele Tunnel bei hohem Tempo |
+
+Preise, Leistungsdaten und kommende Modelle zeigt der Vergleich auf [openwrt.mpvpn.dev](https://openwrt.mpvpn.dev). Ältere Modelle mit offiziellem OpenWrt 25.12 kommen weiterhin infrage, zum Beispiel GL.iNet Flint 2 (bis 10 Tunnel) und Beryl AX (bis 5).
 
 Die Tunnelzahl richtet sich nach dem Arbeitsspeicher. Wie schnell ein Gerät damit ist, wissen wir erst nach Tests.
 
-**Nicht geeignet:** Geräte mit 256 MB RAM oder weniger, mit MIPS- oder 32-Bit-ARM-Prozessor, und Geräte ohne offizielles OpenWrt 25.12, zum Beispiel GL.iNet Flint 3 (GL-BE9300) und Slate 7 (GL-BE3600).
+**Nicht geeignet:** Geräte mit 256 MB RAM oder weniger (auch Cudy WR3000H), mit MIPS- oder 32-Bit-ARM-Prozessor, und Geräte ohne offizielles OpenWrt 25.12, zum Beispiel GL.iNet Brume 3 (GL-MT5000), Cudy TR3600, GL.iNet Flint 3 (GL-BE9300) und Slate 7 (GL-BE3600).
 
 **GL.iNet auf offizielles OpenWrt umstellen:** Lade beim [Firmware Selector](https://firmware-selector.openwrt.org) das Image „Sysupgrade“ für genau dein Modell und spiele es in der GL.iNet-Oberfläche unter System → Upgrade ein. Schalte dabei **„Einstellungen behalten“ aus**, sonst ist der Router danach womöglich nicht wie erwartet erreichbar. Danach findest du ihn unter `192.168.1.1`, das WLAN ist zunächst aus. Lade dir vorher auch die Original-Firmware für den Rückweg herunter.
 
