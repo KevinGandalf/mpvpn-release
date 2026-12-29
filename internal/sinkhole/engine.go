@@ -25,7 +25,11 @@ const (
 	maxListBytes = 64 << 20 // one download
 	maxEntries   = 4 << 20  // all lists together: 32 MB of RAM
 	retryAfter   = 5 * time.Minute
+	retryUplink  = 20 * time.Second // the tunnels are still coming up
 )
+
+// ErrNoUplink is what dial returns while no tunnel is up.
+var ErrNoUplink = errors.New("no uplink is up")
 
 // set is a sorted list of name hashes: 8 bytes per name. The hash is seeded
 // at random, so nobody can prepare a name that collides with a listed one.
@@ -130,6 +134,7 @@ type listState struct {
 	meta
 	names   set
 	lastTry time.Time
+	retry   time.Duration // after lastTry, when err is set
 	err     string
 }
 
@@ -209,8 +214,12 @@ func (e *Engine) poke() {
 // publish installs the policies anew; e.mu is held.
 func (e *Engine) publish() {
 	own := map[string]set{} // pasted lists, hashed once
+	allowAll, deny := hashAll(e.cfg.Allow), hashAll(e.cfg.Deny)
 	build := func(refs, allow []string) *Policy {
-		p := &Policy{allow: hashAll(append(slices.Clone(e.cfg.Allow), allow...)), deny: hashAll(e.cfg.Deny)}
+		p := &Policy{allow: allowAll, deny: deny}
+		if len(allow) > 0 {
+			p.allow = seal(append(slices.Clone(allowAll), hashAll(allow)...))
+		}
 		for _, ref := range refs {
 			s, ok := e.cfg.resolve(ref)
 			if !ok {
@@ -437,7 +446,8 @@ func (e *Engine) removeStale(cfg Config) {
 	files, _ := os.ReadDir(e.dir)
 	for _, f := range files {
 		id, _, _ := strings.Cut(f.Name(), ".")
-		if !keep[id] && (strings.HasPrefix(id, "url-") || strings.HasPrefix(id, "hagezi-")) {
+		// no download is running now, so a temporary file is left from a crash
+		if (!keep[id] || strings.Contains(f.Name(), ".tmp")) && (strings.HasPrefix(id, "url-") || strings.HasPrefix(id, "hagezi-")) {
 			_ = os.Remove(filepath.Join(e.dir, f.Name()))
 		}
 	}
@@ -466,8 +476,11 @@ func (e *Engine) fetchDue(ctx context.Context) time.Duration {
 			continue // deselected, or added a moment ago: the wake-up is pending
 		}
 		due := time.Until(cur.FetchedAt.Add(every))
+		if due > every { // fetched "in the future": the clock was wrong then
+			due = 0
+		}
 		if cur.err != "" {
-			due = max(due, time.Until(cur.lastTry.Add(retryAfter)))
+			due = max(due, time.Until(cur.lastTry.Add(cur.retry)))
 		}
 		if due > 0 && !force {
 			next = min(next, due)
@@ -481,7 +494,11 @@ func (e *Engine) fetchDue(ctx context.Context) time.Duration {
 		if err != nil {
 			upd = cur // a failed download never removes names in use
 			upd.lastTry, upd.err = time.Now(), err.Error()
-			next = min(next, retryAfter)
+			upd.retry = retryAfter
+			if errors.Is(err, ErrNoUplink) {
+				upd.retry = retryUplink
+			}
+			next = min(next, upd.retry)
 			slog.Warn("dns sinkhole: download failed, keeping the current list", "list", s.name, "names", len(cur.names), "error", err)
 		} else {
 			slog.Info("dns sinkhole: list up to date", "list", s.name, "names", len(upd.names))
@@ -496,7 +513,7 @@ func (e *Engine) fetchDue(ctx context.Context) time.Duration {
 
 func (e *Engine) fetch(ctx context.Context, s source, cur listState) (listState, error) {
 	if e.dial == nil {
-		return cur, errors.New("no uplink")
+		return cur, ErrNoUplink
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
 	if err != nil {

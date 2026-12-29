@@ -108,28 +108,30 @@ func (h *Handler) writeSinkhole(client net.PacketConn, addr net.Addr, q *dns.Msg
 
 // FilterTCP wraps a client's DNS-over-TCP connection to a resolver, so that
 // TCP is no way around the blocker or the DoH block: blocked queries are
-// answered here and never reach the resolver.
+// answered here and never reach the resolver, and answers that lead to a
+// listed name are replaced.
 func (h *Handler) FilterTCP(c net.Conn, src netip.Addr) net.Conn {
 	doh := h.blockDoH.Load() && clientIsLAN(c.RemoteAddr())
-	sink := h.sinkholeFor(c.RemoteAddr(), src)
-	if !doh && sink.p == nil {
+	if !doh && h.sinkholeFor(c.RemoteAddr(), src).p == nil {
 		return c
 	}
-	return &tcpFilter{Conn: c, h: h, doh: doh, sink: sink}
+	return &tcpFilter{Conn: c, h: h, doh: doh, src: src}
 }
 
 type tcpFilter struct {
 	net.Conn
 	h    *Handler
 	doh  bool
-	sink sinkFilter
+	src  netip.Addr
 	rest []byte // of a query that passed, not read yet
 
-	mu      sync.Mutex // Write runs in the other direction's goroutine
-	hdr     []byte     // first byte of a length that arrived split
-	left    int        // bytes missing of the answer being written
-	pending []byte     // own answers waiting for its end
+	mu  sync.Mutex // Write runs in the other direction's goroutine
+	buf []byte     // answer of the resolver that is not complete yet
 }
+
+// sink is asked for every message: a pause or a new setting applies to open
+// connections too.
+func (f *tcpFilter) sink() sinkFilter { return f.h.sinkholeFor(f.RemoteAddr(), f.src) }
 
 // Read returns the client's queries without the blocked ones.
 func (f *tcpFilter) Read(p []byte) (int, error) {
@@ -176,55 +178,70 @@ func (f *tcpFilter) block(query []byte) []byte {
 	case f.doh && blockedDoH(name):
 		r = new(dns.Msg)
 		r.SetRcode(q, dns.RcodeNameError)
-	case f.sink.blocks(q, name):
+	case f.sink().blocks(q, name):
 		r = sinkholeReply(q)
 	default:
 		return nil
 	}
 	f.h.Top().Add(name, "blocked")
-	out, err := r.Pack()
+	return frame(r)
+}
+
+// frame packs a message with its length in front (nil: impossible).
+func frame(m *dns.Msg) []byte {
+	out, err := m.Pack()
 	if err != nil {
 		return nil
 	}
 	return append(binary.BigEndian.AppendUint16(nil, uint16(len(out))), out...)
 }
 
-// reply sends an own answer, between two answers of the resolver.
+// reply sends an own answer. Answers of the resolver are written as a whole,
+// so it never lands inside one.
 func (f *tcpFilter) reply(b []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.left > 0 || len(f.hdr) > 0 {
-		f.pending = append(f.pending, b...)
-		return nil
-	}
 	_, err := f.Conn.Write(b)
 	return err
 }
 
-// Write passes the resolver's answers on and follows their boundaries.
+// Write passes the resolver's answers on, one complete message at a time.
 func (f *tcpFilter) Write(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	n, err := f.Conn.Write(p)
-	for b := p[:n]; len(b) > 0; {
-		if f.left > 0 {
-			k := min(f.left, len(b))
-			f.left -= k
-			b = b[k:]
-			continue
+	f.buf = append(f.buf, p...)
+	for len(f.buf) >= 2 {
+		n := 2 + int(binary.BigEndian.Uint16(f.buf))
+		if len(f.buf) < n {
+			break
 		}
-		f.hdr = append(f.hdr, b[0])
-		b = b[1:]
-		if len(f.hdr) == 2 {
-			f.left = int(binary.BigEndian.Uint16(f.hdr))
-			f.hdr = f.hdr[:0]
+		if _, err := f.Conn.Write(f.checked(f.buf[:n])); err != nil {
+			return 0, err
 		}
+		f.buf = f.buf[n:]
 	}
-	if err == nil && f.left == 0 && len(f.hdr) == 0 && len(f.pending) > 0 {
-		_, err = f.Conn.Write(f.pending)
-		f.pending = nil
+	if len(f.buf) == 0 {
+		f.buf = nil
 	}
-	return n, err
+	return len(p), nil
+}
+
+// checked returns the answer, or a blocked one in its place.
+func (f *tcpFilter) checked(b []byte) []byte {
+	m := new(dns.Msg)
+	sink := f.sink()
+	if sink.p == nil || m.Unpack(b[2:]) != nil || len(m.Question) == 0 {
+		return b
+	}
+	name := strings.TrimSuffix(m.Question[0].Name, ".")
+	if !sink.blocksAnswer(m, b[2:], name) {
+		return b
+	}
+	f.h.Top().Add(name, "blocked")
+	if r := frame(sinkholeReply(m)); r != nil {
+		return r
+	}
+	return b
 }
 
 // CloseWrite keeps the half-close of the wrapped connection.

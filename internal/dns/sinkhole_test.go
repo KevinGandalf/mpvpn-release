@@ -145,7 +145,7 @@ func TestSinkholeTCP(t *testing.T) {
 	}
 	e.Configure(sinkhole.Config{Enabled: true, Lists: []string{}, Deny: []string{"ads.example"}})
 	f := h.FilterTCP(lanConn{server}, src)
-	frame := func(name string) []byte {
+	query := func(name string) []byte {
 		q := new(dns.Msg)
 		q.SetQuestion(name+".", dns.TypeA)
 		b, _ := q.Pack()
@@ -165,25 +165,25 @@ func TestSinkholeTCP(t *testing.T) {
 	}
 	passed := make(chan []byte, 1)
 	go func() {
-		b := make([]byte, len(frame("ok.example")))
+		b := make([]byte, len(query("ok.example")))
 		if _, err := io.ReadFull(f, b); err == nil {
 			passed <- b
 		}
 	}()
-	if _, err := client.Write(frame("www.ads.example")); err != nil {
+	if _, err := client.Write(query("www.ads.example")); err != nil {
 		t.Fatal(err)
 	}
 	m := new(dns.Msg)
 	if m.Unpack(read()) != nil || len(m.Answer) != 1 || !m.Answer[0].(*dns.A).A.Equal(net.IPv4zero) {
 		t.Fatalf("blocked name: %v", m)
 	}
-	if _, err := client.Write(frame("ok.example")); err != nil {
+	if _, err := client.Write(query("ok.example")); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-passed; string(got[2+12:]) != string(frame("ok.example")[2+12:]) {
+	if got := <-passed; string(got[2+12:]) != string(query("ok.example")[2+12:]) {
 		t.Fatal("other query changed")
 	}
-	// an own answer waits until the resolver's answer is complete
+	// an own answer never lands inside one of the resolver
 	tf := f.(*tcpFilter)
 	go func() {
 		_, _ = f.Write([]byte{0})
@@ -191,7 +191,26 @@ func TestSinkholeTCP(t *testing.T) {
 		_ = tf.reply([]byte{0, 1, 'X'})
 		_, _ = f.Write([]byte{'c', 'd'})
 	}()
-	if a, b := read(), read(); string(a) != "abcd" || string(b) != "X" {
+	if a, b := read(), read(); string(a) != "X" || string(b) != "abcd" {
 		t.Fatalf("%q %q", a, b)
+	}
+	// the resolver's answer leads to a listed name; a pause applies at once
+	ans := new(dns.Msg)
+	ans.SetQuestion("shop.example.", dns.TypeA)
+	ans.Response = true
+	ans.Answer = []dns.RR{&dns.CNAME{Hdr: dns.RR_Header{Name: "shop.example.", Rrtype: dns.TypeCNAME, Class: 1, Ttl: 60}, Target: "x.ads.example."}}
+	for _, paused := range []bool{false, true} {
+		if paused {
+			e.Pause(time.Minute)
+		}
+		b := frame(ans)
+		go func() { _, _ = f.Write(b[:5]); _, _ = f.Write(b[5:]) }()
+		m := new(dns.Msg)
+		if err := m.Unpack(read()); err != nil || m.Id != ans.Id || len(m.Answer) != 1 {
+			t.Fatalf("%v %v", err, m)
+		}
+		if _, sunk := m.Answer[0].(*dns.A); sunk == paused {
+			t.Fatalf("paused %v: %v", paused, m)
+		}
 	}
 }

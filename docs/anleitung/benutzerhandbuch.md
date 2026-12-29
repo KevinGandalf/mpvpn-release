@@ -304,7 +304,7 @@ Von der Shell: `mpvpn-pro -rotate`, Einstellungen mit `-set rotation=…`, Serve
 
 Der Werbeblocker sperrt Werbung, Tracker und Schadsoftware für alle Geräte im Netz, ohne dass du auf ihnen etwas installierst. Nach der Installation ist er aus: Menü **Werbeblocker** öffnen und den Haken setzen.
 
-- **Statistik:** wie viel wann gesperrt wurde, die häufigsten Namen, welches Gerät und welche Liste. Ein Klick auf ein Gerät zeigt nur dessen Zahlen. Die Zahlen stehen nur im Arbeitsspeicher.
+- **Statistik:** wie viel wann gesperrt wurde, die häufigsten Namen, welches Gerät und welche Liste. Ein Klick auf ein Gerät zeigt nur dessen gesperrte Namen. Die Zahlen stehen nur im Arbeitsspeicher.
 - **Blocklisten:** eine Vorauswahl von „Light“ bis „Pro++“ zum Anhaken; „Normal“ ist voreingestellt und reicht meistens. Mit **Eigene Liste hinzufügen** gibst du eine https-Adresse an oder fügst Domains als Text ein.
 - **Geräte, Subnetze und VLANs:** eigene Listen für einzelne Geräte oder Netze, zum Beispiel strengere für das Tablet der Kinder und gar keine im Gäste-VLAN. Der genaueste Eintrag gilt.
 - **Ausnahmen und eigene Sperren:** Domains, die nie oder immer gesperrt werden.

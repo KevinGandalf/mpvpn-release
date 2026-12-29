@@ -56,6 +56,40 @@ type Target struct {
 	Allow []string `yaml:"allow,omitempty" json:"allow,omitempty"`
 }
 
+// The YAML form keeps "lists: []" (no lists) apart from no "lists" at all (the
+// default selection); omitempty alone drops both.
+
+func listsPtr(l []string) *[]string {
+	if l == nil {
+		return nil
+	}
+	return &l
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (c Config) MarshalYAML() (any, error) {
+	return struct {
+		Enabled  bool          `yaml:"enabled"`
+		Lists    *[]string     `yaml:"lists,omitempty"`
+		Custom   []Custom      `yaml:"custom,omitempty"`
+		Allow    []string      `yaml:"allow,omitempty"`
+		Deny     []string      `yaml:"deny,omitempty"`
+		Targets  []Target      `yaml:"targets,omitempty"`
+		Host     bool          `yaml:"host,omitempty"`
+		Interval time.Duration `yaml:"interval,omitempty"`
+	}{c.Enabled, listsPtr(c.Lists), c.Custom, c.Allow, c.Deny, c.Targets, c.Host, c.Interval}, nil
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (t Target) MarshalYAML() (any, error) {
+	return struct {
+		Target  string    `yaml:"target"`
+		Enabled bool      `yaml:"enabled"`
+		Lists   *[]string `yaml:"lists,omitempty"`
+		Allow   []string  `yaml:"allow,omitempty"`
+	}{t.Target, t.Enabled, listsPtr(t.Lists), t.Allow}, nil
+}
+
 const (
 	maxLists   = 32
 	maxTargets = 500
@@ -236,7 +270,10 @@ func (c *Config) Normalize() (err error) {
 func NormLists(in []string) ([]string, error) {
 	out := []string{}
 	for _, s := range in {
-		if s = strings.TrimSpace(s); s == "" || slices.Contains(out, s) {
+		if s = strings.TrimSpace(s); strings.HasPrefix(s, "https://") {
+			s = strings.ReplaceAll(s, ",", "%2C") // a comma separates lists in dns_sinkhole_lists
+		}
+		if s == "" || slices.Contains(out, s) {
 			continue
 		}
 		if !customName.MatchString(s) && checkURL(s) != nil {
@@ -271,7 +308,7 @@ func NormCustom(in []Custom) ([]Custom, error) {
 			x.Names = nil
 		} else {
 			var err error
-			if x.Names, err = ParseNames(strings.Join(x.Names, "\n")); err != nil {
+			if x.Names, err = parseNames(strings.Join(x.Names, "\n"), true); err != nil {
 				return nil, fmt.Errorf("list %q: %w", x.Name, err)
 			}
 			if len(x.Names) == 0 {

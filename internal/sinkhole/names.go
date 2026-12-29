@@ -45,7 +45,11 @@ const maxOwnNames = 50000
 // ParseNames reads own names, one per line or separated by spaces or commas,
 // in any format the lists have (a pasted hosts or AdBlock list works). A name
 // always includes its subdomains.
-func ParseNames(text string) ([]string, error) {
+func ParseNames(text string) ([]string, error) { return parseNames(text, false) }
+
+// parseNames with list set reads a pasted list: AdBlock rules that only a
+// browser can apply are skipped, as in a downloaded list.
+func parseNames(text string, list bool) ([]string, error) {
 	out, seen := []string{}, map[string]bool{}
 	for _, line := range strings.Split(text, "\n") {
 		line = stripComment(line)
@@ -55,6 +59,10 @@ func ParseNames(text string) ([]string, error) {
 		var names []string
 		if n, _, ok := parseLine(line); ok {
 			names = n
+		} else if f := strings.Fields(line); isAddr(f[0]) && len(f) > 1 {
+			continue // "127.0.0.1 localhost" at the top of every hosts file
+		} else if list && browserRule(line) {
+			continue
 		} else {
 			for _, f := range strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' }) {
 				n, ok := cleanName(f)
@@ -75,6 +83,13 @@ func ParseNames(text string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func isAddr(s string) bool { _, err := netip.ParseAddr(s); return err == nil }
+
+func browserRule(line string) bool {
+	return strings.HasPrefix(line, "||") || strings.HasPrefix(line, "@@") || strings.HasPrefix(line, "/") ||
+		strings.Contains(line, "##") || strings.Contains(line, "#@#") || strings.Contains(line, "#?#")
 }
 
 func stripComment(line string) string {
@@ -107,7 +122,7 @@ func parseLine(line string) (names []string, exact, ok bool) {
 		n, ok := cleanName(f[0])
 		return []string{n}, false, ok
 	}
-	if _, err := netip.ParseAddr(f[0]); err != nil {
+	if !isAddr(f[0]) {
 		return nil, false, false
 	}
 	for _, x := range f[1:] {
@@ -118,10 +133,10 @@ func parseLine(line string) (names []string, exact, ok bool) {
 	return names, true, len(names) > 0
 }
 
-// cleanName normalises a domain name: lower case, punycode, no "*." and no
-// final dot. Addresses are not names.
+// cleanName normalises a domain name: lower case, punycode, no "*." or dot in
+// front and no final dot. Addresses are not names.
 func cleanName(s string) (string, bool) {
-	s = strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "*."), ".")
+	s = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "*"), "."), ".")
 	if s == "" || len(s) > 253 {
 		return "", false
 	}

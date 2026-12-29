@@ -968,6 +968,7 @@ function load(file, url, routes, lang = 'de') {
       w.skListForm('Kinder'); f = d.querySelector('#sk-lform form'); ok(f.elements.kind.value === 'text' && /b\.example/.test(f.elements.text.value), 'blocker: pasted list can be edited');
       f.elements.lname.value = 'Kids'; await w.skListSave({ preventDefault() {}, target: f }); await tick(100);
       ok(last().lists.includes('Kids') && !last().lists.includes('Kinder') && last().targets[1].lists.join() === 'Kids', 'blocker: renaming a list keeps it selected');
+      $('sk-recent').parentNode.scrollTop = 40; await w.skStats(); ok($('sk-recent').parentNode.scrollTop === 40, 'blocker: refresh keeps the scroll position');
       $('sk-top').querySelector('button').click(); await tick(150);
       ok(last().allow.includes('ads.example.com') && /ads\.example\.com/.test($('sk-allow').value), 'blocker: one click allows a name');
       $('sk-deny').value = 'x.example'; $('sk-nsave').click(); await tick(150); ok(last().deny[0] === 'x.example', 'blocker: own blocks saved');

@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	mpvcrypto "github.com/KevinGandalf/mpvpn-Full/internal/crypto"
@@ -28,12 +28,15 @@ func sinkholeDir(cfg *config.Config) string {
 // through the WAN.
 func uplinkDialer(ups *uplink.Set) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		err := errors.New("no uplink is up")
+		err := sinkhole.ErrNoUplink
 		for _, u := range ups.Snapshot() {
 			if !u.Healthy() {
 				continue
 			}
-			c, e := u.DialContext(ctx, network, addr)
+			// a tunnel that does not answer must not use up the time of the others
+			dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			c, e := u.DialContext(dctx, network, addr)
+			cancel()
 			if e == nil {
 				return c, nil
 			}
@@ -96,6 +99,11 @@ func runSinkholeCLI(cfgPath, check string) int {
 			return 2
 		}
 	}
+	names, err := sinkhole.ParseNames(name)
+	if err != nil || len(names) != 1 {
+		fmt.Fprintln(os.Stderr, "-sinkhole-check: one domain name, e.g. ads.example.com")
+		return 2
+	}
 	id := 0
 	if v := vlan.NewPolicy(cfg.VLANs, dhcp.DefaultInterface).Lookup(src); v != nil {
 		id = v.ID
@@ -105,7 +113,7 @@ func runSinkholeCLI(cfgPath, check string) int {
 		fmt.Println("not blocked: the DNS blocker is off for this client")
 		return 0
 	}
-	switch v := p.Check(name); {
+	switch v := p.Check(names[0]); {
 	case v.Allowed:
 		fmt.Println("not blocked: exception", v.Rule)
 	case v.Blocked && v.List == "":

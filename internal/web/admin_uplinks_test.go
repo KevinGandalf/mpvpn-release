@@ -199,7 +199,8 @@ func TestAdminRebind(t *testing.T) {
 	}
 	defer s.srv.Close()
 	get := func(a string) error {
-		c := http.Client{Timeout: time.Second}
+		// a new connection each time: a kept one outlives the closed port
+		c := http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 		resp, err := c.Get("http://" + a + "/")
 		if err == nil {
 			resp.Body.Close()

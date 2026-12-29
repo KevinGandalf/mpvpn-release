@@ -56,7 +56,7 @@ Funktioniert eine Seite nicht mehr: in der Statistik unter **Zuletzt gesperrt** 
 
 ## Statistik
 
-Gezählt wird je halbe Stunde über die letzten 24 Stunden: Anfragen, gesperrte Anfragen, die am häufigsten gesperrten Namen, die Geräte dazu und die letzten Sperren mit Uhrzeit. Ein Klick auf ein Gerät zeigt nur dessen Zahlen. Eine Zusammenfassung steht auf dem Dashboard.
+Gezählt wird je halbe Stunde über die letzten 24 Stunden: Anfragen, gesperrte Anfragen, die am häufigsten gesperrten Namen, die Geräte dazu und die letzten Sperren mit Uhrzeit. Ein Klick auf ein Gerät zeigt nur dessen gesperrte Namen. Eine Zusammenfassung steht auf dem Dashboard.
 
 - Alles steht **nur im Arbeitsspeicher** und ist nach einem Neustart leer.
 - Browser fragen zu jedem Namen mehrere Record-Arten ab. Gezählt wird nur die A-Anfrage, sonst zählte jeder Aufruf doppelt.
