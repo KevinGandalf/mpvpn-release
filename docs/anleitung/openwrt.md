@@ -14,6 +14,26 @@
 
 Halte die WireGuard-Dateien deines VPN-Anbieters bereit. OpenVPN und IPsec sind auf OpenWrt noch nicht getestet.
 
+### Empfohlene Modelle
+
+**Auf keinem dieser Geräte haben wir MPVPN schon getestet.** Die Auswahl beruht auf Prozessor, Arbeitsspeicher und darauf, dass es für das Gerät ein offizielles OpenWrt 25.12 gibt (geprüft mit 25.12.7).
+
+| Modell | RAM | Tunnel | Gut für |
+|---|---|---|---|
+| **GL.iNet Flint 2** (GL-MT6000) | 1 GB | bis 10 | Zuhause, mit WLAN. **Unsere erste Wahl** |
+| **OpenWrt One** | 1 GB | bis 10 | Zuhause, mit WLAN, OpenWrt ab Werk |
+| **NanoPi R5C** mit 4 GB | 4 GB | 20 und mehr | viele Tunnel, WLAN nur über ein Zusatzmodul |
+| **Mini-PC** mit x86-64 und zwei Netzwerkanschlüssen | ab 2 GB | 20 und mehr | viele Tunnel, meist ohne WLAN |
+| **GL.iNet Beryl AX** (GL-MT3000) | 512 MB | bis 5 | unterwegs |
+| **GL.iNet Beryl 7** (GL-MT3600BE) | 512 MB | bis 5 | unterwegs |
+| **GL.iNet Brume 2** (GL-MT2500) | 1 GB | bis 10 | hinter einem vorhandenen Router, ohne WLAN |
+
+Die Tunnelzahl richtet sich nach dem Arbeitsspeicher. Wie schnell ein Gerät damit ist, wissen wir erst nach Tests.
+
+**Nicht geeignet:** Geräte mit 256 MB RAM oder weniger, mit MIPS- oder 32-Bit-ARM-Prozessor, und Geräte ohne offizielles OpenWrt 25.12, zum Beispiel GL.iNet Flint 3 (GL-BE9300) und Slate 7 (GL-BE3600).
+
+**GL.iNet auf offizielles OpenWrt umstellen:** Lade beim [Firmware Selector](https://firmware-selector.openwrt.org) das Image „Sysupgrade“ für genau dein Modell und spiele es in der GL.iNet-Oberfläche unter System → Upgrade ein. Schalte dabei **„Einstellungen behalten“ aus**, sonst ist der Router danach womöglich nicht wie erwartet erreichbar. Danach findest du ihn unter `192.168.1.1`, das WLAN ist zunächst aus. Lade dir vorher auch die Original-Firmware für den Rückweg herunter.
+
 ## 2. Installieren
 
 1. Verbinde dich per SSH mit dem Router: `ssh root@192.168.1.1` (Adresse anpassen).
