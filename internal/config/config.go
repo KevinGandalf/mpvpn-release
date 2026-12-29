@@ -15,6 +15,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/ikev2conf"
 	"github.com/KevinGandalf/mpvpn-Full/internal/osupdate"
 	"github.com/KevinGandalf/mpvpn-Full/internal/presets"
+	"github.com/KevinGandalf/mpvpn-Full/internal/sinkhole"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/openvpn"
 	"github.com/KevinGandalf/mpvpn-Full/internal/tailnet"
@@ -441,6 +442,8 @@ type DNSConfig struct {
 	// matching the KillSwitch/ServeLAN pattern. The No-Log switch
 	// (logging.no_log) forces it OFF regardless of this value.
 	TopDomains *bool `yaml:"top_domains,omitempty"`
+	// Sinkhole blocks ads, trackers and malware by name (docs/dns-sinkhole.md).
+	Sinkhole sinkhole.Config `yaml:"sinkhole,omitempty"`
 }
 
 // TopDomainsOn reports whether the Top-Domains statistics should be kept. It
@@ -954,6 +957,10 @@ func (c *Config) validate() error {
 			return fmt.Errorf("dns.direct_servers: %w", err)
 		}
 		c.DNS.DirectServers = list
+	}
+
+	if err := c.DNS.Sinkhole.Normalize(); err != nil {
+		return fmt.Errorf("dns.sinkhole: %w", err)
 	}
 
 	// "direct" is the WAN target (past the VPN) for rules and lists.

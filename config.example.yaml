@@ -101,6 +101,17 @@ dns:
   cache_ttl: 5m
   top_domains: true              # keep the Top-Domains statistics (most asked sites).
                                  # false stops counting; logging.no_log also forces it off.
+  # DNS blocker for ads, trackers and malware (docs/dns-sinkhole.md): listed names get 0.0.0.0.
+  sinkhole:
+    enabled: false
+    # lists: [hagezi-normal]     # hagezi-light | -normal | -pro | -proplus | -threats | -doh, own lists, https:// URLs
+    # custom:                    # own lists: names written out, or a URL
+    #   - {name: Kids, names: [games.example]}
+    # allow: [shop.example.com]  # never blocked, subdomains included
+    # deny: [ads.example.org]    # always blocked
+    # targets:                   # devices (MAC, IP), subnets and VLANs with their own selection
+    #   - {target: 192.168.20.0/24, enabled: true, lists: [hagezi-pro, Kids]}
+    #   - {target: "vlan:30", enabled: false}
 
 health:
   interval: 5s

@@ -41,6 +41,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/rotation"
 	"github.com/KevinGandalf/mpvpn-Full/internal/rules"
 	"github.com/KevinGandalf/mpvpn-Full/internal/setup"
+	"github.com/KevinGandalf/mpvpn-Full/internal/sinkhole"
 	"github.com/KevinGandalf/mpvpn-Full/internal/stack"
 	"github.com/KevinGandalf/mpvpn-Full/internal/statedir"
 	"github.com/KevinGandalf/mpvpn-Full/internal/store"
@@ -100,6 +101,8 @@ func main() {
 	devKnown := flag.String("device-known", "", "new-device notification: mark devices as known, MAC[,MAC…] (list shows them) – docs/vlan.md")
 	clientsScan := flag.Bool("clients", false, "list the devices of the LAN and the VLANs now (scan, names, vendor) – the shell side of the Netzwerk page (docs/vlan.md)")
 	ipv6Check := flag.Bool("ipv6-check", false, "ask the routers in the LAN and the VLANs whether they hand out IPv6, which devices would use past MPVPN, and exit (docs/leak-schutz.md)")
+	sinkCheck := flag.String("sinkhole-check", "", "DNS blocker: would NAME be blocked, and by which list? For one device: NAME@IP (docs/dns-sinkhole.md)")
+	sinkStatus := flag.Bool("sinkhole-status", false, "DNS blocker: show the lists in use with their size and age")
 	ipsecCA := flag.String("ipsec-ca", "", "with -ipsec-add: the provider's CA certificate file (PEM or DER, e.g. comodo.crt)")
 	rotServers := flag.String("rotation-servers", "", "rotation: alternative servers of the WireGuard uplink NAME – shows them, or sets them from stdin (PUBLICKEY, host:port per line; empty input removes them)")
 	rotateCmd := flag.Bool("rotate", false, "rotation: tell the running MPVPN to switch to the next VPN connections now and exit")
@@ -170,6 +173,9 @@ func main() {
 		os.Exit(runProviderAdd(*cfgPath, *provAdd, *provCount, *provPick, *provProto))
 	case *provRefresh != "":
 		os.Exit(runProviderRefresh(*cfgPath, *provRefresh))
+	}
+	if *sinkCheck != "" || *sinkStatus {
+		os.Exit(runSinkholeCLI(*cfgPath, *sinkCheck))
 	}
 	if *clientsScan {
 		os.Exit(runClientsCLI(*cfgPath))
@@ -436,6 +442,12 @@ func main() {
 	// needed); the admin UI toggle is the only Pro-gated part.
 	dnsHandler.SetNoLog(cfg.Logging.NoLog)
 	dnsHandler.SetTopEnabled(cfg.DNS.TopDomainsOn(cfg.Logging.NoLog))
+	// DNS blocker (docs/dns-sinkhole.md): its lists come through the uplinks.
+	sink := sinkhole.New(sinkholeDir(cfg), uplinkDialer(upSet))
+	sink.Configure(cfg.DNS.Sinkhole)
+	sink.SetStats(cfg.DNS.TopDomainsOn(cfg.Logging.NoLog), cfg.Clients.LogOn(cfg.Logging.NoLog))
+	dnsHandler.SetSinkhole(sink)
+	go sink.Run(context.Background(), 20*time.Second)
 	var dhcpMgr *dhcp.Manager
 	var hostMu sync.Mutex
 	hostSSH := cfg.SSH
@@ -727,6 +739,8 @@ func main() {
 				// live (no restart needed for the counting/logging behaviour).
 				dnsHandler.SetNoLog(live.Logging.NoLog)
 				dnsHandler.SetTopEnabled(live.DNS.TopDomainsOn(live.Logging.NoLog))
+				sink.Configure(live.DNS.Sinkhole)
+				sink.SetStats(live.DNS.TopDomainsOn(live.Logging.NoLog), live.Clients.LogOn(live.Logging.NoLog))
 				upd.Configure(updaterConfig(live.Updates))
 				osUpd.Configure(osUpdateConfig(live.Updates.OS))
 				dm.SetDays(effectiveDeadmanDays(&live))
@@ -808,14 +822,14 @@ func main() {
 			slog.Error("hot-reload failed", "error", err)
 			return
 		}
-		reloadNoLog := fileCfg.Logging.NoLog
+		reloadNoLog, reloadClients := fileCfg.Logging.NoLog, fileCfg.Clients
 		if db != nil {
 			applyRulesFromDB(db, ruleEngine)
 			live := fileCfg
 			live.DNS = *newDNS
 			applyStoredSettings(db, &live)
 			newDNS = &live.DNS
-			reloadNoLog = live.Logging.NoLog
+			reloadNoLog, reloadClients = live.Logging.NoLog, live.Clients
 			direct.SetDNS(live.DNS.DirectServers)
 		} else {
 			ruleEngine.ReloadAll(newRules, newLists)
@@ -829,6 +843,8 @@ func main() {
 		// above (DB override on top of the file) or the file when no DB.
 		dnsHandler.SetNoLog(reloadNoLog)
 		dnsHandler.SetTopEnabled(newDNS.TopDomainsOn(reloadNoLog))
+		sink.Configure(newDNS.Sinkhole)
+		sink.SetStats(newDNS.TopDomainsOn(reloadNoLog), reloadClients.LogOn(reloadNoLog))
 		slog.Info("hot-reload complete", "rules_count", ruleEngine.Count(), "dns_tunnel", newDNS.TunnelDNS)
 	}
 

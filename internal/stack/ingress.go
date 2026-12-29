@@ -229,7 +229,10 @@ func NewIngress(cfg IngressConfig) (*Ingress, error) {
 		}
 		r.Complete(false)
 
-		client := gonet.NewTCPConn(&wq, ep)
+		var client net.Conn = gonet.NewTCPConn(&wq, ep)
+		if id.LocalPort == 53 && ing.dns != nil {
+			client = ing.dns.FilterTCP(client, src)
+		}
 		ing.global.AddRequest()
 		ing.global.IncActive()
 		go func() {

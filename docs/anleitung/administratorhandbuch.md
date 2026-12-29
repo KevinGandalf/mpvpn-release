@@ -154,6 +154,7 @@ Es gibt nur ein Programm mit allen Funktionen – kein Lizenzschlüssel, keine A
 | Paranoid-Modus | Einstellungen → Paranoid-Modus (live) bzw. `emergency.paranoid` | ohne gültiges „Anklopfen“ (IMAP/IMAPS/SMTP/Submission/DNS, HMAC-Token) innerhalb der Frist wie Panik; Klopfen: `mpvpn-pro -knock imaps://box`, siehe [docs/paranoid.md](../paranoid.md) |
 | `/etc/mpvpn/backups/` | automatische Backups |
 | `/var/lib/mpvpn/mpvpn.db` | Admin-Datenbank (Uplinks, Regeln, Listen, Einstellungen) |
+| `/var/lib/mpvpn/sinkhole/` | geladene Blocklisten des Werbeblockers |
 
 ### 3.4 Ports
 
@@ -186,7 +187,7 @@ Vollständig kommentiert in `config.example.yaml`. Die wichtigsten:
 | `strategy` | Verteilung: `sticky`, `wrr`, `leastconn`, `lowest-rtt`, `failover`, `bandwidth` |
 | `admin` | Webinterface: `listen`, TLS-Zertifikat, Datenbank, `ramdisk` |
 | `logging` | `level`, `format`, `no_log`, `ring_size` |
-| `dns` | `local`, `tunnel_dns`, `direct_servers`, `allow_dot`, `allow_doh`, `top_domains` |
+| `dns` | `local`, `tunnel_dns`, `direct_servers`, `allow_dot`, `allow_doh`, `top_domains`; `sinkhole` (Werbeblocker: Listen, Ausnahmen, Einträge je Gerät/Subnetz/VLAN) – [docs/dns-sinkhole.md](../dns-sinkhole.md) |
 | `health` | Prüfziel, Intervall, Zeitlimit, Fehlerschwelle |
 | `fingerprint` | Kapitel 9 |
 | `emergency` | Kapitel 10 |
@@ -467,6 +468,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-deadman-checkin` | beim Totmannschalter einchecken |
 | `-paranoid-new-key` | neuen Klopf-Schlüssel für den Paranoid-Modus erzeugen und ausgeben |
 | `-knock URL -knock-key KEY` | Paranoid-Modus: ein Lebenszeichen an die Box (`imaps://`, `imap://`, `submission://`, `smtp://`, `dns://`) |
+| `-sinkhole-status`, `-sinkhole-check NAME[@IP]` | Werbeblocker: Listen mit Größe und Stand; ob und durch welche Liste ein Name (für dieses Gerät) gesperrt ist, Rückgabewert 3 = gesperrt. Einschalten: `-set dns_sinkhole=yes` – [docs/dns-sinkhole.md](../dns-sinkhole.md) |
 | `-ipv6-check` | fragt die Router in LAN und VLANs, ob sie IPv6 verteilen (damit gingen Geräte an MPVPN vorbei); Rückgabewert 2, wenn ja – [docs/leak-schutz.md](../leak-schutz.md) |
 | `mpvpn-hostcheck [--fix\|--revert\|--leaktest]` | (nur Debian/Ubuntu/RHEL) DNS über den Tunnel, `/etc/resolv.conf`, sudo-Pfad prüfen bzw. einstellen – Kapitel 2.2.1 |
 | `-client-run UPLINK -- BEFEHL …` | Anbieter-Client-Uplink: Befehl im Namespace des laufenden Clients ausführen (Anmeldung, Status) – [docs/fremd-client.md](../fremd-client.md) |

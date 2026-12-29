@@ -110,6 +110,7 @@ Im Leerlauf belegte MPVPN 97 MB (1 Tunnel) bis 114 MB (20 Tunnel), unter Last bi
 
 - Kernel-WireGuard und Hardware-Offload nutzt MPVPN nicht; die Geschwindigkeit hängt an der CPU.
 - Anbieter-Clients (`[Client]`) gibt es auf OpenWrt nicht. Tailscale ist nicht getestet, sein Programm gehört nicht zum Paket.
+- Werbeblocker: im LAN nur eine Auswahl für alle Geräte, je Gerät nur in MPVPNs VLANs ([docs/dns-sinkhole.md](dns-sinkhole.md#openwrt)).
 - MPVPNs DHCP-Server für das LAN bleibt aus, dort verteilt dnsmasq die Adressen. In MPVPNs VLANs ist er nutzbar.
 - Die SSH-Einstellungen im Webinterface gelten für OpenSSH, nicht für dropbear.
 - Nicht zusammen mit anderem Policy-Routing betreiben (mwan3, pbr, VPN-Dashboard von GL.iNet).

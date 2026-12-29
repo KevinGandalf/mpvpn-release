@@ -27,3 +27,4 @@ module list with versions is in the CycloneDX SBOM of every release
 |---|---|---|
 | MAC address block registry (MA-L, MA-M, MA-S) | [IEEE Registration Authority](https://standards.ieee.org/products-programs/regauth/), public listings at standards-oui.ieee.org; shortened copy in `internal/clients/oui.txt.gz` (`scripts/gen-oui.py`) | manufacturer of devices on the Netzwerk page (offline lookup) |
 | PIA root CA (`ca.rsa.4096.crt`) | [pia-foss/manual-connections](https://github.com/pia-foss/manual-connections), MIT, © 2020 Private Internet Access, Inc. – embedded as `internal/providers/pia-ca.crt` | TLS check of PIA's WireGuard key registration (provider assistant) |
+| HaGeZi DNS Blocklists | [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists), GPL-3.0 – not part of MPVPN, downloaded by the box when the DNS blocker is switched on | DNS blocker – [docs/dns-sinkhole.md](docs/dns-sinkhole.md) |

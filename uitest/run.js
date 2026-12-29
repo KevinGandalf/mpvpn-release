@@ -77,6 +77,22 @@ function load(file, url, routes, lang = 'de') {
     const pmSt = { enabled: true, interval: '6h', start_grace: '10m', listening: ['imaps 0.0.0.0:993', 'submission 0.0.0.0:587'], last_beat: new Date(Date.now() - 36e5).toISOString(), last_from: 'imaps 203.0.113.9', deadline: new Date(Date.now() + 5 * 36e5).toISOString(), has_key: true };
     const lkd = { available: true, routers: [{ mac: '2c:91:ab:00:00:01', addr: 'fe80::1', network: 'LAN <b>', iface: 'eth0', internet: true, dns: true, prefixes: ['2001:db8::/64'], ignored: false }],
       devices: [{ ip: '192.168.1.20', host: 'tv<b>', at: '2026-12-27T12:00:00Z', ipv6: 'ok', dns: 'partial', webrtc: 'leak', public: ['91.0.0.1'] }] };
+    // DNS blocker: the mock keeps the configuration like the server does
+    const skNow = Date.now(), skPresets = [['hagezi-light', 'HaGeZi Light'], ['hagezi-normal', 'HaGeZi Normal'], ['hagezi-pro', 'HaGeZi Pro'], ['hagezi-proplus', 'HaGeZi Pro++'], ['hagezi-threats', 'HaGeZi Threat Intelligence (Medium)'], ['hagezi-doh', 'HaGeZi DoH']].map(([id, name]) => ({ id, name, url: 'https://x', about: 197000 }));
+    const sk = { paused: '', cfg: { enabled: true, lists: ['hagezi-normal'], custom: [{ name: 'Alt', url: 'https://lists.example/a.txt' }], allow: [], deny: [], targets: [{ target: 'vlan:20', enabled: false, lists: null }], host: false } };
+    const skStatus = () => ({ active: sk.cfg.enabled, busy: false, paused_until: sk.paused || undefined, lists: [{ id: 'hagezi-normal', name: 'HaGeZi Normal', entries: 196718, fetched_at: new Date(skNow - 36e5).toISOString() }, { id: 'Alt', name: 'Alt', entries: 0, error: 'no uplink is up' }] });
+    const skRoutes = {
+      'GET /api/sinkhole': () => [200, { config: sk.cfg, presets: skPresets, status: skStatus(), choices: [{ target: 'vlan:20', kind: 'vlan', name: 'IoT', addr: '10.20.0.1/24' }, { target: '192.168.1.0/24', kind: 'net', name: 'eth0', addr: '192.168.1.0/24' }, { target: '02:00:00:00:00:09', kind: 'device', name: 'tv<b>', addr: '192.168.1.9' }] }],
+      'PUT /api/sinkhole': (b) => { if (JSON.stringify(b).includes('kaputt!')) return [400, { error: 'not a domain name: "kaputt!"' }]; const split = l => (l || []).join('\n').split(/\s+/).filter(Boolean); b.allow = split(b.allow); b.deny = split(b.deny); b.custom.forEach(c => { if (c.names) c.names = split(c.names); }); sk.cfg = b; return [200, { status: 'saved' }]; },
+      'GET /api/sinkhole/stats': (b, u) => [200, { status: skStatus(), hosts: { '192.168.1.9': 'tv<b>' }, report: { on: true, devices: true, since: new Date(skNow - 864e5).toISOString(), total: 1000, blocked: 125,
+        slots: Array.from({ length: 48 }, (_, i) => ({ start: new Date(skNow - (47 - i) * 18e5).toISOString(), total: i * 2, blocked: Math.round(i * (1 + Math.sin(i / 4)) / 2) })),
+        names: [{ name: 'ads.example.com', count: 80, last: new Date(skNow).toISOString(), list: 'HaGeZi Normal' }, { name: 'own.example', count: 5, last: new Date(skNow).toISOString() }],
+        clients: [{ ip: '192.168.1.9', total: 400, blocked: 100, last: new Date(skNow).toISOString() }, { ip: '192.168.1.40', total: 600, blocked: 25, last: new Date(skNow).toISOString() }],
+        recent: [{ at: new Date(skNow).toISOString(), name: /client=/.test(u) ? 'only-tv.example' : 'ads.example.com', client: '192.168.1.9', list: 'HaGeZi Normal' }] } }],
+      'GET /api/sinkhole/check': (b, u) => [200, { name: 'ads.example.com', on: true, verdict: { blocked: true, rule: 'example.com', list: 'HaGeZi Normal' } }],
+      'POST /api/sinkhole/pause': (b) => { sk.paused = b.minutes ? new Date(skNow + b.minutes * 6e4).toISOString() : ''; return [200, {}]; },
+      'POST /api/sinkhole/refresh': () => [200, {}], 'DELETE /api/sinkhole/stats': () => [200, {}],
+    };
     const status = { build: { version: '2026.11.30.2', commit: 'abc1234', built: '2026-11-30T18:00:00Z' }, paranoid: pmSt, deadman: { days: 7, fires_at: new Date(Date.now() + 6 * 864e5 + 3 * 36e5).toISOString() }, image: { status: 'ok', version: '2026.11.08.1', reason: 'signature and hashes OK' }, update: upd, os_update: { name: 'Debian', waiting: 2, security: 1, reboot: true }, strategy: 'wrr', ipv6_routers: 1, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, dns_cache_size: 0, uplinks: [{ name: 'mullvad-fra', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, heals: 2 },
       { name: 'mv-pq', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 20, weight: 100, detail: { type: 'wireguard', pq_required: true, pq: true, group: 'ML-KEM-1024' } },
       { name: 'sf-ovpn', healthy: true, active: 0, requests: 0, bytes_in: 0, bytes_out: 0, rtt_ms: 15, weight: 100, detail: { type: 'openvpn', group: 'X25519MLKEM768', pq: true, ip: '10.8.8.3' } },
@@ -87,6 +103,7 @@ function load(file, url, routes, lang = 'de') {
     const routes = {
       '/api/status': () => [200, status],
       'PUT /api/uplinks/3': () => [200, { status: 'updated' }],
+      ...skRoutes,
       'GET /api/dns/top': () => [200, { since: '2026-11-04T10:00:00Z', total: 42, sites: 2, domains: [{ domain: 'netflix.com', count: 30, via: { 'mullvad-fra': 28, cache: 2 } }, { domain: 'sparkasse.de', count: 12, via: { direct: 12 } }] }],
       'DELETE /api/dns/top': () => [200, { status: 'reset' }],
       'GET /api/uplinks': () => [200, ups],
@@ -225,7 +242,7 @@ function load(file, url, routes, lang = 'de') {
       ok(miss.length === 0, 'english: no missing translations ' + JSON.stringify(miss));
       const german = /[äöüÄÖÜß]|\b(und|nicht|oder|Einstellungen|Gerät|Schlüssel|Verbindung|aktivieren|speichern|Übernehmen|Abbrechen|löschen|Neustart|Lebenszeichen|erneut)\b/;
       const found = [];
-      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
+      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
         en.w.showTab(tab); await tick(250);
         en.d.querySelectorAll('details').forEach(x => { x.open = true; });
         const txt = en.d.getElementById('app').textContent + ' ' + en.d.querySelector('nav').textContent;
@@ -235,7 +252,7 @@ function load(file, url, routes, lang = 'de') {
       en.w.close(); }
     const { w, d, sent, errors } = load('spa.html', 'https://h:8443/', routes);
     await tick(150);
-    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
+    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'backup', 'settings', 'audit']) {
       w.showTab(tab); await tick(150);
       ok(d.querySelector('#app h2'), 'spa: tab ' + tab + ' renders');
     }
@@ -909,6 +926,37 @@ function load(file, url, routes, lang = 'de') {
       ok(/Konfigurationsgenerator/.test(app.textContent) && d.getElementById('pv-ifiles') && d.getElementById('pv-iuser'), 'providers: Windscribe import guide with OpenVPN credentials');
       d.getElementById('pv-expressvpn').open = true; w.pvToggle(d.getElementById('pv-expressvpn'), 'expressvpn'); await tick(300);
       ok(/Lightway/.test(app.textContent) && d.getElementById('pv-ifiles').accept === '.ovpn', 'providers: ExpressVPN guide (OpenVPN only)');
+      w.showTab('settings'); await tick(300); }
+{ // DNS blocker
+      const last = () => sent.filter(x => x.m === 'PUT' && x.p === '/api/sinkhole').pop().body, $ = id => d.getElementById(id);
+      w.showTab('dashboard'); await tick(300);
+      ok($('sk-card') && /125 \(12,5 %\)/.test($('sk-card').textContent) && $('sk-card').querySelectorAll('i').length === 48, 'blocker: dashboard card with share and day');
+      w.showTab('sinkhole'); await tick(300);
+      ok($('sk-on').checked && d.querySelectorAll('.sk-l').length === 7 && /196\.718 Einträge/.test($('sk-lists').textContent) && /Kein Uplink/.test($('sk-lists').textContent), 'blocker: selection with sizes and errors');
+      ok(d.querySelectorAll('#sk-stats .hit').length === 48 && /tv<b>/.test($('sk-dev').textContent) && !$('sk-dev').querySelector('b') && /ads\.example\.com/.test($('sk-recent').textContent), 'blocker: statistics by time, device and name, escaped');
+      w.skTip(d.querySelectorAll('#sk-stats .hit')[40]); ok(/gesperrt von/.test($('sk-tip').textContent), 'blocker: tooltip of the chart');
+      $('sk-dev').querySelector('button').click(); await tick(150);
+      ok(/only-tv\.example/.test($('sk-recent').textContent) && /Nur tv<b>/.test($('sk-filter').textContent), 'blocker: one device only'); w.skOnly(''); await tick(100);
+      const pro = d.querySelector('.sk-l[value=hagezi-pro]'); pro.checked = true; pro.onchange(); await tick(200);
+      ok(last().lists.join() === 'hagezi-normal,hagezi-pro', 'blocker: list ticked');
+      w.skListForm(''); let f = d.querySelector('#sk-lform form'); f.elements.lname.value = 'Kinder'; f.elements.kind.value = 'text'; w.skKind(f); f.elements.text.value = 'kaputt!'; await w.skListSave({ preventDefault() {}, target: f });
+      ok(/Kein Domainname: „kaputt!“/.test($('sk-fmsg').textContent) && !sk.cfg.custom.some(c => c.name === 'Kinder'), 'blocker: a bad pasted list is refused, the form stays');
+      f.elements.text.value = 'a.example\nb.example'; await w.skListSave({ preventDefault() {}, target: f }); await tick(100);
+      ok(last().custom[1].name === 'Kinder' && last().custom[1].names[0] === 'a.example\nb.example' && last().lists.includes('Kinder') && !$('sk-lform').innerHTML, 'blocker: pasted list saved and selected');
+      w.skTForm(-1); f = d.querySelector('#sk-tform form'); f.elements.who.value = '02:00:00:00:00:09'; f.elements.mode.value = 'own'; w.skTSync(f); await w.skTSave({ preventDefault() {}, target: f });
+      ok(/Liste anhaken/.test($('sk-tfmsg').textContent), 'blocker: device entry needs a list');
+      f.querySelector('input[value=Kinder]').checked = true; await w.skTSave({ preventDefault() {}, target: f }); await tick(100);
+      ok(last().targets[1].target === '02:00:00:00:00:09' && last().targets[1].lists.join() === 'Kinder' && /tv<b>/.test($('sk-tt').textContent) && /Nicht sperren/.test($('sk-tt').textContent), 'blocker: own list for one device');
+      w.skTForm(-1); f = d.querySelector('#sk-tform form'); f.elements.who.value = ''; f.elements.other.value = '192.168.20.0/24'; f.elements.mode.value = 'general'; f.elements.allow.value = 'shop.example'; await w.skTSave({ preventDefault() {}, target: f }); await tick(100);
+      ok(last().targets[2].target === '192.168.20.0/24' && !('lists' in last().targets[2]) && last().targets[2].allow[0] === 'shop.example', 'blocker: subnet with the general lists');
+      w.skListForm('Kinder'); f = d.querySelector('#sk-lform form'); ok(f.elements.kind.value === 'text' && /b\.example/.test(f.elements.text.value), 'blocker: pasted list can be edited');
+      f.elements.lname.value = 'Kids'; await w.skListSave({ preventDefault() {}, target: f }); await tick(100);
+      ok(last().lists.includes('Kids') && !last().lists.includes('Kinder') && last().targets[1].lists.join() === 'Kids', 'blocker: renaming a list keeps it selected');
+      $('sk-top').querySelector('button').click(); await tick(150);
+      ok(last().allow.includes('ads.example.com') && /ads\.example\.com/.test($('sk-allow').value), 'blocker: one click allows a name');
+      $('sk-deny').value = 'x.example'; $('sk-nsave').click(); await tick(150); ok(last().deny[0] === 'x.example', 'blocker: own blocks saved');
+      $('sk-ck').value = 'ads.example.com'; await w.skCheck({ preventDefault() {} }); ok(/gesperrt durch HaGeZi Normal/.test($('sk-ckmsg').textContent), 'blocker: domain check');
+      await w.skPauseSet(5); await tick(100); ok(/Pausiert bis/.test($('sk-pause').textContent), 'blocker: paused'); await w.skPauseSet(0);
       w.showTab('settings'); await tick(300); }
     d.getElementById('pw-cur').value = 'a'.repeat(9); d.getElementById('pw-new').value = 'b'.repeat(9); d.getElementById('pw-rep').value = 'b'.repeat(9);
     d.querySelector('.pwcard form').dispatchEvent(new w.Event('submit', { cancelable: true })); await tick();

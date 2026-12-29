@@ -20,6 +20,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/balancer"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	"github.com/KevinGandalf/mpvpn-Full/internal/rules"
+	"github.com/KevinGandalf/mpvpn-Full/internal/sinkhole"
 	"github.com/KevinGandalf/mpvpn-Full/internal/uplink"
 	"github.com/miekg/dns"
 )
@@ -42,7 +43,9 @@ type Handler struct {
 	// debug lines (cache hits and similar) are suppressed. Error/warn logs are
 	// never affected.
 	noLog atomic.Bool
-	top   *Top
+	// sink blocks names of ads and trackers (nil: never); see sinkhole.go.
+	sink *sinkhole.Engine
+	top  *Top
 }
 
 // Top returns the per-site query counts (Top-Domains overview), or nil when
@@ -329,6 +332,14 @@ func (h *Handler) HandleUDP(client net.PacketConn, clientAddr net.Addr, query []
 		return
 	}
 
+	// The blocker looks at the name, and below at the names an answer leads to.
+	filter := h.sinkholeFor(clientAddr, flow.Src)
+	if filter.blocks(msg, domain) {
+		h.writeSinkhole(client, clientAddr, msg)
+		top.Add(domain, "blocked")
+		return
+	}
+
 	// A client in a VLAN with its own uplinks resolves only through them; its
 	// answers are cached apart (they may come from another provider's
 	// resolver and region).
@@ -344,6 +355,11 @@ func (h *Handler) HandleUDP(client net.PacketConn, clientAddr net.Addr, query []
 				copy(resp, cached)
 				resp[0] = query[0]
 				resp[1] = query[1]
+				if filter.blocksAnswer(msg, resp, domain) {
+					h.writeSinkhole(client, clientAddr, msg)
+					top.Add(domain, "blocked")
+					return
+				}
 				_, _ = client.WriteTo(resp, clientAddr)
 				h.rememberPacked(resp, domain)
 				top.Add(domain, "cache")
@@ -394,6 +410,11 @@ func (h *Handler) HandleUDP(client net.PacketConn, clientAddr net.Addr, query []
 		if cacheKey != "" {
 			h.cache.Put(cacheKey, resp)
 		}
+		if filter.blocksAnswer(msg, resp, domain) {
+			h.writeSinkhole(client, clientAddr, msg)
+			top.Add(domain, "blocked")
+			return
+		}
 		h.rememberPacked(resp, domain)
 		top.Add(domain, uplink.DirectName)
 		_, _ = client.WriteTo(resp, clientAddr)
@@ -441,6 +462,11 @@ func (h *Handler) HandleUDP(client net.PacketConn, clientAddr net.Addr, query []
 
 	if cacheKey != "" {
 		h.cache.Put(cacheKey, response)
+	}
+	if filter.blocksAnswer(msg, response, domain) {
+		h.writeSinkhole(client, clientAddr, msg)
+		top.Add(domain, "blocked")
+		return
 	}
 	h.rememberPacked(response, domain)
 	top.Add(domain, dialer.Name())

@@ -13,6 +13,7 @@
 4a. [Anbieter-Assistent](#4a-anbieter-assistent)
 5. [Regeln](#5-regeln)
 6. [Split DNS](#6-split-dns)
+6a. [Werbeblocker](#6a-werbeblocker)
 7. [DHCP](#7-dhcp)
 7a. [Netzwerk: Geräte und VLANs](#7a-netzwerk-geräte-und-vlans)
 8. [Backup](#8-backup)
@@ -86,6 +87,7 @@ Das Dashboard aktualisiert sich alle drei Sekunden.
 - **Gesamt:** gewählte Strategie (Kapitel 9.1), aktive Verbindungen, Anfragen, Datenmenge und Einträge im DNS-Cache.
 - **Eine Karte pro Uplink:** Status (**UP** grün / **DOWN** rot), Gewicht, Antwortzeit (RTT), aktive Verbindungen, Datenmenge und *Selbstheilungen* (wie oft MPVPN den Tunnel von sich aus neu aufgebaut hat). Bei OpenVPN-Uplinks zeigt ein Abzeichen **PQ** oder **kein PQ**, ob die Verbindung quantensicher ausgehandelt wurde.
 - **Leak-Test** ist jetzt ein eigener Menüpunkt (Kapitel 6.0), damit das Ergebnis nicht vom Aktualisieren des Dashboards überschrieben wird.
+- **Werbeblocker:** wenn er an ist, Zahl und Verlauf der gesperrten Anfragen (Kapitel 6a).
 - **Top-Domains:** die am häufigsten angefragten Seiten und welcher Uplink sie beantwortet hat. Mit „Zählung zurücksetzen“ beginnst du von vorn; abschalten kannst du die Zählung in den Einstellungen (Kapitel 9.3).
 
 Auf der RAM-Disk-Box zeigt das Dashboard außerdem, ob deine Änderungen gespeichert werden (**persistent**) oder nach einem Neustart verloren gehen (**flüchtig**) – siehe Kapitel 11 – und ob das Boot-Medium beim Start geprüft wurde (**Image geprüft**, Kapitel 11.1).
@@ -296,6 +298,19 @@ Der Menüpunkt **Rotation** wechselt regelmäßig, über welche VPN-Verbindungen
 - Der **Verlauf** zeigt die letzten Wechsel. Alles gilt sofort; der Kill-Switch bleibt beim Wechsel zu.
 
 Von der Shell: `mpvpn-pro -rotate`, Einstellungen mit `-set rotation=…`, Server mit `-rotation-servers NAME < datei`; Details in [docs/rotation.md](../rotation.md).
+
+## 6a. Werbeblocker
+
+Der Werbeblocker sperrt Werbung, Tracker und Schadsoftware für alle Geräte im Netz, ohne dass du auf ihnen etwas installierst. Nach der Installation ist er aus: Menü **Werbeblocker** öffnen und den Haken setzen.
+
+- **Statistik:** wie viel wann gesperrt wurde, die häufigsten Namen, welches Gerät und welche Liste. Ein Klick auf ein Gerät zeigt nur dessen Zahlen. Die Zahlen stehen nur im Arbeitsspeicher.
+- **Blocklisten:** eine Vorauswahl von „Light“ bis „Pro++“ zum Anhaken; „Normal“ ist voreingestellt und reicht meistens. Mit **Eigene Liste hinzufügen** gibst du eine https-Adresse an oder fügst Domains als Text ein.
+- **Geräte, Subnetze und VLANs:** eigene Listen für einzelne Geräte oder Netze, zum Beispiel strengere für das Tablet der Kinder und gar keine im Gäste-VLAN. Der genaueste Eintrag gilt.
+- **Ausnahmen und eigene Sperren:** Domains, die nie oder immer gesperrt werden.
+
+**Eine Seite geht nicht mehr?** Unter **Zuletzt gesperrt** nachsehen und **Erlauben** anklicken, oder den Blocker für 5 Minuten pausieren und vergleichen.
+
+Werbung vom selben Server wie der Inhalt, etwa bei YouTube, lässt sich so nicht sperren. Mehr dazu: [docs/dns-sinkhole.md](../dns-sinkhole.md).
 
 ## 7. DHCP
 

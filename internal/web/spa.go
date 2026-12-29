@@ -188,7 +188,7 @@ const spaHTML = `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MPVPN Admin</title>
-<style>` + themeCSS + cssSPA + netCSS + provCSS + connCSS + osuCSS + `</style></head><body>
+<style>` + themeCSS + cssSPA + netCSS + provCSS + connCSS + osuCSS + sinkCSS + `</style></head><body>
 <nav class="topnav">
 <img src="/logo.png" alt="MPVPN" class="navlogo">
 <div class="nav-links">
@@ -198,6 +198,7 @@ const spaHTML = `<!DOCTYPE html>
 <a href="#" onclick="showTab('providers')" class="nav-link" id="nav-providers"></a>
 <a href="#" onclick="showTab('rules')" class="nav-link" id="nav-rules"></a>
 <a href="#" onclick="showTab('lists')" class="nav-link" id="nav-lists"></a>
+<a href="#" onclick="showTab('sinkhole')" class="nav-link" id="nav-sinkhole"></a>
 <a href="#" onclick="showTab('leak')" class="nav-link" id="nav-leak"></a>
 <a href="#" onclick="showTab('obfs')" class="nav-link" id="nav-obfs"></a>
 <a href="#" onclick="showTab('rotation')" class="nav-link" id="nav-rotation"></a>
@@ -743,6 +744,7 @@ async function render(){
     case 'providers': await renderProviders(app);break;
     case 'rules': await renderRules(app);break;
     case 'lists': await renderLists(app);break;
+    case 'sinkhole': await renderSinkhole(app);break;
     case 'leak': await renderLeak(app);break;
     case 'obfs': await renderObfs(app);break;
     case 'rotation': await renderRotation(app);break;
@@ -782,6 +784,7 @@ async function renderDashboard(el){
     const dt=u.detail;if(dt&&(dt.type==='openvpn'||dt.type==='ipsec'||dt.pq_required)){h+=(dt.ip?stat('IP',dt.ip):'')+(dt.error&&!u.healthy?'<p class="err small">'+esc(dt.error)+'</p>':'')}
     h+='</div>';
   }
+  h+=await skCard();
   h+='</div>';
   const tp=await api('/api/dns/top?n=15');
   if(tp)h+=topCard(tp);
@@ -1811,7 +1814,7 @@ function selectField(name,label,val,opts){return '<label>'+label+'<select name="
 function yesNoField(name,label,val,yesLbl,noLbl){const v=(val==='yes')?'yes':'no';return '<label>'+label+'<select name="'+esc(name)+'"><option value="yes"'+(v==='yes'?' selected':'')+'>'+esc(yesLbl)+'</option><option value="no"'+(v==='no'?' selected':'')+'>'+esc(noLbl)+'</option></select></label>'}
 function fmtB(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
 render();setInterval(()=>{if(currentTab==='dashboard')render();else if(currentTab==='audit')renderAudit(document.getElementById('app'),true);else if(currentTab==='dhcp')dhRefresh()},3000);
-` + netJS + provJS + connJS + osuJS + leakJS + `
+` + netJS + provJS + connJS + osuJS + leakJS + sinkJS + `
 </script></body></html>`
 
 const cssSPA = `
@@ -1845,7 +1848,7 @@ h4.sub{margin:1.6rem 0 .5rem;font-size:.95rem;color:var(--text);border-top:1px s
 .build-badge{position:fixed;right:.6rem;bottom:.5rem;z-index:90;font:500 .7rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted,#8b98a9);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:.15rem .5rem;opacity:.85;text-decoration:none}.build-badge:hover{opacity:1;color:var(--text,#e2e8f0)}@media print{.build-badge{display:none}}
 .topnav{display:flex;align-items:center;padding:.75rem 1.5rem;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;gap:.75rem}
 .navlogo{height:32px;width:auto}
-.nav-links{display:flex;gap:.5rem;flex:1}
+.nav-links{display:flex;flex-wrap:wrap;gap:.2rem .5rem;flex:1;min-width:0}
 .nav-link{color:var(--muted);text-decoration:none;padding:.4rem .6rem;border-radius:6px;font-size:.9rem;white-space:nowrap}
 .nav-link:hover,.nav-link.active{color:var(--text);background:var(--bg)}
 main{padding:1.5rem;max-width:1200px;margin:0 auto}
@@ -2135,7 +2138,7 @@ ul.chk li.error{color:var(--danger,#f87171)}ul.chk li.warn{color:#d97706}ul.chk 
 .sd-add{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.sd-add input{flex:1 1 12rem}.sd-add select{flex:0 1 16rem}
 .sd-ips{margin-top:.8rem}.sd-ips summary{cursor:pointer;color:var(--muted);font-size:.85rem}.sd-ips textarea{width:100%;box-sizing:border-box;margin-top:.4rem;padding:.6rem .8rem;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-family:ui-monospace,monospace}
 @media(max-width:768px){.sd-table td:nth-child(2){width:auto}.sd-head .sd-name{width:100%}.sd-count{margin-left:0}}
-.card+.card{margin-top:1rem}
+.card+.card{margin-top:1rem}.grid>.card+.card{margin-top:0}
 .muted{color:var(--muted);font-size:.85rem}
 @media(max-width:768px){.topnav{flex-wrap:wrap;padding:.6rem 1rem;row-gap:.5rem}.langsw{margin-left:auto}
 .nav-links{order:3;flex:0 0 100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:.25rem}
