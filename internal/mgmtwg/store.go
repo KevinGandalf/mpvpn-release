@@ -16,6 +16,7 @@ type Store interface {
 	SetSetting(key, value string) error
 	GetSecret(key string) (string, error)
 	SetSecret(key, value string) error
+	InitSecret(key, value string) (string, error)
 }
 
 const (
@@ -47,7 +48,7 @@ func (sp space) serverKey(db Store) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return k, db.SetSecret(sp.key, k)
+	return db.InitSecret(sp.key, k)
 }
 
 // peerList returns the stored devices, with their preshared keys.

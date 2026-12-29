@@ -655,6 +655,21 @@ func (s *Store) SetSecret(key, value string) error {
 	return s.SetSetting("secret:"+key, sealed)
 }
 
+// InitSecret stores value unless the secret exists already and returns the one
+// in force. The shell commands and the running service share the database: with
+// a read and a write in two steps each could create its own.
+func (s *Store) InitSecret(key, value string) (string, error) {
+	sealed, err := s.sealConf(value)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.db.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+		ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at WHERE settings.value=''`, "secret:"+key, sealed); err != nil {
+		return "", err
+	}
+	return s.GetSecret(key)
+}
+
 // GetSecret reads a secret setting ("" if unset).
 func (s *Store) GetSecret(key string) (string, error) {
 	v, err := s.GetSetting("secret:" + key)

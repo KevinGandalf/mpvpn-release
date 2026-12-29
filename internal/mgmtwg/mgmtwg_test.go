@@ -26,6 +26,12 @@ func (m *memStore) GetSetting(k string) (string, error) { return m.s[k], nil }
 func (m *memStore) SetSetting(k, v string) error        { m.s[k] = v; return nil }
 func (m *memStore) GetSecret(k string) (string, error)  { return m.sec[k], nil }
 func (m *memStore) SetSecret(k, v string) error         { m.sec[k] = v; return nil }
+func (m *memStore) InitSecret(k, v string) (string, error) {
+	if m.sec[k] == "" {
+		m.sec[k] = v
+	}
+	return m.sec[k], nil
+}
 
 func TestPeersAndClientFile(t *testing.T) {
 	db := newMem()
