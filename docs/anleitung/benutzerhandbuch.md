@@ -156,6 +156,8 @@ Gut zu wissen:
 
 Mit **Verbindung testen** prüfst du die Angaben, ohne etwas zu speichern: MPVPN verbindet einmal und zeigt die Tunnel-Adresse oder den Grund, warum es nicht geklappt hat (z. B. falsches Passwort, Zertifikat passt nicht zur Server-ID). Danach **Uplink hinzufügen**. IPsec läuft wie WireGuard und OpenVPN komplett in MPVPN, ohne Zusatzprogramme. Details: [docs/ipsec-ikev2.md](../ipsec-ikev2.md).
 
+**Preshared Key erzeugen (WireGuard, AmneziaWG):** Für einen Uplink zu deinem **eigenen** WireGuard-Server setzt der Knopf unter dem Konfigurationsfeld einen zufälligen Preshared Key (256 Bit) in den Abschnitt `[Peer]` und zeigt die Zeile an, die du auch auf dem Server eintragen musst. Bei Anbietern gilt der Schlüssel aus deren Datei. Beim **Zugang für unterwegs** erzeugt MPVPN den Preshared Key je Gerät von selbst.
+
 **Transport-Fallback (WireGuard, AmneziaWG):** Unter „Transport-Fallback“ trägst du optional einen Shadowsocks- und/oder SOCKS5-Server ein. Kommt per UDP kein Handshake zustande (z. B. WireGuard gesperrt), wechselt der Uplink nach „Wechsel nach“ (Standard 15 s) auf den nächsten Weg und prüft regelmäßig, ob UDP wieder geht. Details: [docs/transport-fallback.md](../transport-fallback.md).
 
 **SOCKS5-Proxy:** Ein SOCKS5-Uplink schickt seine Verbindungen über einen Proxy. Mit **Über** einem Tunnel-Uplink erreicht MPVPN den Proxy durch diesen Tunnel – so nutzt du Mullvads Proxys: `10.64.0.1:1080` (Ausgang am selben Server) oder `<server>-wg-socks5-NNN.relays.mullvad.net:1080` (Ausgang an diesem Server, Multihop ohne zweiten Schlüssel). Bequemer: **Anbieter → Mullvad → SOCKS5-Ausgänge**. UDP läuft über den Proxy, wenn er es kann, sonst durch den Tunnel. Details: [docs/mullvad-spezifisch.md](../mullvad-spezifisch.md).

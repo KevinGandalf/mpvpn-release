@@ -70,6 +70,18 @@ ERR_DE.push([/^AmneziaWG: Jmin \((\d+)\) is larger than Jmax \((\d+)\)$/,'Amnezi
 ERR_DE.push([/^AmneziaWG: (\S+) must be (.*)$/,'AmneziaWG: $1 hat einen ungültigen Wert.']);
 document.getElementById('nav-connection').textContent=t('cnTab');
 const CN={type:'',open:true};
+Object.assign(I18N.de,{pskGen:'Preshared Key erzeugen',pskGenHint:'Nur für deinen eigenen WireGuard-Server: Derselbe Schlüssel muss auch dort stehen. Bei einem Anbieter nimm den aus seiner Datei. Der Schlüssel entsteht im Browser aus 256 Bit des sicheren Zufallsgenerators und schützt zusätzlich gegen Quantenrechner.',pskGenPeer:'Füge zuerst die Konfiguration mit genau einem [Peer]-Abschnitt ein.',pskGenHas:'Die Konfiguration enthält schon einen Preshared Key. Entferne die Zeile, wenn du einen neuen willst.',pskGenDone:'Eingefügt. Trage diese Zeile auch auf dem Server beim [Peer] dieser Box ein, sonst kommt keine Verbindung zustande:'});
+Object.assign(I18N.en,{pskGen:'Generate preshared key',pskGenHint:'Only for your own WireGuard server: the same key must be set there too. With a provider, use the one in its file. The key is made in the browser from 256 bits of the secure random generator and adds protection against quantum computers.',pskGenPeer:'First paste the configuration with exactly one [Peer] section.',pskGenHas:'The configuration already has a preshared key. Remove that line if you want a new one.',pskGenDone:'Inserted. Add this line on the server too, in the [Peer] section of this box, otherwise no connection comes up:'});
+// newPSK: a WireGuard preshared key, 32 bytes of the browser's CSPRNG as base64
+function newPSK(){return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))}
+// cnPSK puts a new preshared key into the [Peer] section of the pasted conf
+// and shows the line for the server; a key that is there is never replaced.
+function cnPSK(){const ta=document.getElementById('nu-conf'),out=document.getElementById('nu-pskout');out.innerHTML='';msg('nu-pskmsg','',true);
+  if(/^[ \t]*PresharedKey[ \t]*=[ \t]*[^\s#;]/im.test(ta.value)){msg('nu-pskmsg',t('pskGenHas'));return}
+  const l=ta.value.split(/\r?\n/).filter(x=>!/^\s*PresharedKey\s*=/i.test(x)),peers=l.map((x,i)=>/^\s*\[peer\]/i.test(x)?i:-1).filter(i=>i>=0);
+  if(peers.length!==1){msg('nu-pskmsg',t('pskGenPeer'));return}
+  const line='PresharedKey = '+newPSK();l.splice(peers[0]+1,0,line);ta.value=l.join('\n');
+  out.innerHTML='<p class="small">'+t('pskGenDone')+'</p><div class="cfgbox"><textarea class="conf short ctl" id="nu-pskline" rows="1" readonly spellcheck="false">'+esc(line)+'</textarea><div class="form-actions start"><button type="button" class="btn-sm btn-ghost" onclick="mgCopy(this)">'+t('mgCopy')+'</button></div></div>'}
 Object.assign(I18N.de,{ovCerts:'Zertifikate und Schlüssel',ovCertsHint:'Separate Dateien des Anbieters, alle auf einmal wählen: ca.crt, client.crt, client.key, ggf. ta.key. MPVPN erkennt sie und setzt sie ins Profil.',ovCertsEdit:'Neue Dateien ersetzen beim Speichern die Zertifikate und Schlüssel im Profil. Ohne Auswahl bleibt alles, wie es ist.',ovCertsAdd:'Fehlende Dateien hinzufügen',ovCertsUsed:'übernommen',ovCertsNeedProfile:'Jetzt noch die .ovpn-Datei auswählen.'});
 Object.assign(I18N.en,{ovCerts:'Certificates and keys',ovCertsHint:'The provider\'s separate files, select them all at once: ca.crt, client.crt, client.key, ta.key if there is one. MPVPN recognises them and puts them into the profile.',ovCertsEdit:'New files replace the certificates and keys in the profile when you save. Without a selection everything stays as it is.',ovCertsAdd:'Add the missing files',ovCertsUsed:'included',ovCertsNeedProfile:'Now select the .ovpn file as well.'});
 ERR_DE.push([/^needs the files (.*)$/,'Es fehlen noch: $1']);
@@ -134,6 +146,7 @@ function cnManual(ty){const wg=ty!=='openvpn';
   const ph=ty==='openvpn'?'client&#10;dev tun&#10;proto udp&#10;remote vpn.example.net 1194&#10;auth-user-pass&#10;<ca>…</ca>':
     '[Interface]&#10;PrivateKey = …&#10;Address = 10.8.1.2/32'+(ty==='amneziawg'?'&#10;Jc = 4&#10;Jmin = 40&#10;Jmax = 70&#10;S1 = 15&#10;S2 = 20&#10;H1 = …&#10;H2 = …&#10;H3 = …&#10;H4 = …':'')+'&#10;&#10;[Peer]&#10;PublicKey = …&#10;AllowedIPs = 0.0.0.0/0&#10;Endpoint = 1.2.3.4:51820';
   h+='<label class="full">'+t('cnConf_'+ty)+'<textarea id="nu-conf" class="conf" rows="11" spellcheck="false" autocomplete="off" placeholder="'+ph+'"></textarea></label>';
+  if(wg)h+='<div class="full"><div class="inline-add" style="margin-top:0"><button type="button" class="btn-sm btn-ghost" id="nu-psk" onclick="cnPSK()">'+t('pskGen')+'</button> <span id="nu-pskmsg" role="status"></span></div><p class="hint small" style="margin-top:.5rem">'+t('pskGenHint')+'</p><div id="nu-pskout"></div></div>';
   if(wg)h+='<details class="nu-manual full cn-tr"><summary>'+t('cnTr')+' <span class="muted">('+t('optional')+')</span>'+'</summary><p class="hint">'+t('cnTrHint')+'</p><div class="form-grid three">'+
     '<label class="full"><span>Shadowsocks</span><input id="tr-ss" placeholder="ss://chacha20-ietf-poly1305:passwort@203.0.113.7:8388" autocomplete="off" spellcheck="false"></label>'+
     '<label class="full"><span>SOCKS5</span><input id="tr-socks" placeholder="socks5://benutzer:passwort@198.51.100.2:1080" autocomplete="off" spellcheck="false"></label>'+

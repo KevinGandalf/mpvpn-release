@@ -321,6 +321,17 @@ function load(file, url, routes, lang = 'de') {
     d.getElementById('cn-wireguard').open = true; w.cnToggle(d.getElementById('cn-wireguard'), 'wireguard'); await tick(50);
     ok(d.getElementById('imp-files') && d.getElementById('imp-files').multiple && d.getElementById('imp-files').accept.startsWith('.conf') && /optional/.test(d.getElementById('cn-body-wireguard').textContent) && d.getElementById('nu-ip'), 'connection: WireGuard with optional file chooser and fields');
     d.getElementById('nu-name').value = 'x'; d.getElementById('nu-conf').value = '[Interface]';
+    { const ta = d.getElementById('nu-conf'), keep = ta.value, pm = () => d.getElementById('nu-pskmsg').textContent;
+      if (!w.crypto || !w.crypto.getRandomValues) Object.defineProperty(w, 'crypto', { value: require('crypto').webcrypto });
+      ta.value = '[Interface]\nPrivateKey = x'; w.cnPSK();
+      ok(/\[Peer\]/.test(pm()) && !/PresharedKey/.test(ta.value), 'connection: preshared key needs a [Peer] section');
+      const conf = '[Interface]\nPrivateKey = x\n\n[Peer]\nPublicKey = y\nEndpoint = 1.2.3.4:51820'; const keys = new Set();
+      for (let i = 0; i < 50; i++) { ta.value = conf; d.getElementById('nu-psk').click(); const m = /\[Peer\]\nPresharedKey = (\S+)\nPublicKey = y/.exec(ta.value); if (m && Buffer.from(m[1], 'base64').length === 32) keys.add(m[1]); }
+      ok(keys.size === 50, 'connection: generated preshared keys have 32 bytes, all different, in the [Peer] section');
+      ok(ta.value.includes(d.getElementById('nu-pskline').value), 'connection: the line for the server is the inserted one');
+      const before = ta.value; d.getElementById('nu-psk').click();
+      ok(ta.value === before && pm() !== '', 'connection: an existing preshared key is kept');
+      ta.value = keep; }
     await w.addUplink('wireguard'); await tick();
     ok(/^Name „<b>“: 1–64 Zeichen/.test(d.getElementById('nu-err').textContent), 'spa: add-uplink error shown inline, translated to German');
     ok(sent.filter(x => x.m === 'POST' && x.p === '/api/uplinks').pop().body.type === 'wireguard', 'connection: the section type is sent along');
@@ -625,6 +636,7 @@ function load(file, url, routes, lang = 'de') {
       w.showTab('settings'); await tick(200); }
     // --- Remote access (Tailscale/Headscale exit node)
     { await tick(150); const tb = d.getElementById('ts-body');
+      ok(/headscale preauthkeys create/.test(tb.querySelector('.ts-keyhint').textContent), 'remote: hint where the pre-auth key comes from');
       ok(tb && /100\.64\.0\.7/.test(tb.textContent) && /Running/.test(tb.textContent), 'remote: tailnet exit node status shown');
       d.getElementById('ts-routes').value = '192.168.178.0/24'; d.getElementById('ts-srv').value = ''; w.tsSave(); await tick(60);
       const tp = sent.filter(x => x.p === '/api/tailscale' && x.m === 'PUT').pop();
