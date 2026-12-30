@@ -36,7 +36,7 @@ Im Formular unter „DNS-Anbieter nicht in der Liste?“ `meinebox.dedyn.io` ein
 
 ## Webinterface im Heimnetz
 
-Der Name muss auf die LAN-Adresse der Box zeigen, etwa als A-Eintrag `box.example.org → 192.168.178.36` beim DNS-Anbieter oder als Eintrag im Router. Manche Router (FRITZ!Box) unterdrücken Antworten mit privaten Adressen; dort den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen. Das Webinterface bleibt durch die Firewall auf lokale Netze beschränkt.
+Der Name muss auf die LAN-Adresse der Box zeigen, etwa als A-Eintrag `box.example.org → 192.168.178.2` beim DNS-Anbieter oder als Eintrag im Router. Manche Router (FRITZ!Box) unterdrücken Antworten mit privaten Adressen; dort den Namen beim DNS-Rebind-Schutz als Ausnahme eintragen. Das Webinterface bleibt durch die Firewall auf lokale Netze beschränkt.
 
 Sicherheitsschlüssel (FIDO2) sind an den Namen gebunden und müssen unter dem neuen Namen noch einmal angelegt werden. Alle Namen im Zertifikat stehen öffentlich in den Certificate-Transparency-Logs; mit `*.example.org` bleibt der einzelne Name verborgen.
 
