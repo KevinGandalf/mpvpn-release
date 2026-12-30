@@ -764,7 +764,9 @@ func (s *Session) renegotiate(id byte, first *ctrlPacket) {
 }
 
 // sendControl writes a control packet (adding session ids and acks).
-func (s *Session) sendControl(p *ctrlPacket, acks []uint32) error {
+func (s *Session) sendControl(q *ctrlPacket, acks []uint32) error {
+	c := *q // tick may send the same message again at the same time
+	p := &c
 	s.log.Debug("openvpn: control out", "op", opName(p.op), "key_id", p.keyID, "id", p.id, "acks", acks, "len", len(p.payload))
 	p.session = s.local
 	p.acks = acks

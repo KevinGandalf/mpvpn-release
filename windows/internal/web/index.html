@@ -30,7 +30,22 @@ textarea{font-family:Consolas,monospace;font-size:.85rem;min-height:9rem}label{d
 <p id="msg" role="alert"></p>
 <details class="card" id="s-state" open><summary><h2 id="headline">Lade …</h2></summary><p id="detail" class="muted"></p></details>
 <details class="card" id="s-tunnels" open><summary><h2>Tunnel</h2><span class="hint" id="h-tunnels"></span></summary><div id="tunnels"></div>
-<details id="adder"><summary>Tunnel hinzufügen</summary>
+<details id="prov"><summary>Tunnel vom Anbieter holen (Mullvad, IVPN, NordVPN und andere)</summary>
+<p class="small muted">Einmal den Zugang eintragen, Land wählen, fertig. Dateien brauchst du dafür nicht.</p>
+<label for="pid">Anbieter</label><select id="pid"><option value="">Bitte wählen …</option></select>
+<div id="plogin" hidden><p id="phelp" class="small"></p><div id="pfields"></div>
+<div id="pmore" hidden><img id="pcap" alt="Captcha von IVPN" hidden><label id="pmorel" for="pcode"></label><input id="pcode" autocomplete="one-time-code" spellcheck="false"></div>
+<p class="row"><button id="psave" type="button">Anmelden</button><button id="pcancel" type="button" hidden>Abbrechen</button></p></div>
+<div id="ppick" hidden><p class="row"><span id="puser" class="grow ok"></span><button id="pedit" type="button">Zugang ändern</button><button id="pdrop" type="button">Zugang löschen</button></p>
+<div id="pprotobox"><label for="pproto">Protokoll</label><select id="pproto"></select></div>
+<label for="pland">Land</label><select id="pland"></select>
+<label for="pcity">Stadt</label><select id="pcity"></select>
+<label for="pserver">Server</label><select id="pserver"></select>
+<div id="pcountbox"><label for="pcount">Anzahl der Tunnel</label><select id="pcount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+<p><button id="padd" type="button">Tunnel anlegen</button></p></div>
+<p id="pmsg" class="small" role="status"></p>
+<p class="small muted">Der Zugang liegt bei den Einstellungen von MPVPN Lite, lesbar nur für Administratoren dieses PCs. MPVPN Lite fragt den Anbieter durch einen Tunnel, und nur wenn keiner steht, über deinen normalen Anschluss.</p></details>
+<details id="adder"><summary>Tunnel aus einer Datei hinzufügen</summary>
 <p class="small muted">WireGuard- oder OpenVPN-Datei deines Anbieters auswählen oder den Inhalt einfügen. Für mehrere Tunnel brauchst du mehrere Dateien. Liegen neben der .ovpn-Datei noch Zertifikate (.crt, .key, .pem), wähle sie zusammen mit ihr aus.</p>
 <label for="file">Dateien (.conf, .ovpn)</label><input id="file" type="file" accept=".conf,.ovpn,.txt,.crt,.cer,.key,.pem" multiple><p id="picked" class="small" hidden></p>
 <label for="name">Name</label><input id="name" maxlength="40" autocomplete="off">
@@ -107,7 +122,7 @@ const STATE={up:['verbunden','ok'],starting:['wartet auf Antwort','warn'],down:[
 // which sections are open is remembered in this browser
 let folds={};try{folds=JSON.parse(localStorage.getItem('folds'))||{}}catch(e){}
 for(const d of document.querySelectorAll('details[id^="s-"]')){if(d.id in folds)d.open=folds[d.id];d.addEventListener('toggle',()=>{folds[d.id]=d.open;try{localStorage.setItem('folds',JSON.stringify(folds))}catch(e){}if(d.open&&d.id==='s-block')blocker();if(d.open&&d.id==='s-split')loadSplit()})}
-let drawn='',splitTunnels='';
+let drawn='',splitTunnels='',first=false;
 function show(s){
   st=s;if(s.version)$('version').textContent=s.version;
   const up=s.tunnels.filter(t=>t.state==='up').length;
@@ -128,10 +143,10 @@ function show(s){
   const key=JSON.stringify([s.tunnels,s.connected,s.strategy]);if(key===drawn)return;drawn=key;
   const focus=document.activeElement&&document.activeElement.dataset.k;
   const box=$('tunnels');box.replaceChildren();
-  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Füge unten die WireGuard- oder OpenVPN-Datei deines Anbieters hinzu.','muted'));$('adder').open=$('s-tunnels').open=true}
+  if(!s.tunnels.length){box.append(el('p','Noch kein Tunnel. Hole ihn unten bei deinem Anbieter oder füge seine WireGuard- oder OpenVPN-Datei hinzu.','muted'));if(!first){first=true;$('prov').open=$('s-tunnels').open=true}}
   s.tunnels.forEach((t,i)=>{
     const d=el('div',null,'item'),r=el('div',null,'row'),n=el('div',null,'grow');
-    n.append(el('strong',t.name),el('div',t.endpoint,'small muted'));
+    n.append(el('strong',t.name),el('div',[t.provider,t.place,t.endpoint,t.pq?'Post-Quantum':''].filter(Boolean).join(' · '),'small muted'));
     let [label,cls]=STATE[t.state]||[t.state,''];if(t.state==='off'&&t.enabled)label='bereit';
     r.append(n,el('span',label,'state '+cls));
     const b=(text,k,f)=>{const x=el('button',text);x.type='button';x.dataset.k=k+t.name;x.setAttribute('aria-label',t.name+': '+text);x.addEventListener('click',f);r.append(x)};
@@ -218,6 +233,54 @@ for(const k of ['kill','lan','autostart','check_updates'])$(k).addEventListener(
 $('lock').addEventListener('click',()=>{$('lock').disabled=true;act('lock',{})});
 $('free').addEventListener('click',()=>act('disconnect',{}));
 $('guard').addEventListener('change',e=>act('guard',{on:e.target.checked}));
+// tunnels from an account at the provider
+let provs=[],places=[],answer=null,editLogin=false;
+const FIELD={account:'Kontonummer',token:'Zugangstoken',username:'Benutzername',password:'Passwort',api_key:'API-Schlüssel',device:'Gerät (leer = default)',private_key:'Privater WireGuard-Schlüssel'},
+  PROTO={wireguard:'WireGuard (empfohlen)',openvpn_udp:'OpenVPN über UDP',openvpn_tcp:'OpenVPN über TCP'},
+  HELP={mullvad:'Die 16-stellige Kontonummer. MPVPN Lite belegt damit einen Geräteplatz in deinem Konto, egal wie viele Tunnel du anlegst.',
+  ivpn:'Die Konto-ID, sie beginnt mit „i-“. MPVPN Lite meldet damit ein Gerät an und vereinbart einen Post-Quantum-Schlüssel. Der wechselt einmal in der Woche von selbst.',
+  nordvpn:'Ein Zugangstoken aus deinem Nord Account: NordVPN, dann „NordVPN manuell einrichten“, dann „Neuen Token generieren“. Nicht dein Passwort.',
+  pia:'Benutzername (beginnt mit „p“) und Passwort deines Kontos. Die Tunnel erneuern sich von selbst.',
+  azirevpn:'Benutzername und Passwort deines Kontos.',
+  airvpn:'Der API-Schlüssel aus der Client Area, Menü „API“. Dort musst du den Zugriff erst einschalten.',
+  surfshark:'Aus deinem Surfshark-Konto unter VPN, „Manuelle Einrichtung“: für WireGuard der private Schlüssel eines dort erzeugten Schlüsselpaars, für OpenVPN die Zugangsdaten von dort (nicht E-Mail und Passwort). Eins von beiden genügt.'};
+const prov=()=>provs.find(p=>p.id===$('pid').value),pmsg=(t,c)=>{$('pmsg').textContent=t||'';$('pmsg').className='small '+(c||'')};
+const land=(()=>{let d;try{d=new Intl.DisplayNames(['de'],{type:'region'})}catch(e){}return l=>{try{return d.of(l.code==='UK'?'GB':l.code)}catch(e){return l.name||l.code}}})();
+const byName=(a,b)=>a.n.localeCompare(b.n,'de');
+async function pcall(path,body){const b=[...$('prov').querySelectorAll('button')];b.forEach(x=>x.disabled=true);try{return await call('providers/'+path,{id:$('pid').value,...body})}finally{b.forEach(x=>x.disabled=false)}}
+function setProvs(l){provs=l;const v=$('pid').value;$('pid').replaceChildren(new Option('Bitte wählen …',''),...l.map(p=>new Option(p.name+(p.account?' (angemeldet)':''),p.id)));$('pid').value=v}
+function challenge(c){answer=c;$('pmore').hidden=!c;$('pcap').hidden=!(c&&c.image);$('pcode').value='';if(!c)return;
+  if(c.image)$('pcap').src=c.image;$('pmorel').textContent=c.kind==='2fa'?'Code aus deiner Zwei-Faktor-App':'Zeichen im Bild';
+  pmsg(c.kind==='2fa'?(c.invalid?'Der Code stimmt nicht oder ist abgelaufen. Gib den aktuellen ein.':'Dein Konto ist mit einem zweiten Faktor gesichert. Gib den aktuellen Code ein.'):(c.invalid?'Das waren nicht die richtigen Zeichen. Hier ist ein neues Bild.':'Der Anbieter will wissen, ob du ein Mensch bist. Gib die Zeichen aus dem Bild ein.'),'warn');$('pcode').focus()}
+function drawProv(){const p=prov(),login=!!p&&(!p.account||editLogin);challenge(null);$('plogin').hidden=!login;$('ppick').hidden=!p||login;$('pcancel').hidden=!editLogin;if(!p)return;
+  if(login){$('phelp').textContent=HELP[p.id]||'';$('pfields').replaceChildren();
+    for(const f of p.fields){const id='pf-'+f.key,l=el('label',p.id==='ivpn'&&f.key==='account'?'Konto-ID':f.protos&&f.protos[0]!=='wireguard'?FIELD[f.key]+' für OpenVPN':FIELD[f.key]||f.key),i=el('input');l.htmlFor=id;i.id=id;i.dataset.f=f.key;i.autocomplete='off';i.spellcheck=false;if(f.secret)i.type='password';
+      if(p.stored.includes(f.key)){if(f.key==='username')i.value=p.user||'';else i.placeholder='gespeichert, leer lassen zum Behalten'}$('pfields').append(l,i)}
+    return}
+  $('puser').textContent='Angemeldet'+(p.user?' als '+p.user:'');delete $('pdrop').dataset.sure;$('pdrop').textContent='Zugang löschen';$('pdrop').classList.remove('bad');
+  $('pproto').replaceChildren(...p.protocols.map(x=>new Option(PROTO[x]||x,x)));$('pprotobox').hidden=p.protocols.length<2;loadPlaces()}
+async function loadPlaces(){const id=$('pid').value;pmsg('Lade die Länder …');for(const k of ['pland','pcity','pserver'])$(k).replaceChildren();$('padd').hidden=true;
+  try{const l=await pcall('locations');if($('pid').value!==id)return;places=l.map(x=>({...x,n:land(x)})).sort(byName);pmsg();
+    $('pland').replaceChildren(new Option('Bitte wählen …',''),...places.map(x=>new Option(x.n,x.code)));drawCities()}catch(e){if($('pid').value===id)pmsg(e.message,'bad')}}
+function drawCities(){const l=places.find(x=>x.code===$('pland').value);$('pcity').replaceChildren(new Option(l?'Egal':'Erst das Land wählen',''),...(l?l.cities||[]:[]).map(c=>new Option(c.name,c.id)));$('pcity').disabled=!l;loadServers()}
+let asked=0;
+async function loadServers(){const n=++asked,c=$('pland').value;$('padd').hidden=!c;$('pserver').disabled=!c;$('pserver').replaceChildren(new Option('Automatisch','' ));$('pcountbox').hidden=!c;if(!c)return;
+  try{const l=await call('providers/servers',{id:$('pid').value,country:c,city:$('pcity').value,proto:$('pproto').value});if(n!==asked)return;pmsg();
+    const load=l.some(s=>s.load>0);$('pserver').replaceChildren(new Option(load?'Automatisch, der mit der geringsten Auslastung':'Automatisch',''),...l.map(s=>new Option(s.name+(s.city?', '+s.city:'')+(load&&s.load>=0?', '+s.load+' % ausgelastet':''),s.host)))}catch(e){if(n===asked)pmsg(e.message,'bad')}}
+$('prov').addEventListener('toggle',async()=>{if(!$('prov').open||provs.length)return;try{setProvs(await call('providers'))}catch(e){pmsg(e.message,'bad')}});
+$('pid').addEventListener('change',()=>{editLogin=false;pmsg();drawProv()});
+$('pproto').addEventListener('change',loadServers);$('pland').addEventListener('change',drawCities);$('pcity').addEventListener('change',loadServers);
+$('pserver').addEventListener('change',()=>{$('pcountbox').hidden=!!$('pserver').value});
+$('pedit').addEventListener('click',()=>{editLogin=true;pmsg();drawProv()});$('pcancel').addEventListener('click',()=>{editLogin=false;pmsg();drawProv()});
+$('pdrop').addEventListener('click',async()=>{const b=$('pdrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';b.classList.add('bad');return}
+  try{setProvs(await pcall('logout'));drawProv();pmsg('Der Zugang ist gelöscht. Angelegte Tunnel bleiben, werden aber nicht mehr erneuert. Das Gerät im Konto beim Anbieter entfernst du dort.')}catch(e){pmsg(e.message,'bad')}});
+$('psave').addEventListener('click',async()=>{const values={};for(const i of $('pfields').querySelectorAll('input'))values[i.dataset.f]=i.value;
+  if(answer){if(answer.kind==='2fa')values.otp=$('pcode').value;else{values.captcha=$('pcode').value;values.captcha_id=answer.id}}
+  pmsg('Frage den Anbieter …');try{const d=await pcall('login',{values});if(d.challenge){challenge(d.challenge);return}editLogin=false;setProvs(d.providers);drawProv()}catch(e){pmsg(e.message,'bad')}});
+$('plogin').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&!$('psave').disabled)$('psave').click()});
+$('padd').addEventListener('click',async()=>{const s=$('pserver').value;pmsg('Lege an …');
+  try{const l=await pcall('add',{country:$('pland').value,city:$('pcity').value,proto:$('pproto').value,servers:s?[s]:[],count:+$('pcount').value}),ok=l.filter(x=>x.uplink).map(x=>x.uplink),bad=l.filter(x=>x.error).map(x=>x.server+': '+x.error);
+    pmsg([ok.length?'Angelegt: '+ok.join(', ')+'.'+(st&&st.connected?'':' Klicke oben auf „Verbinden“.'):'',...bad].filter(Boolean).join(' '),bad.length?'bad':'ok');poll()}catch(e){pmsg(e.message,'bad')}});
 // profiles that wait for a login, and certificates chosen beside a profile
 let pending=[],certs=[];
 const needsLogin=t=>/^[ \t]*(--)?auth-user-pass\b/im.test(t)&&!/<auth-user-pass>/i.test(t);

@@ -21,6 +21,11 @@ copy() { # package file...
 }
 
 copy metrics metrics.go
+copy pskservice pskservice.go
+copy ikev2conf ikev2conf.go
+# store and the renewal in lite_renew.go are own: Lite has no database.
+copy providers providers.go manager.go airvpn.go azirevpn.go ivpn.go mullvad.go \
+	nordvpn.go pia.go pia-ca.crt surfshark.go
 copy wgquick wgquick.go check.go
 copy openvpn cbc.go client.go config.go data.go files.go fragment.go key.go packet.go pemcheck.go proxy.go reliable.go
 copy transport config.go packet.go shadowsocks.go

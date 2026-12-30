@@ -144,7 +144,9 @@ func TestOpenVPNServer(t *testing.T) {
 			}
 			wait := func(what string, f func(bad, good TunnelStatus) bool) {
 				t.Helper()
-				for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+				// over UDP the server now and then drops the client without a word;
+				// the reason then comes with the next try, after 30 seconds
+				for end := time.Now().Add(45 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 					s := a.Status().Tunnels
 					if f(s[0], s[1]) {
 						return

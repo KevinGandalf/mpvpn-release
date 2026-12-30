@@ -9,6 +9,8 @@ sie läuft, und ist kein Gateway für andere Geräte.
 ## Was geht
 
 - bis zu 20 WireGuard-, AmneziaWG- oder OpenVPN-Dateien, auch gemischt, alle gleichzeitig verbunden
+- Tunnel direkt vom Anbieter per Konto: Mullvad, IVPN, NordVPN, Private Internet Access,
+  AirVPN, AzireVPN, Surfshark
 - Verteilung je Webseite, nach Auslastung, nach Geschwindigkeit oder nur als Ersatz
 - fällt ein Tunnel aus, übernehmen die anderen; antwortet keiner, geht nichts
   ungeschützt hinaus, solange das Programm läuft
@@ -40,6 +42,24 @@ hinzufügen, „Verbinden“ klicken.
 
 Einstellungen und Protokoll liegen in `C:\ProgramData\MPVPN Lite`, lesbar nur für
 Administratoren, denn dort stehen die privaten Schlüssel.
+
+## Tunnel vom Anbieter
+
+Derselbe Assistent wie in MPVPN (`docs/anbieter-assistent.md` dort): Zugang eintragen, Land,
+Stadt und Server wählen. Alle Tunnel eines Kontos bei Mullvad, IVPN und AzireVPN teilen
+sich einen Schlüssel und belegen dort einen Geräteplatz.
+
+- Zugänge und Schlüssel stehen in `config.json`, lesbar nur für Administratoren. Die
+  Bedienseite zeigt sie nie wieder an. „Zugang löschen“ vergisst sie; die Tunnel bleiben,
+  das Gerät beim Anbieter entfernt man im Konto dort.
+- Anfragen an den Anbieter laufen durch einen Tunnel. Nur wenn keiner steht, nimmt das
+  Programm den normalen Anschluss, auch mit Kill-Switch: Sonst käme man nie an den ersten
+  Tunnel oder an einen neuen Schlüssel. Nach „Internet sperren“ fragt es niemanden.
+- Schlüssel, die ablaufen (Private Internet Access alle 12 Stunden, IVPN jede Woche), erneuert
+  das Programm, solange es verbunden ist, und sofort, wenn der Tunnel nicht antwortet.
+- Mullvad hat der Nutzung seiner Schnittstelle durch MPVPN nicht zugestimmt. Sie kann
+  deshalb irgendwann ausfallen; Dateien aus dem Mullvad-Konto gehen immer.
+- Windscribe und Proton VPN bieten keinen solchen Zugang: dort die Datei im Konto erzeugen.
 
 ## Kill-Switch
 

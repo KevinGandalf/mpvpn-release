@@ -38,6 +38,9 @@ type Config struct {
 	Blocker sinkhole.Config `json:"blocker"`
 	// Split are the exceptions from the usual spread, first match wins.
 	Split []split.Rule `json:"split"`
+	// Providers holds the logins at VPN providers and which tunnels were made
+	// from them. Like Conf it never leaves the program.
+	Providers map[string]string `json:"providers,omitempty"`
 }
 
 func (c Config) mode() wfp.Mode { return wfp.Mode{Kill: c.KillSwitch, LAN: c.LAN, DNS: c.DNSGuard} }

@@ -4,10 +4,9 @@ Der oberste Abschnitt steht im Programm unter „Updates“.
 
 ## Aktuell
 
-- OpenVPN: .ovpn-Dateien mit Zertifikaten und Zugangsdaten, auch zusammen mit WireGuard-Tunneln
-- Behoben: AmneziaWG-Tunnel waren nicht an die Netzwerkkarte gebunden
-- Split-Tunneling: Dienste, Domains, Adressen oder Programme ohne VPN oder über einen bestimmten Tunnel
-- Werbeblocker über DNS mit fertigen und eigenen Listen
-- Updates auf Knopfdruck, mit geprüfter Signatur
-- Mit Windows starten, Internet von Hand sperren
-- Symbol neben der Uhr, alle Bereiche einklappbar
+- Tunnel direkt vom Anbieter holen, ohne Dateien: Mullvad, IVPN, NordVPN, Private Internet Access, AirVPN, AzireVPN und Surfshark. Zugang eintragen, Land und Stadt wählen, fertig
+- IVPN mit Post-Quantum-Schlüssel, Zwei-Faktor-Code und wöchentlichem Schlüsselwechsel; Tunnel von Private Internet Access erneuern sich von selbst
+- Zugang zu einer MPVPN-Box: holt sich jede Stunde einen neuen Preshared Key (TLS 1.3, X25519MLKEM768) und prüft die Verbindung an der Box selbst
+- OpenVPN: ein seltener Fehler beim erneuten Senden während des Verbindungsaufbaus ist behoben
+
+Davor: OpenVPN, Split-Tunneling, Werbeblocker, Updates auf Knopfdruck, Autostart, Internet von Hand sperren.

@@ -106,8 +106,24 @@ func nextProbe(ok bool, interval time.Duration) time.Duration {
 	return interval
 }
 
+// A MPVPN box refuses HTTPS to well-known DoH resolvers from its devices, the
+// default probe target among them. Port 80 of the same address is open.
+const (
+	defaultProbe  = "1.1.1.1:443"
+	boxSafeProbe  = "1.1.1.1:80"
+	boxFileMarker = "# MPVPN road-warrior access" // first line of mgmtwg.RWClientConfig
+)
+
+func probeFor(up Checked, probe string) string {
+	if b, ok := up.(interface{ behindBox() bool }); ok && b.behindBox() && probe == defaultProbe {
+		return boxSafeProbe
+	}
+	return probe
+}
+
 func probeOnce(up Checked, probe string, timeout time.Duration, failThreshold int, cb HealthEventCallback) bool {
 	u := up.tun()
+	probe = probeFor(up, probe)
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	start := time.Now()

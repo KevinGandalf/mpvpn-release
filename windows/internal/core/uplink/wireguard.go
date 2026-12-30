@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-win/internal/core/pskservice"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/wgquick"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -25,6 +26,8 @@ type WGUplink struct {
 	heal    healState
 	pq      *ephemeralState // nil: classic WireGuard
 	psk     bool            // the conf carries a pre-shared key of its own
+	pskKEM  string          // post-quantum KEM MPVPN agreed that key with (IVPN), "" = unknown origin
+	box     bool            // the server is a MPVPN box
 }
 
 // hasPSK: the normalized UAPI conf sets a pre-shared key that is not zero
@@ -100,9 +103,13 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	}
 
 	u := &WGUplink{dev: dev, bind: bind, amnezia: amnezia, psk: hasPSK(norm)}
+	if u.psk {
+		u.pskKEM = wgquick.PQKEM(uapiConf)
+	}
 	if amnezia {
 		slog.Info("uplink: AmneziaWG (amneziawg-go)", "uplink", name)
 	}
+	u.box = strings.Contains(uapiConf, boxFileMarker)
 	u.init(name, weight)
 	u.net.Store(tnet)
 	if wgquick.Is(uapiConf) {
@@ -117,8 +124,16 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	// uplink that is dead at start must not receive traffic until
 	// fail_threshold probes have failed.
 	u.healthy.Store(false)
-	if requirePQ {
-		u.startPQ()
+	var own *pskservice.Service
+	if s, ok := pskservice.FromConf(uapiConf); ok && u.psk {
+		own = &s
+	}
+	if requirePQ && own == nil && u.pskKEM != "" {
+		// already post-quantum: no handshake succeeds without the PSK
+	} else if requirePQ {
+		u.startPQ(own)
+	} else if own != nil && AutoPQ.Load() {
+		u.startPQOwn(own)
 	} else if AutoPQ.Load() && LooksLikeMullvad(uapiConf, localIP) {
 		// automatic: the server is a Mullvad relay – negotiate the
 		// post-quantum key without being asked (see pqAutoGate)
@@ -126,6 +141,9 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	}
 	return u, nil
 }
+
+// behindBox: the server is a MPVPN box (road-warrior access).
+func (u *WGUplink) behindBox() bool { return u.box }
 
 func (u *WGUplink) ListenPort() int {
 	if u == nil || u.dev == nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-win/internal/app"
 	"github.com/KevinGandalf/mpvpn-win/internal/check"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/openvpn"
+	"github.com/KevinGandalf/mpvpn-win/internal/core/providers"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/uplink"
 	"github.com/KevinGandalf/mpvpn-win/internal/engine"
 	"github.com/KevinGandalf/mpvpn-win/internal/split"
@@ -190,6 +191,24 @@ func (s *Server) handler() http.Handler {
 		}
 		return s.App.Split(), nil
 	}))
+	m.HandleFunc("GET /api/providers", s.api(func(*http.Request) (any, error) { return s.App.Providers(), nil }))
+	m.HandleFunc("POST /api/providers/login", s.provider(func(ctx context.Context, q providerRequest) (any, error) {
+		c, err := s.App.ProviderLogin(ctx, q.ID, q.Values)
+		return map[string]any{"challenge": c, "providers": s.App.Providers()}, err
+	}))
+	m.HandleFunc("POST /api/providers/logout", s.provider(func(_ context.Context, q providerRequest) (any, error) {
+		s.App.ProviderLogout(q.ID)
+		return s.App.Providers(), nil
+	}))
+	m.HandleFunc("POST /api/providers/locations", s.provider(func(ctx context.Context, q providerRequest) (any, error) {
+		return s.App.ProviderLocations(ctx, q.ID)
+	}))
+	m.HandleFunc("POST /api/providers/servers", s.provider(func(ctx context.Context, q providerRequest) (any, error) {
+		return s.App.ProviderServers(ctx, q.ID, q.CreateRequest)
+	}))
+	m.HandleFunc("POST /api/providers/add", s.provider(func(ctx context.Context, q providerRequest) (any, error) {
+		return s.App.ProviderAdd(ctx, q.ID, q.CreateRequest)
+	}))
 	m.HandleFunc("GET /api/blocker", s.api(func(*http.Request) (any, error) { return s.App.Blocker(), nil }))
 	m.HandleFunc("POST /api/blocker/set", s.block(s.App.SetBlocker))
 	m.HandleFunc("POST /api/blocker/allow", s.block(func(q app.BlockerEdit) error { return s.App.AllowName(q.Name) }))
@@ -298,6 +317,25 @@ func (s *Server) do(f func(q request) error) http.HandlerFunc {
 			return nil, err
 		}
 		return s.status(), nil
+	})
+}
+
+type providerRequest struct {
+	ID     string            `json:"id"`
+	Values map[string]string `json:"values"` // the login
+	providers.CreateRequest
+}
+
+// provider is for requests that ask a VPN provider.
+func (s *Server) provider(f func(ctx context.Context, q providerRequest) (any, error)) http.HandlerFunc {
+	return s.api(func(r *http.Request) (any, error) {
+		var q providerRequest
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			return nil, errors.New("Ungültige Anfrage")
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		return f(ctx, q)
 	})
 }
 

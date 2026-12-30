@@ -14,6 +14,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-win/internal/app"
 	"github.com/KevinGandalf/mpvpn-win/internal/check"
+	"github.com/KevinGandalf/mpvpn-win/internal/providertest"
 	"github.com/KevinGandalf/mpvpn-win/internal/updater"
 	"github.com/KevinGandalf/mpvpn-win/internal/wfp"
 
@@ -165,6 +166,7 @@ func TestDemo(t *testing.T) {
 	if f == "" {
 		t.Skip("only by hand")
 	}
+	providertest.Start(t)
 	s, ticket := start(t)
 	s.App.Add("Berlin", conf)
 	s.App.Add("Zürich <b>", conf)

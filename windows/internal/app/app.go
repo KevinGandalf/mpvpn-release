@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/KevinGandalf/mpvpn-win/internal/core/geo"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/openvpn"
+	"github.com/KevinGandalf/mpvpn-win/internal/core/providers"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/sinkhole"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/uplink"
 	"github.com/KevinGandalf/mpvpn-win/internal/core/wgquick"
@@ -67,6 +69,7 @@ type App struct {
 	startNet func(onNetwork func(suffix string)) (Net, error)
 	lock     Lock
 	blocker  *sinkhole.Engine
+	accounts *providers.Manager
 
 	op sync.Mutex // one change at a time (connect, add, remove …)
 
@@ -81,6 +84,7 @@ type running struct {
 	net   Net
 	eng   *engine.Engine
 	ups   *uplink.Set
+	confs map[string]string // what each tunnel was started with; needs op
 	since time.Time
 	stop  chan struct{}
 	done  chan struct{}
@@ -99,6 +103,8 @@ func New(dir string, startNet func(onNetwork func(suffix string)) (Net, error), 
 	a := &App{path: p, cfg: c, startNet: startNet, lock: lock, problem: map[string]string{}}
 	a.blocker = sinkhole.New(filepath.Join(dir, "sinkhole"), a.dialTunnel)
 	a.applyBlocker(c.Blocker)
+	a.accounts = providers.NewManager(accountStore{a}, a.apply, a.tunnelHealth)
+	providers.Dial = a.dialProvider
 	return a, nil
 }
 
@@ -107,6 +113,7 @@ func (a *App) config() Config {
 	defer a.mu.Unlock()
 	c := a.cfg
 	c.Tunnels = slices.Clone(c.Tunnels)
+	c.Providers = maps.Clone(c.Providers)
 	return c
 }
 
@@ -209,7 +216,7 @@ func (a *App) connect() error {
 	if !slices.ContainsFunc(c.Tunnels, func(t Tunnel) bool { return t.Enabled }) {
 		return errors.New("Bitte zuerst einen Tunnel hinzufügen oder einschalten")
 	}
-	r := &running{ups: uplink.NewSet(nil), since: time.Now(), stop: make(chan struct{}), done: make(chan struct{})}
+	r := &running{ups: uplink.NewSet(nil), confs: map[string]string{}, since: time.Now(), stop: make(chan struct{}), done: make(chan struct{})}
 	var suffix struct {
 		sync.Mutex
 		s string
@@ -295,6 +302,8 @@ func (a *App) connect() error {
 		defer close(r.lists)
 		a.blocker.Run(ctx, 2*time.Second)
 	}()
+	// disconnect does not wait for this one: storing a new key needs op
+	go a.renewLoop(ctx, r)
 	slog.Info("connected", "tunnels", r.ups.Len(), "mtu", mtu)
 	return a.change(func(c *Config) error { c.Connected, c.Locked = true, false; return nil })
 }
@@ -320,11 +329,28 @@ func closeAll(s *uplink.Set) {
 	}
 }
 
-// startMissing starts the enabled tunnels that do not run yet.
+// apply starts new tunnels and those whose profile changed.
+func (a *App) apply() {
+	a.op.Lock()
+	defer a.op.Unlock()
+	if r := a.running(); r != nil {
+		a.startMissing(r)
+	}
+}
+
+// startMissing starts the enabled tunnels that do not run yet, and starts
+// those again whose profile changed. It needs op locked.
 func (a *App) startMissing(r *running) {
 	for _, t := range a.config().Tunnels {
-		if !t.Enabled || r.ups.Get(t.Name) != nil {
+		if !t.Enabled {
 			continue
+		}
+		if u := r.ups.Get(t.Name); u != nil {
+			if r.confs[t.Name] == t.Conf {
+				continue
+			}
+			r.ups.Replace(slices.DeleteFunc(r.ups.Snapshot(), func(x uplink.Uplink) bool { return x == u }))
+			u.Close()
 		}
 		u, err := startTunnel(t)
 		if err != nil {
@@ -333,6 +359,7 @@ func (a *App) startMissing(r *running) {
 			continue
 		}
 		a.setProblem(t.Name, "")
+		r.confs[t.Name] = t.Conf
 		r.ups.Replace(ordered(append(r.ups.Snapshot(), u), a.config().Tunnels))
 	}
 }
@@ -497,31 +524,42 @@ func (a *App) AddWith(name, conf string, x Extra) error {
 	if name == "" || len([]rune(name)) > 40 || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }) {
 		return errors.New("Bitte einen Namen mit höchstens 40 Zeichen angeben")
 	}
+	conf, err := checked(conf, x)
+	if err != nil {
+		return err
+	}
+	if err := a.store(name, conf); err != nil {
+		return err
+	}
+	if r := a.running(); r != nil {
+		a.startMissing(r)
+	}
+	return nil
+}
+
+// checked returns a complete and valid WireGuard file or OpenVPN profile.
+func checked(conf string, x Extra) (string, error) {
 	if openvpn.IsProfile(conf) {
-		var err error
-		if conf, err = profile(conf, x); err != nil {
-			return err
-		}
-		return a.store(name, conf)
+		return profile(conf, x)
 	}
 	conf = wgquick.Repair(conf)
 	if !wgquick.Is(conf) {
-		return errors.New("Das ist weder eine WireGuard-Datei ([Interface] und [Peer]) noch ein OpenVPN-Profil (client und remote)")
+		return "", errors.New("Das ist weder eine WireGuard-Datei ([Interface] und [Peer]) noch ein OpenVPN-Profil (client und remote)")
 	}
 	for _, i := range wgquick.Check(conf).Issues {
 		if i.Level == wgquick.LevelError {
-			return fmt.Errorf("Zeile %d: %s. %s", i.Line, i.DE, i.HintDE)
+			return "", fmt.Errorf("Zeile %d: %s. %s", i.Line, i.DE, i.HintDE)
 		}
 	}
 	if _, err := wgquick.Parse(conf); err != nil {
-		return err
+		return "", err
 	}
-	return a.store(name, conf)
+	return conf, nil
 }
 
 // store needs op locked.
 func (a *App) store(name, conf string) error {
-	err := a.change(func(c *Config) error {
+	return a.change(func(c *Config) error {
 		if len(c.Tunnels) >= maxTunnels {
 			return fmt.Errorf("Mehr als %d Tunnel gehen nicht", maxTunnels)
 		}
@@ -531,12 +569,6 @@ func (a *App) store(name, conf string) error {
 		c.Tunnels = append(c.Tunnels, Tunnel{Name: name, Conf: conf, Enabled: true})
 		return nil
 	})
-	if err == nil {
-		if r := a.running(); r != nil {
-			a.startMissing(r)
-		}
-	}
-	return err
 }
 
 func index(c *Config, name string) (int, error) {
@@ -549,7 +581,11 @@ func index(c *Config, name string) (int, error) {
 
 // Remove deletes a tunnel.
 func (a *App) Remove(name string) error {
-	return a.edit(name, func(c *Config, i int) { c.Tunnels = slices.Delete(c.Tunnels, i, i+1) })
+	return a.edit(name, func(c *Config, i int) {
+		c.Tunnels = slices.Delete(c.Tunnels, i, i+1)
+		// a file added later under this name is nobody's to renew
+		setManaged(c, slices.DeleteFunc(managed(*c), func(m providers.Managed) bool { return m.Uplink == name }))
+	})
 }
 
 // Enable switches a tunnel on or off.
@@ -663,6 +699,10 @@ type TunnelStatus struct {
 	Active   int64  `json:"active"`
 	In       uint64 `json:"in"`
 	Out      uint64 `json:"out"`
+	// Provider and Place: made from an account, renewed by itself
+	Provider string `json:"provider,omitempty"`
+	Place    string `json:"place,omitempty"`
+	PQ       bool   `json:"pq,omitempty"` // key agreed with a post-quantum KEM
 }
 
 // Traffic counts one way out.
@@ -726,8 +766,9 @@ func (a *App) Status() Status {
 	} else {
 		s.Locked, _ = a.lock.Locked()
 	}
+	made := managed(c)
 	for _, t := range c.Tunnels {
-		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Endpoint: endpoint(t.Conf)}
+		ts := TunnelStatus{Name: t.Name, Enabled: t.Enabled, State: "off", Endpoint: endpoint(t.Conf), PQ: wgquick.PQKEM(t.Conf) != ""}
 		if p := problems[t.Name]; p != "" && t.Enabled {
 			ts.State, ts.Problem = "error", p
 		}
@@ -746,6 +787,16 @@ func (a *App) Status() Status {
 				if o, ok := u.(*uplink.OVPNUplink); ok && ts.State != "up" {
 					ts.Problem = why(o.LastError())
 				}
+			}
+		}
+		if i := slices.IndexFunc(made, func(m providers.Managed) bool { return m.Uplink == t.Name }); i >= 0 {
+			m := made[i]
+			ts.Provider, ts.Place = m.Provider, m.City
+			if p := providers.All[m.Provider]; p != nil {
+				ts.Provider = p.Name()
+			}
+			if m.LastError != "" && ts.Problem == "" {
+				ts.Problem = "Erneuern beim Anbieter ging nicht: " + german(m.LastError)
 			}
 		}
 		s.Tunnels = append(s.Tunnels, ts)
