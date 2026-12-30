@@ -256,6 +256,9 @@ type ivpnServer struct {
 	refuse   bool              // 400 for requests with a KEM key
 	gone     bool              // session unknown
 	fail     bool              // key change fails
+	otp      string            // the account asks for this code
+	captcha  string            // the login asks for this captcha
+	image    string            // its picture
 }
 
 func (s *ivpnServer) kem(t *testing.T, pub string, b map[string]any) map[string]any {
@@ -295,6 +298,22 @@ func ivpnMock(t *testing.T) *ivpnServer {
 		case "i-AAAA-BBBB-CCCC":
 			if srv.refuse && b["kem"] != nil {
 				_, _ = w.Write([]byte(`{"status":400,"message":"Bad request"}`))
+				return
+			}
+			if srv.otp != "" && b["confirmation"] != srv.otp {
+				st := 70011
+				if b["confirmation"] != nil {
+					st = 70012
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": st, "message": "2FA"})
+				return
+			}
+			if srv.captcha != "" && (b["captcha"] != srv.captcha || b["captcha_id"] != "cid") {
+				st := 70001
+				if b["captcha"] != nil {
+					st = 70002
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": st, "captcha_id": "cid", "captcha_image": srv.image})
 				return
 			}
 			srv.sessions++
@@ -393,6 +412,55 @@ func TestIVPNNoPQ(t *testing.T) {
 		if err != nil || strings.Contains(conf, "PresharedKey") || wgquick.PQKEM(conf) != "" {
 			t.Fatalf("%s: %v\n%s", name, err, conf)
 		}
+	}
+}
+
+// TestIVPNChallenge: two-factor code and captcha are asked for, sent along
+// and not stored; the key change needs neither.
+func TestIVPNChallenge(t *testing.T) {
+	const png = "data:image/png;base64,iVBORw0KGgo="
+	for _, c := range []struct {
+		kind       string
+		set        func(*ivpnServer)
+		bad, good  Account
+		wantImages bool
+	}{
+		{"2fa", func(s *ivpnServer) { s.otp = "123456" }, Account{AnswerOTP: "000000"}, Account{AnswerOTP: "123 456"}, false},
+		{"captcha", func(s *ivpnServer) { s.captcha, s.image = "abc", png }, Account{AnswerCaptcha: "x", AnswerCaptchaID: "cid"}, Account{AnswerCaptcha: " abc", AnswerCaptchaID: "cid"}, true},
+	} {
+		srv := ivpnMock(t)
+		c.set(srv)
+		db := &memStore{set: map[string]string{}, secrets: map[string]string{}}
+		mgr := NewManager(db, nil, func(string) (bool, bool) { return true, true })
+		try := func(answers Account) error {
+			a := Account{"account": "i-AAAA-BBBB-CCCC"}
+			for k, v := range answers {
+				a[k] = v
+			}
+			return mgr.SetAccount(context.Background(), "ivpn", a)
+		}
+		var ch *Challenge
+		if err := try(nil); !errors.As(err, &ch) || ch.Kind != c.kind || ch.Invalid || (ch.Image == png) != c.wantImages {
+			t.Fatalf("%s: %v %+v", c.kind, err, ch)
+		}
+		if err := try(c.bad); !errors.As(err, &ch) || !ch.Invalid || len(db.secrets) != 0 {
+			t.Fatalf("%s wrong answer: %v", c.kind, err)
+		}
+		if err := try(c.good); err != nil || db.secrets["provider_ivpn__psk"] == "" || srv.sessions != 1 {
+			t.Fatalf("%s: %v sessions=%d", c.kind, err, srv.sessions)
+		}
+		for k := range db.secrets {
+			if strings.Contains(k, "otp") || strings.Contains(k, "captcha") {
+				t.Fatalf("%s: %s stored", c.kind, k)
+			}
+		}
+	}
+	// only an inline picture reaches the admin UI
+	srv := ivpnMock(t)
+	srv.captcha, srv.image = "abc", "https://example.org/x.png"
+	var ch *Challenge
+	if _, err := (&ivpn{}).CheckAccount(context.Background(), Account{"account": "i-AAAA-BBBB-CCCC"}); err == nil || errors.As(err, &ch) {
+		t.Fatalf("foreign picture: %v", err)
 	}
 }
 

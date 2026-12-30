@@ -352,7 +352,7 @@ async function send(method,path,body){
   try{const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
     if(r.status===401){window.location='/login';return {ok:false,error:'unauthorized'}}
     let j={};try{j=await r.json()}catch(e){}
-    return r.ok?{ok:true,data:j}:{ok:false,error:(j&&j.error)||(r.status+' '+r.statusText)};
+    return r.ok?{ok:true,data:j}:{ok:false,data:j,error:(j&&j.error)||(r.status+' '+r.statusText)};
   }catch(e){return {ok:false,error:String(e)}}
 }
 // Server errors are English (API stays stable for scripts); the German UI

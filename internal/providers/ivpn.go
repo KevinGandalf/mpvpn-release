@@ -230,21 +230,25 @@ const (
 	ivpnOK              = 200
 	ivpnBadRequest      = 400
 	ivpnSessionNotFound = 601
+	ivpnCaptcha         = 70001
+	ivpnCaptchaWrong    = 70002
+	ivpnOTP             = 70011
+	ivpnOTPWrong        = 70012
 )
 
 func ivpnAddr(ip string) string { return strings.Split(ip, "/")[0] }
 
 // register opens a session with a new key.
-func (v *ivpn) register(ctx context.Context, account string) (ivpnKey, error) {
+func (v *ivpn) register(ctx context.Context, a Account) (ivpnKey, error) {
 	dk, kem, err := ivpnKEMKeyPair()
 	if err != nil {
 		return ivpnKey{}, err
 	}
-	k, status, ciphers, err := v.newSession(ctx, account, kem)
+	k, status, ciphers, err := v.newSession(ctx, a, kem)
 	if err != nil && status == ivpnBadRequest {
 		// no session was opened; the server may not take the KEM key
 		slog.Warn("provider: IVPN refused the post-quantum key exchange – logging in without it", "error", err)
-		k, _, ciphers, err = v.newSession(ctx, account, nil)
+		k, _, ciphers, err = v.newSession(ctx, a, nil)
 	}
 	if err != nil {
 		return ivpnKey{}, err
@@ -260,7 +264,7 @@ func (v *ivpn) register(ctx context.Context, account string) (ivpnKey, error) {
 	return k, nil
 }
 
-func (v *ivpn) newSession(ctx context.Context, account string, kem *ivpnKEMKeys) (ivpnKey, int, ivpnCiphers, error) {
+func (v *ivpn) newSession(ctx context.Context, a Account, kem *ivpnKEMKeys) (ivpnKey, int, ivpnCiphers, error) {
 	fail := func(status int, err error) (ivpnKey, int, ivpnCiphers, error) {
 		return ivpnKey{}, status, ivpnCiphers{}, err
 	}
@@ -276,6 +280,8 @@ func (v *ivpn) newSession(ctx context.Context, account string, kem *ivpnKEMKeys)
 		Status    int    `json:"status"`
 		Message   string `json:"message"`
 		Token     string `json:"token"`
+		CaptchaID string `json:"captcha_id"`
+		Captcha   string `json:"captcha_image"`
 		WireGuard struct {
 			Status    int         `json:"status"`
 			Message   string      `json:"message"`
@@ -288,7 +294,10 @@ func (v *ivpn) newSession(ctx context.Context, account string, kem *ivpnKEMKeys)
 		Force     bool         `json:"force"`
 		PublicKey string       `json:"wg_public_key"`
 		KEM       *ivpnKEMKeys `json:"kem,omitempty"`
-	}{account, false, pub, kem}, &r)
+		OTP       string       `json:"confirmation,omitempty"`
+		CaptchaID string       `json:"captcha_id,omitempty"`
+		Captcha   string       `json:"captcha,omitempty"`
+	}{strings.TrimSpace(a["account"]), false, pub, kem, strings.ReplaceAll(a[AnswerOTP], " ", ""), a[AnswerCaptchaID], strings.TrimSpace(a[AnswerCaptcha])}, &r)
 	if err != nil {
 		return fail(0, err)
 	}
@@ -298,10 +307,13 @@ func (v *ivpn) newSession(ctx context.Context, account string, kem *ivpnKEMKeys)
 		return fail(r.Status, ErrAuth)
 	case 602:
 		return fail(r.Status, errors.New("IVPN: too many devices are logged in – log one out in the IVPN account (Devices) and try again"))
-	case 70001, 70002:
-		return fail(r.Status, errors.New("IVPN: the account uses two-factor authentication – the assistant cannot log in with it; add the WireGuard file from the IVPN account by import instead"))
-	case 70011, 70012:
-		return fail(r.Status, errors.New("IVPN asks for a captcha – log in once in the IVPN app or website, then try again"))
+	case ivpnCaptcha, ivpnCaptchaWrong:
+		if r.CaptchaID == "" || !captchaImage.MatchString(r.Captcha) {
+			return fail(r.Status, errors.New("IVPN asks for a captcha but sent no picture – try again later"))
+		}
+		return fail(r.Status, &Challenge{Kind: "captcha", Invalid: r.Status == ivpnCaptchaWrong, ID: r.CaptchaID, Image: r.Captcha, name: "IVPN"})
+	case ivpnOTP, ivpnOTPWrong:
+		return fail(r.Status, &Challenge{Kind: "2fa", Invalid: r.Status == ivpnOTPWrong, name: "IVPN"})
 	default:
 		if r.Message == "" {
 			r.Message = fmt.Sprintf("status %d", r.Status)
@@ -413,7 +425,7 @@ func (v *ivpn) CheckAccount(ctx context.Context, a Account) (Account, error) {
 		ivpnKey{priv: a["_wgkey"], addr: a["_addr"], psk: a["_psk"], session: a["_session"]}.store(out)
 		return out, nil
 	}
-	k, err := v.register(ctx, acct)
+	k, err := v.register(ctx, a)
 	if err != nil {
 		return nil, err
 	}

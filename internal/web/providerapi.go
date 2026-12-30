@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -123,9 +124,21 @@ func (s *AdminServer) handleProviderAccount(w http.ResponseWriter, r *http.Reque
 				in[f.Key] = stored[f.Key]
 			}
 		}
+		for _, k := range []string{providers.AnswerOTP, providers.AnswerCaptcha, providers.AnswerCaptchaID} {
+			if v := req[k]; v != "" {
+				in[k] = v
+			}
+		}
 		ctx, cancel := provCtx(r)
 		defer cancel()
 		if err := s.providers.SetAccount(ctx, id, in); err != nil {
+			var c *providers.Challenge
+			if errors.As(err, &c) { // the UI asks for the code and sends the login again
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": c.Error(), "challenge": c})
+				return
+			}
 			code := http.StatusBadRequest
 			if err == providers.ErrAuth {
 				code = http.StatusForbidden

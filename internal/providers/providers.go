@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -114,6 +115,39 @@ type rotator interface {
 // ErrSession: the provider no longer knows the login (device removed), or it
 // is from an MPVPN version that did not keep the session.
 var ErrSession = errors.New("the login has to be renewed: store the account again (the provider counts a new device; remove the old one in your account)")
+
+// Answers to a Challenge, given to CheckAccount beside the credentials and
+// never stored.
+const (
+	AnswerOTP       = "otp"
+	AnswerCaptcha   = "captcha"
+	AnswerCaptchaID = "captcha_id"
+)
+
+// Challenge: the provider wants one more thing from the person before it
+// lets them in. The login is tried again with the answer.
+type Challenge struct {
+	Kind    string `json:"kind"`            // "2fa" or "captcha"
+	Invalid bool   `json:"invalid"`         // the last answer was wrong
+	ID      string `json:"id,omitempty"`    // captcha: sent back as captcha_id
+	Image   string `json:"image,omitempty"` // captcha: data URL
+	name    string // provider
+}
+
+func (c *Challenge) Error() string {
+	switch {
+	case c.Kind == "2fa" && c.Invalid:
+		return c.name + ": the two-factor code is not valid (any more) – enter the current one"
+	case c.Kind == "2fa":
+		return c.name + ": the account uses two-factor authentication – enter the current code (otp)"
+	case c.Invalid:
+		return c.name + ": wrong captcha – try again"
+	}
+	return c.name + " asks for a captcha – solve it in the admin UI (menu Anbieter)"
+}
+
+// captchaImage lets only a plain inline picture through to the admin UI.
+var captchaImage = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$`)
 
 // All providers with an API, by ID.
 var All = map[string]Provider{}
