@@ -40,3 +40,18 @@ func TestKickMarksSuspect(t *testing.T) {
 		t.Fatal("kick must mark suspect until the next good probe")
 	}
 }
+
+// A MPVPN box refuses HTTPS to DoH resolvers: behind one, the default probe
+// target would make a working uplink look dead.
+func TestProbeBehindBox(t *testing.T) {
+	box := &WGUplink{box: true}
+	if p := probeFor(box, defaultProbe); p != "1.1.1.1:80" {
+		t.Fatal(p)
+	}
+	if p := probeFor(box, "192.0.2.1:443"); p != "192.0.2.1:443" {
+		t.Fatal("own target changed:", p)
+	}
+	if p := probeFor(&WGUplink{}, defaultProbe); p != defaultProbe {
+		t.Fatal(p)
+	}
+}

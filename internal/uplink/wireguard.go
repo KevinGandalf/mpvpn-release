@@ -27,6 +27,7 @@ type WGUplink struct {
 	pq      *ephemeralState // nil: classic WireGuard
 	psk     bool            // the conf carries a pre-shared key of its own
 	pskKEM  string          // post-quantum KEM MPVPN agreed that key with (IVPN), "" = unknown origin
+	box     bool            // the server is a MPVPN box
 }
 
 // hasPSK: the normalized UAPI conf sets a pre-shared key that is not zero
@@ -108,6 +109,7 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	if amnezia {
 		slog.Info("uplink: AmneziaWG (amneziawg-go)", "uplink", name)
 	}
+	u.box = strings.Contains(uapiConf, boxFileMarker)
 	u.init(name, weight)
 	u.net.Store(tnet)
 	if wgquick.Is(uapiConf) {
@@ -139,6 +141,9 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	}
 	return u, nil
 }
+
+// behindBox: the server is a MPVPN box (road-warrior access).
+func (u *WGUplink) behindBox() bool { return u.box }
 
 func (u *WGUplink) ListenPort() int {
 	if u == nil || u.dev == nil {

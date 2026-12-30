@@ -39,6 +39,10 @@ func TestPSKFileLine(t *testing.T) {
 	if !ok || svc.Addr.String() != "10.255.78.1:51831" {
 		t.Fatalf("%+v %v\n%s", svc, ok, file)
 	}
+	// uplink.boxFileMarker looks for this line
+	if !strings.HasPrefix(file, "# MPVPN road-warrior access") {
+		t.Fatal("first line changed: adapt boxFileMarker in internal/uplink")
+	}
 	// every line of the service is a comment: the WireGuard apps refuse
 	// unknown keys and sections
 	for _, l := range strings.Split(file, "\n") {
