@@ -89,6 +89,10 @@ func main() {
 	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
 	rwList := flag.Bool("rw-list", false, "road-warrior access: show the server and its devices")
 	rwLink := flag.String("rw-link", "", "road-warrior access: new HTTP/3 password for a device, print its hysteria2:// link")
+	certList := flag.Bool("cert-list", false, "certificates: show the Let's Encrypt certificates and their status")
+	certAdd := flag.String("cert-add", "", "certificates: order one, e.g. 'domains=box.example.org dns=desec use=admin' (API token on stdin, docs/zertifikate.md)")
+	certRenew := flag.String("cert-renew", "", "certificates: renew the certificate ID now")
+	certRemove := flag.String("cert-remove", "", "certificates: remove the certificate ID")
 	updWatch := flag.String("update-watch", "", "internal: rollback watchdog after a binary update (run from the previous binary)")
 	ipsecAdd := flag.String("ipsec-add", "", "IPsec/IKEv2: add or replace the uplink NAME from an [IKEv2] profile on stdin (docs/ipsec-ikev2.md)")
 	provLocations := flag.String("provider-locations", "", "provider assistant: list countries and cities (nordvpn, pia, mullvad, ivpn, azirevpn, surfshark) – docs/anbieter-assistent.md")
@@ -152,6 +156,9 @@ func main() {
 	}
 	if *rwAdd != "" || *rwRemove != "" || *rwLink != "" || *rwList {
 		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwLink, *rwList))
+	}
+	if *certList || *certAdd != "" || *certRenew != "" || *certRemove != "" {
+		os.Exit(runCertCLI(*cfgPath, *certAdd, *certRenew, *certRemove))
 	}
 	if *osJob != "" {
 		os.Exit(runOSUpdateJob(*osJob))
@@ -517,6 +524,7 @@ func main() {
 	var mgmt, rw *mgmtwg.Server
 	var h3 *h3Access
 	if db != nil {
+		certMgr = newCertManager(db, direct)
 		mgmt = mgmtwg.New()
 		applyMgmt(mgmt, cfg, db)
 		rw = mgmtwg.NewOn(mgmtwg.RWInterface)
@@ -688,6 +696,7 @@ func main() {
 			Updater:      upd,
 			OSUpdate:     osUpd,
 			Proxy:        webPx,
+			Certs:        certMgr,
 			Deadman:      dm,
 			Paranoid:     guard,
 			Rotation:     rotator,
@@ -724,6 +733,7 @@ func main() {
 				slog.Info("admin: applying live config from database")
 				live := fileCfg
 				applyStoredSettings(db, &live)
+				certMgr.Reload()
 				direct.SetDNS(live.DNS.DirectServers)
 				if ctrl.SetHealth(live.Health) {
 					ctrl.RestartHealth()
@@ -765,6 +775,10 @@ func main() {
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())
 			},
 		})
+		if certMgr != nil {
+			certMgr.OnChange = adminServer.OnConfigChange
+			go certMgr.Run(context.Background())
+		}
 		if b := adminServer.Backups(); b != nil {
 			go b.Run(context.Background())
 		}

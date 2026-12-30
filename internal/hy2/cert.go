@@ -1,6 +1,7 @@
 package hy2
 
 import (
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -37,7 +39,7 @@ const (
 //   - neither: self-signed for SelfName; the clients pin it.
 type CertOptions struct {
 	Challenge string // tls-alpn | http | dns
-	Email     string // ACME contact (expiry notices), optional
+	Email     string // ACME contact, optional
 	Staging   bool   // Let's Encrypt staging (test certificates)
 	// Directory overrides the ACME directory URL (tests, other CAs).
 	Directory string
@@ -48,6 +50,10 @@ type CertOptions struct {
 	DNS        DNSOptions
 	CertFile   string
 	KeyFile    string
+	// Managed looks up the certificate of the certificate management
+	// (internal/certs) for a name; set only when one is assigned to the
+	// HTTP/3 access. It then replaces all other sources.
+	Managed func(name string) *tls.Certificate
 	// SelfName is the name in a self-signed certificate (the public name
 	// of the box); nothing else – no product name, no host name, no LAN
 	// addresses – goes into it.
@@ -56,7 +62,7 @@ type CertOptions struct {
 
 // CertStatus for the admin UI and the shell.
 type CertStatus struct {
-	Source    string    `json:"source"` // letsencrypt | acme | files | self-signed
+	Source    string    `json:"source"` // letsencrypt | acme | files | self-signed | managed
 	Domain    string    `json:"domain,omitempty"`
 	Challenge string    `json:"challenge,omitempty"`
 	Issuer    string    `json:"issuer,omitempty"`
@@ -81,6 +87,8 @@ func newCertSource(o Options) (certSource, error) {
 	}
 	c := o.Cert
 	switch {
+	case c.Managed != nil && o.Domain != "":
+		return &managedCert{domain: o.Domain, get: c.Managed}, nil
 	case c.CertFile != "" || c.KeyFile != "":
 		f := &fileCert{certFile: c.CertFile, keyFile: c.KeyFile}
 		if _, err := f.load(); err != nil {
@@ -96,7 +104,7 @@ func newCertSource(o Options) (certSource, error) {
 			}
 		}
 		if strings.EqualFold(c.Challenge, "dns") {
-			p, err := newDNSProvider(c.DNS, c.HTTPClient)
+			p, err := certs.NewDNSProvider(c.DNS, c.HTTPClient)
 			if err != nil {
 				return nil, err
 			}
@@ -197,6 +205,35 @@ func neutral(l *x509.Certificate, name string) bool {
 // tlsutil.GenerateNeutral).
 func NeutralSelfSigned(name string) (tls.Certificate, []byte, []byte, error) {
 	return tlsutil.GenerateNeutral(name)
+}
+
+// --- certificate management (internal/certs) --------------------------------------
+
+type managedCert struct {
+	domain string
+	get    func(string) *tls.Certificate
+}
+
+func (m *managedCert) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if c := m.get(m.domain); c != nil {
+		return c, nil
+	}
+	return nil, errors.New("certificate not issued yet")
+}
+func (m *managedCert) tcpConfig() *tls.Config {
+	c := baseTCP()
+	c.GetCertificate = m.getCertificate
+	return c
+}
+func (m *managedCert) httpHandler(h http.Handler) http.Handler { return h }
+func (m *managedCert) start(<-chan struct{})                   {}
+func (m *managedCert) status() CertStatus {
+	st := CertStatus{Source: "managed", Domain: m.domain}
+	c := m.get(m.domain)
+	if c == nil {
+		st.Error = "certificate not issued yet"
+	}
+	return leafStatus(st, c)
 }
 
 // --- own files -------------------------------------------------------------------
@@ -359,6 +396,9 @@ func CachedCertStatus(o Options) CertStatus {
 	dir := o.CacheDir
 	var file string
 	st := CertStatus{Domain: o.Domain}
+	if o.Cert.Managed != nil && o.Domain != "" {
+		return (&managedCert{domain: o.Domain, get: o.Cert.Managed}).status()
+	}
 	switch {
 	case o.Cert.CertFile != "":
 		st.Source, file = "files", o.Cert.CertFile

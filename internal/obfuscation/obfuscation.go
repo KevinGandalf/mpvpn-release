@@ -22,12 +22,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 	"github.com/gorilla/websocket"
+	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 )
 
@@ -45,7 +47,10 @@ type Options struct {
 	Path   string // secret WebSocket path (default /tunnel)
 	Domain string // ACME (Let's Encrypt) certificate for this name; empty = self-signed
 	Cache  string // ACME cache directory
-	Decoy  string // directory served on every other path; empty = built-in page
+	// Managed looks up the certificate of the certificate management for a
+	// name; it wins over the relay's own ACME certificate (needs Domain).
+	Managed func(name string) *tls.Certificate
+	Decoy   string // directory served on every other path; empty = built-in page
 }
 
 type Server struct {
@@ -120,6 +125,20 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 		m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(s.o.Domain), Cache: autocert.DirCache(cache)}
 		c := m.TLSConfig()
 		c.MinVersion = tls.VersionTLS12
+		if own := c.GetCertificate; s.o.Managed != nil {
+			c.GetCertificate = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				if !slices.Contains(h.SupportedProtos, acme.ALPNProto) {
+					name := h.ServerName
+					if name == "" {
+						name = s.o.Domain
+					}
+					if m := s.o.Managed(name); m != nil {
+						return m, nil
+					}
+				}
+				return own(h)
+			}
+		}
 		slog.Info("obfuscation: ACME certificate", "domain", s.o.Domain, "cache", cache)
 		return c, nil
 	}

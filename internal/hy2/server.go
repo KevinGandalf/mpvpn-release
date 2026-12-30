@@ -1,6 +1,8 @@
 package hy2
 
 import (
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
+
 	"bufio"
 	"context"
 	"crypto/sha256"
@@ -163,7 +165,7 @@ func Start(o Options) (*Server, error) {
 		}
 		s.wg.Go(func() { _ = s.tcp.ServeTLS(s.tcpLn, "", "") })
 	}
-	if o.Domain != "" && o.Cert.CertFile == "" && strings.EqualFold(o.Cert.Challenge, "http") {
+	if o.Domain != "" && o.Cert.CertFile == "" && o.Cert.Managed == nil && strings.EqualFold(o.Cert.Challenge, "http") {
 		addr := o.Cert.HTTPListen
 		if addr == "" {
 			addr = ":80"
@@ -173,7 +175,7 @@ func Start(o Options) (*Server, error) {
 			slog.Error("http3 access: HTTP-01 listener", "addr", addr, "error", herr)
 		} else {
 			// plain HTTP: ACME challenges, everything else goes to https://
-			s.httpSrv = &http.Server{Handler: s.certs.httpHandler(s.serverHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.httpSrv = &http.Server{Handler: certs.HTTP01Handler(s.certs.httpHandler(s.serverHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				host, _, err := net.SplitHostPort(r.Host)
 				if err != nil {
 					host = r.Host
@@ -182,11 +184,12 @@ func Start(o Options) (*Server, error) {
 					host = net.JoinHostPort(host, p)
 				}
 				http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
-			}))), ReadHeaderTimeout: 10 * time.Second}
-			s.wg.Go(func() { _ = s.httpSrv.Serve(hl) })
+			})))), ReadHeaderTimeout: 10 * time.Second}
+			release := certs.ShareHTTP01() // the certificate management answers here too
+			s.wg.Go(func() { defer release(); _ = s.httpSrv.Serve(hl) })
 		}
 	}
-	if o.Domain != "" && o.Cert.CertFile == "" && !strings.EqualFold(o.Cert.Challenge, "dns") && !strings.EqualFold(o.Cert.Challenge, "http") && (!o.HTTPS || portOf(s.pc.LocalAddr()) != "443") {
+	if o.Domain != "" && o.Cert.CertFile == "" && o.Cert.Managed == nil && !strings.EqualFold(o.Cert.Challenge, "dns") && !strings.EqualFold(o.Cert.Challenge, "http") && (!o.HTTPS || portOf(s.pc.LocalAddr()) != "443") {
 		slog.Warn("http3 access: the TLS-ALPN check of Let's Encrypt needs HTTPS on TCP 443 – use challenge http or dns, or port 443")
 	}
 	s.certs.start(s.stop)

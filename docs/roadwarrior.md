@@ -132,7 +132,7 @@ roadwarrior:
     masquerade: ""       # leer = eingebaute Seite, https://… = durchreichen, /pfad = Verzeichnis
     https: true          # Webseite auch über TCP (für TLS-ALPN nötig)
     acme: ""             # tls-alpn | http | dns; leer = tls-alpn auf 443, sonst http
-    email: ""            # optional, für Ablauf-Hinweise von Let's Encrypt
+    email: ""            # optional (Let's Encrypt verschickt keine Ablauf-Hinweise mehr)
     staging: false       # Testzertifikate (zum Ausprobieren)
     dns_provider: ""     # bei acme: dns – cloudflare | desec | duckdns | hook
     dns_token_file: ""   # Datei mit dem API-Token (oder verschlüsselt: -set rw_h3_dns_token=…)
@@ -146,6 +146,8 @@ roadwarrior:
 Einstellungen: `rw_h3`, `rw_h3_port`, `rw_h3_domain` (`none` = leer), `rw_h3_masquerade` (`builtin` = leer), `rw_h3_https`, `rw_h3_acme` (`auto`), `rw_h3_email`, `rw_h3_staging`, `rw_h3_dns`, `rw_h3_dns_hook`, `rw_h3_cert`, `rw_h3_key`, `rw_h3_error_page` (Pfade: `none` = leer), `rw_h3_server` (`nginx` = Standard, `-` = keine); dazu das Geheimnis `rw_h3_dns_token` (nur schreibbar, verschlüsselt gespeichert, `none` löscht). API: `POST /api/roadwarrior/h3link` (`{"name"}` → Link + QR). Zertifikate und ACME-Konto liegen unter `<Statusverzeichnis>/h3`. Die Firewall markiert eingehende Verbindungen auf UDP/TCP 443 (bei der HTTP-Prüfung auch TCP 80), damit die Antworten über das WAN statt in den Tunnel gehen.
 
 ### Echtes Zertifikat (Let's Encrypt)
+
+> Einfacher geht es über das Menü **Zertifikate** ([zertifikate.md](zertifikate.md)): ein Zertifikat für mehrere Dienste, auch mit `*.`-Namen. Ist dort eines für die „Tarnung als HTTPS“ angehakt, das zur Domain passt, gilt es statt der Einstellungen hier.
 
 Voraussetzung: ein Name, der auf die öffentliche Adresse zeigt (DynDNS, z. B. `home.example.org` oder `meinebox.duckdns.org`), eingetragen als **Domain**. Die Box holt das Zertifikat beim Start selbst, zeigt Aussteller und Ablaufdatum an (Webinterface und `-rw-list`) und erneuert es rechtzeitig (30 Tage vor Ablauf). Schlägt es fehl, steht der Grund im Status, und die Box versucht es mit wachsendem Abstand erneut (5 Minuten bis 1 Stunde); bis zum ersten Zertifikat kommen keine TLS-Verbindungen zustande.
 

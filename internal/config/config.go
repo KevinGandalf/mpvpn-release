@@ -186,7 +186,7 @@ type HTTP3Config struct {
 	// http (TCP 80) or dns (a TXT record – works behind CGNAT and without
 	// any open TCP port). Empty: tls-alpn on port 443, otherwise http.
 	ACME string `yaml:"acme,omitempty"`
-	// Email for the Let's Encrypt account (expiry notices), optional.
+	// Email for the Let's Encrypt account, optional.
 	Email string `yaml:"email,omitempty"`
 	// Staging uses the Let's Encrypt test CA (untrusted test certificates,
 	// generous limits) – for trying out the setup.

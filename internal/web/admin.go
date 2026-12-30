@@ -28,6 +28,7 @@ import (
 	"github.com/KevinGandalf/mpvpn-Full/internal/auth"
 	"github.com/KevinGandalf/mpvpn-Full/internal/backup"
 	"github.com/KevinGandalf/mpvpn-Full/internal/brand"
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	mpvcrypto "github.com/KevinGandalf/mpvpn-Full/internal/crypto"
 	"github.com/KevinGandalf/mpvpn-Full/internal/dhcp"
@@ -115,6 +116,7 @@ type AdminServer struct {
 	updater  *updater.Updater
 	osUpdate OSUpdate
 	webProxy WebProxy
+	certs    *certs.Manager
 }
 
 type AdminConfig struct {
@@ -190,6 +192,8 @@ type AdminConfig struct {
 	OSUpdate OSUpdate
 	// Proxy is the web proxy (nil: not available).
 	Proxy WebProxy
+	// Certs manages the Let's Encrypt certificates (nil: not available).
+	Certs *certs.Manager
 }
 
 func NewAdmin(cfg AdminConfig) *AdminServer {
@@ -213,6 +217,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		geo:            cfg.Geo,
 		applyHost:      cfg.ApplyHost,
 		onPanic:        cfg.OnPanic,
+		certs:          cfg.Certs,
 		deadman:        cfg.Deadman,
 		paranoid:       cfg.Paranoid,
 		rotator:        cfg.Rotation,
@@ -312,6 +317,8 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/dhcp", s.handleDHCP)
 	mux.HandleFunc("/api/proxy", s.handleProxy)
 	mux.HandleFunc("/api/proxy/cache", s.handleProxyCache)
+	mux.HandleFunc("/api/certificates", s.handleCerts)
+	mux.HandleFunc("/api/certificates/renew", s.handleCertRenew)
 	mux.HandleFunc("/api/network", s.handleNetwork)
 	mux.HandleFunc("/api/network/scan", s.handleNetworkScan)
 	mux.HandleFunc("/api/network/history", s.handleNetworkHistory)
@@ -471,6 +478,11 @@ func (s *AdminServer) getTLSConfig() (*tls.Config, error) {
 	}
 	s.certFile = certFile
 	s.keyFile = keyFile
+	// A managed certificate for the name in the address bar; by IP address or
+	// another name (nil) the certificate from the files stays in use.
+	cfg.GetCertificate = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return s.certs.For(certs.UseAdmin, h.ServerName), nil
+	}
 	return cfg, nil
 }
 

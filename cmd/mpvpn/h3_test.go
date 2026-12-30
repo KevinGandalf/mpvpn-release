@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	"github.com/KevinGandalf/mpvpn-Full/internal/stack"
+	"github.com/KevinGandalf/mpvpn-Full/internal/store"
 )
 
 func TestH3OptionsCert(t *testing.T) {
@@ -47,5 +49,44 @@ func TestH3OptionsCert(t *testing.T) {
 	guardRW(&g, c)
 	if !slices.Contains(g.InboundTCP, 80) || !slices.Contains(g.InboundTCP, 8443) {
 		t.Fatalf("http-01 ports: %v", g.InboundTCP)
+	}
+}
+
+// A managed certificate replaces the access's own ACME, and TCP 80 is let in
+// for its HTTP check.
+func TestManagedCert(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMasterKey(make([]byte, 32))
+	certMgr = certs.New(db)
+	defer func() { certMgr = nil }()
+	t.Setenv("MPVPN_STATE_DIR", t.TempDir())
+	c := &config.Config{}
+	c.RoadWarrior.Enabled, c.RoadWarrior.HTTP3.Enabled, c.RoadWarrior.HTTP3.Domain = true, true, "vpn.example.org"
+	o, _ := h3Options(c, nil)
+	k := h3Key(o)
+	if o.Cert.Managed != nil {
+		t.Fatal("managed without a certificate")
+	}
+	spec, err := parseCertSpec("domains=vpn.example.org use=h3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := certMgr.Save(spec, ""); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ = h3Options(c, nil); o.Cert.Managed == nil || h3Key(o) == k {
+		t.Fatal("assigned certificate not used")
+	}
+	var g stack.InputGuard
+	guardRW(&g, &config.Config{})
+	if !slices.Contains(g.InboundTCP, 80) {
+		t.Fatal("TCP 80 for the HTTP check")
+	}
+	if _, err := parseCertSpec("domain=x.example.org"); err == nil {
+		t.Fatal("unknown key accepted")
 	}
 }

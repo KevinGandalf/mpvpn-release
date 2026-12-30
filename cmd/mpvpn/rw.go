@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	mpvcrypto "github.com/KevinGandalf/mpvpn-Full/internal/crypto"
 	"github.com/KevinGandalf/mpvpn-Full/internal/hy2"
@@ -128,6 +129,9 @@ func applyRemote(rw *mgmtwg.Server, h3 *h3Access, c *config.Config, db *store.St
 
 // guardRW adds the road-warrior parts of the input guard.
 func guardRW(g *stack.InputGuard, c *config.Config) {
+	if certMgr.NeedsHTTP() {
+		g.InboundTCP = append(g.InboundTCP, 80) // HTTP-01 of the certificate management
+	}
 	if c.Admin.ManagementWG.Enabled {
 		g.InboundUDP = append(g.InboundUDP, c.Admin.ManagementWG.WithDefaults().Port)
 	}
@@ -173,6 +177,7 @@ func runRWCLI(cfgPath, add, remove, link string, list bool) int {
 	}
 	db.SetMasterKey(key)
 	applyStoredSettings(db, cfg)
+	certMgr = certs.New(db)
 	rc, err := rwConfig(cfg, db)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

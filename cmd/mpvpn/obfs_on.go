@@ -8,10 +8,12 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
 	"log/slog"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	"github.com/KevinGandalf/mpvpn-Full/internal/obfuscation"
 	"github.com/KevinGandalf/mpvpn-Full/internal/uplink"
@@ -41,6 +43,7 @@ func startObfuscation(cfg *config.Config, upSet *uplink.Set) io.Closer {
 	srv := obfuscation.NewWithOptions(obfuscation.Options{
 		Mode: o.Mode, Listen: o.Listen, Target: target, Token: o.Token,
 		Path: o.Path, Domain: o.Domain, Cache: o.Cache, Decoy: o.Decoy,
+		Managed: func(name string) *tls.Certificate { return certMgr.For(certs.UseObfs, name) },
 	})
 	obfsPin = srv.Fingerprint
 	go func() {

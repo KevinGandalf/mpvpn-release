@@ -79,6 +79,10 @@ function load(file, url, routes, lang = 'de') {
       devices: [{ ip: '192.168.1.20', host: 'tv<b>', at: '2026-12-27T12:00:00Z', ipv6: 'ok', dns: 'partial', webrtc: 'leak', public: ['91.0.0.1'] }] };
     // DNS blocker: the mock keeps the configuration like the server does
     const skNow = Date.now(), skPresets = [['hagezi-light', 'HaGeZi Light'], ['hagezi-normal', 'HaGeZi Normal'], ['hagezi-pro', 'HaGeZi Pro'], ['hagezi-proplus', 'HaGeZi Pro++'], ['hagezi-threats', 'HaGeZi Threat Intelligence (Medium)'], ['hagezi-doh', 'HaGeZi DoH']].map(([id, name]) => ({ id, name, url: 'https://x', about: 197000 }));
+    const ceCerts = [
+      { id: 'aa11', domains: ['box.example.org', '*.example.org'], challenge: 'dns', provider: 'hetzner', use: ['admin'], status: 'valid', token_set: true, issuer: "Let's Encrypt E7", not_after: '2027-03-30T10:00:00Z', renew_at: '2027-02-28T10:00:00Z' },
+      { id: 'bb22', domains: ['test.example.org'], challenge: 'dns', provider: 'desec', use: ['h3'], staging: true, status: 'valid', token_set: true, issuer: '(STAGING) X', not_after: '2027-03-30T10:00:00Z', renew_at: '2027-02-28T10:00:00Z' },
+      { id: 'cc33', domains: ['x<b>.example.org'], challenge: 'http', use: [], status: 'error', error: 'the HTTP check needs TCP port 80 on this box: listen tcp4 :80: bind: address already in use', next_try: '2026-12-31T10:00:00Z' }];
     const sk = { paused: '', cfg: { enabled: true, lists: ['hagezi-normal'], custom: [{ name: 'Alt', url: 'https://lists.example/a.txt' }], allow: [], deny: [], targets: [{ target: 'vlan:20', enabled: false, lists: null }], host: false } };
     const skStatus = () => ({ active: sk.cfg.enabled, busy: false, paused_until: sk.paused || undefined, lists: [{ id: 'hagezi-normal', name: 'HaGeZi Normal', entries: 196718, fetched_at: new Date(skNow - 36e5).toISOString() }, { id: 'Alt', name: 'Alt', entries: 0, error: 'no uplink is up' }] });
     const skRoutes = {
@@ -138,6 +142,9 @@ function load(file, url, routes, lang = 'de') {
         paths: [{ name: 'mullvad-fra', kind: 'uplink', healthy: true, active: 1, bytes_in: 10, bytes_out: 5, rtt_ms: 18, geo: { ip: '185.0.0.1', city: '<b>X</b>', country: 'DE', lat: 50.1, lon: 8.7 } },
           { name: 'direct', kind: 'direct', healthy: true, active: 0, bytes_in: 0, bytes_out: 0 }] }],
       '/assets/world.json': () => [200, { w: 1000, h: 500, d: 'M0,0L10,0L10,10Z' }],
+      'GET /api/certificates': () => [200, { certificates: ceCerts, admin_port: '8443', admin_tls: true, h3: { on: true, domain: '' }, obfs: { on: false, domain: '', built_in: true } }],
+      'POST /api/certificates': (b) => b.domains[0] === 'nas.lan' ? [400, { error: 'certificate: "nas.lan" is a local name – Let\'s Encrypt needs a public domain' }] : [200, { certificate: b, notes: (b.use || []).includes('h3') ? ['rw_h3_domain=vpn.example.org'] : [] }],
+      'POST /api/certificates/renew': () => [200, { status: 'ordered' }], 'DELETE /api/certificates': () => [200, { status: 'removed' }],
       'GET /api/proxy': () => [200, { settings: { proxy: 'yes', proxy_port: '3128', proxy_dhcp: 'yes', proxy_networks: 'lan', proxy_cache_mb: '64', proxy_ports: '80,443,1024-65535' },
         status: { running: true, port: 3128, active: 2, requests: 120, tunnels: 100, refused: 3, bytes: 5242880, cache_hits: 7, cache_bytes: 1048576, cache_size: 2097152, cache_max: 67108864, clients: [{ ip: '192.168.1.40', network: 'lan', requests: 120, refused: 3, active: 2, seen: '2026-12-29T10:00:00Z' }] },
         networks: [{ id: 'lan', name: 'LAN (eth0)', serve: true, proxy: '192.168.1.36:3128', pac: 'http://192.168.1.36:3128/proxy.pac', dhcp: 'announced' }, { id: '10', name: 'IoT (VLAN 10)', serve: false, proxy: '10.10.0.1:3128', pac: 'http://10.10.0.1:3128/proxy.pac', dhcp: '' }], hosts: { '192.168.1.40': '<b>X</b>' } }],
@@ -246,7 +253,7 @@ function load(file, url, routes, lang = 'de') {
       ok(miss.length === 0, 'english: no missing translations ' + JSON.stringify(miss));
       const german = /[äöüÄÖÜß]|\b(und|nicht|oder|Einstellungen|Gerät|Schlüssel|Verbindung|aktivieren|speichern|Übernehmen|Abbrechen|löschen|Neustart|Lebenszeichen|erneut)\b/;
       const found = [];
-      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'backup', 'settings', 'audit']) {
+      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'certs', 'backup', 'settings', 'audit']) {
         en.w.showTab(tab); await tick(250);
         en.d.querySelectorAll('details').forEach(x => { x.open = true; });
         const txt = en.d.getElementById('app').textContent + ' ' + en.d.querySelector('nav').textContent;
@@ -256,7 +263,7 @@ function load(file, url, routes, lang = 'de') {
       en.w.close(); }
     const { w, d, sent, errors } = load('spa.html', 'https://h:8443/', routes);
     await tick(150);
-    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'backup', 'settings', 'audit']) {
+    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'certs', 'backup', 'settings', 'audit']) {
       w.showTab(tab); await tick(150);
       ok(d.querySelector('#app h2'), 'spa: tab ' + tab + ' renders');
     }
@@ -522,6 +529,22 @@ function load(file, url, routes, lang = 'de') {
     w.dhMakeStatic({ m: 'aa:bb:cc:dd:ee:02', i: '192.168.1.100', n: 'laptop' }); await tick();
     ok(sent.some(x => x.m === 'POST' && x.p === '/api/dhcp/static' && x.body.mac === 'aa:bb:cc:dd:ee:02'), 'dhcp: lease can be made static');
     // --- Proxy
+    { w.showTab('certs'); await tick(200); const g = i => d.getElementById(i), last = () => sent.filter(s => s.p === '/api/certificates' && s.m === 'POST').pop().body;
+      ok(/box\.example\.org, \*\.example\.org/.test(g('ce-aa11').textContent) && /gültig/.test(g('ce-aa11').textContent) && /Hetzner/.test(g('ce-aa11').textContent) && g('ce-aa11').querySelector('a').href === 'https://box.example.org:8443/', 'certificates: status, provider and link to the admin UI');
+      ok(/TCP-Port 80/.test(g('ce-cc33').textContent) && !g('ce-cc33').querySelector('b') && /Erneut versuchen/.test(g('ce-cc33').textContent), 'certificates: German error, names escaped');
+      const vis = c => !d.querySelector('#ce-form ' + c).hidden;
+      ok(vis('.ce-tok') && !vis('.ce-hk') && /Zone/.test(g('ce-phint').textContent), 'certificates: token field for an API provider');
+      g('ce-prov').value = 'hook'; w.ceShow(); ok(!vis('.ce-tok') && vis('.ce-hk'), 'certificates: script field for the hook');
+      g('ce-chk').value = 'http'; w.ceShow(); ok(!vis('.ce-tok') && !vis('.ce-hk'), 'certificates: no DNS fields for the HTTP check');
+      g('ce-chk').value = 'dns'; g('ce-prov').value = 'desec'; w.ceShow(); g('ce-dom').value = 'nas.lan'; g('ce-tok').value = 'T';
+      await w.ceSave({ preventDefault() {} }); await tick(); ok(/nur im Heimnetz/.test(g('ce-msg').textContent) && !g('ce-save').disabled, 'certificates: local name refused in German');
+      g('ce-dom').value = 'vpn.example.org'; d.querySelector('.ce-use[value=h3]').checked = true;
+      await w.ceSave({ preventDefault() {} }); await tick(100);
+      ok(last().domains[0] === 'vpn.example.org' && last().provider === 'desec' && last().token === 'T' && last().use.join() === 'admin,h3' && last().staging === false, 'certificates: order sends name, provider, token and services');
+      ok(/vpn\.example\.org/.test(g('ce-note').textContent), 'certificates: note about the new name of the HTTP/3 access');
+      await w.ceReal('bb22'); await tick(100); ok(last().id === 'bb22' && last().staging === false && last().token === '', 'certificates: test turned into the real certificate, token kept');
+      w.ceEdit('aa11'); ok(g('ce-dom').value === 'box.example.org, *.example.org' && !g('ce-test') && /leer lassen/.test(g('ce-tok').placeholder), 'certificates: edit fills the form');
+      await w.ceRenew('aa11'); ok(sent.some(s => s.p === '/api/certificates/renew' && s.body.id === 'aa11'), 'certificates: renew now'); }
     { w.showTab('proxy'); await tick(200); const g = i => d.getElementById(i);
       ok(g('px-on').checked && /läuft/.test(g('px-state').textContent) && /192\.168\.1\.36:3128\/proxy\.pac/.test(g('px-nets').textContent) && /wird verteilt/.test(g('px-nets').textContent) && /nicht freigegeben/.test(g('px-nets').textContent), 'proxy: state, PAC address and DHCP per network');
       ok(/<b>X<\/b>/.test(g('px-dev').textContent) && !g('px-dev').querySelector('b'), 'proxy: devices listed, names escaped');

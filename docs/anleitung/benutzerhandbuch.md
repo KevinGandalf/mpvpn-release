@@ -17,6 +17,7 @@
 7. [DHCP](#7-dhcp)
 7a. [Netzwerk: Geräte und VLANs](#7a-netzwerk-geräte-und-vlans)
 7b. [Proxy](#7b-proxy)
+7c. [Zertifikate](#7c-zertifikate)
 8. [Backup](#8-backup)
 9. [Einstellungen](#9-einstellungen)
 10. [Notfall](#10-notfall)
@@ -377,6 +378,17 @@ MPVPN hat einen eigenen Web-Proxy für die Geräte in deinen Netzen. Geräte, di
 **Per DHCP verteilen** gibt die Einstellung automatisch mit, wenn MPVPN der DHCP-Server ist. Geräte übernehmen sie nur, wenn bei ihnen die automatische Proxy-Suche eingeschaltet ist; Android unterstützt das nicht.
 
 HTTPS-Seiten laufen als verschlüsselter Tunnel durch, MPVPN kann nicht hineinsehen. Der **Zwischenspeicher** wirkt deshalb nur bei HTTP. Er liegt im Arbeitsspeicher und ist im No-Log-Modus aus. Regeln, Split DNS und die Uplinks je VLAN gelten auch über den Proxy; Adressen im eigenen Netz sind darüber nicht erreichbar. Einzelheiten: [docs/proxy.md](../proxy.md).
+
+## 7c. Zertifikate
+
+Im Menü **Zertifikate** holt sich die Box echte Zertifikate von Let's Encrypt und erneuert sie von selbst. Damit verschwindet die Browser-Warnung beim Webinterface.
+
+1. Du brauchst eine eigene Domain oder einen kostenlosen Namen, z. B. bei deSEC (`meinebox.dedyn.io`) oder DuckDNS.
+2. Domain eintragen, bei **Prüfung** „per DNS“ lassen, DNS-Anbieter wählen und dessen API-Token einfügen.
+3. **Webinterface** angehakt lassen und auf **Zertifikat ausstellen** klicken. Nach ein bis drei Minuten steht dort „gültig“.
+4. Der Name muss im Heimnetz auf die LAN-Adresse der Box zeigen. Danach das Webinterface über den Namen öffnen, z. B. `https://meinebox.dedyn.io:8443`. Über die IP-Adresse warnt der Browser weiterhin.
+
+Schlägt etwas fehl, steht der Grund beim Zertifikat, und die Box versucht es später noch einmal. Mit **Nur testen** kannst du die Einrichtung ausprobieren. Einzelheiten: [docs/zertifikate.md](../zertifikate.md).
 
 ## 8. Backup
 

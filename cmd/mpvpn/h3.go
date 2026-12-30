@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/certs"
 	"github.com/KevinGandalf/mpvpn-Full/internal/config"
 	"github.com/KevinGandalf/mpvpn-Full/internal/hy2"
 	"github.com/KevinGandalf/mpvpn-Full/internal/mgmtwg"
@@ -70,7 +72,7 @@ func h3Options(c *config.Config, db *store.Store) (hy2.Options, bool) {
 	if self == "" {
 		self = rwHost(c)
 	}
-	return hy2.Options{
+	o := hy2.Options{
 		Listen:       net.JoinHostPort("", strconv.Itoa(h.Port)),
 		HTTPS:        h.HTTPSOn(),
 		Domain:       h.Domain,
@@ -89,7 +91,16 @@ func h3Options(c *config.Config, db *store.Store) (hy2.Options, bool) {
 		},
 		AllowLAN: c.RoadWarrior.LANAccess,
 		Mark:     stack.PolicyMark,
-	}, c.RoadWarrior.Enabled && h.Enabled
+	}
+	// A certificate of the certificate management assigned to this access
+	// replaces its own; until it is issued, one the access already has stays.
+	if certMgr.Assigned(certs.UseH3, h.Domain) {
+		get := func(name string) *tls.Certificate { return certMgr.For(certs.UseH3, name) }
+		if get(h.Domain) != nil || hy2.CachedCertStatus(o).Error != "" {
+			o.Cert.Managed = get
+		}
+	}
+	return o, c.RoadWarrior.Enabled && h.Enabled
 }
 
 // rwHost is the public host name of the box from the road-warrior
@@ -106,8 +117,10 @@ func rwHost(c *config.Config) string {
 // as a hash).
 func h3Key(o hy2.Options) string {
 	o.Auth = nil
+	managed := o.Cert.Managed != nil
+	o.Cert.Managed = nil
 	o.Cert.DNS.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(o.Cert.DNS.Token)))
-	return fmt.Sprintf("%+v", o)
+	return fmt.Sprintf("%+v managed:%v", o, managed)
 }
 
 // apply starts, restarts or stops the server for the live config.

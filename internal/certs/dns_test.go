@@ -1,4 +1,4 @@
-package hy2
+package certs
 
 import (
 	"context"
@@ -29,6 +29,12 @@ func TestDNSProviders(t *testing.T) {
 			}
 		case strings.HasPrefix(r.URL.Path, "/cf/") && r.Method == "POST":
 			_, _ = io.WriteString(w, `{"result":{"id":"r9"}}`)
+		case r.URL.Path == "/hz/zones":
+			if r.URL.Query().Get("name") == "example.org" {
+				_, _ = io.WriteString(w, `{"zones":[{"id":1,"name":"example.org"}]}`)
+			} else {
+				_, _ = io.WriteString(w, `{"zones":[]}`)
+			}
 		case r.URL.Path == "/desec/domains/":
 			_ = json.NewEncoder(w).Encode([]map[string]string{{"name": "example.org"}})
 		case r.URL.Path == "/duck/update":
@@ -48,6 +54,15 @@ func TestDNSProviders(t *testing.T) {
 			"GET /cf/zones?name=example.org Bearer T",
 			`POST /cf/zones/z1/dns_records Bearer T {"content":"VAL","name":"_acme-challenge.home.example.org","ttl":60,"type":"TXT"}`,
 			"DELETE /cf/zones/z1/dns_records/r9 Bearer T"}},
+		{DNSOptions{Provider: "hetzner", Token: "T", APIBase: srv.URL + "/hz"}, []string{
+			"GET /hz/zones?name=_acme-challenge.home.example.org Bearer T",
+			"GET /hz/zones?name=home.example.org Bearer T",
+			"GET /hz/zones?name=example.org Bearer T",
+			`POST /hz/zones/example.org/rrsets/_acme-challenge.home/TXT/actions/add_records Bearer T {"records":[{"value":"\"VAL\""}],"ttl":60}`,
+			"GET /hz/zones?name=_acme-challenge.home.example.org Bearer T",
+			"GET /hz/zones?name=home.example.org Bearer T",
+			"GET /hz/zones?name=example.org Bearer T",
+			`POST /hz/zones/example.org/rrsets/_acme-challenge.home/TXT/actions/remove_records Bearer T {"records":[{"value":"\"VAL\""}]}`}},
 		{DNSOptions{Provider: "desec", Token: "T", APIBase: srv.URL + "/desec"}, []string{
 			"GET /desec/domains/?owns_qname=_acme-challenge.home.example.org Token T",
 			`PUT /desec/domains/example.org/rrsets/ Token T [{"records":["\"VAL\""],"subname":"_acme-challenge.home","ttl":3600,"type":"TXT"}]`,
@@ -64,14 +79,14 @@ func TestDNSProviders(t *testing.T) {
 		if tc.o.Provider == "duckdns" {
 			fqdn = "_acme-challenge.home.duckdns.org"
 		}
-		p, err := newDNSProvider(tc.o, srv.Client())
+		p, err := NewDNSProvider(tc.o, srv.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := p.present(ctx, fqdn, "VAL"); err != nil {
+		if err := p.present(ctx, fqdn, []string{"VAL"}); err != nil {
 			t.Fatalf("%s present: %v", tc.o.Provider, err)
 		}
-		if err := p.cleanup(ctx, fqdn, "VAL"); err != nil {
+		if err := p.cleanup(ctx, fqdn, []string{"VAL"}); err != nil {
 			t.Fatalf("%s cleanup: %v", tc.o.Provider, err)
 		}
 		mu.Lock()
@@ -87,7 +102,7 @@ func TestDNSProviders(t *testing.T) {
 		}
 	}
 	for _, bad := range []DNSOptions{{Provider: "cloudflare"}, {Provider: "hook"}, {Provider: "route53", Token: "x"}} {
-		if _, err := newDNSProvider(bad, nil); err == nil {
+		if _, err := NewDNSProvider(bad, nil); err == nil {
 			t.Fatalf("%+v accepted", bad)
 		}
 	}
