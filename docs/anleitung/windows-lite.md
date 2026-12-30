@@ -1,8 +1,8 @@
 # MPVPN Lite für Windows
 
-> Für alle, die nur einen Windows-PC schützen wollen. English: [windows-lite-en.md](windows-lite-en.md). Stand: 30. Dezember 2026, **Vorabversion**.
+> Für alle, die nur einen Windows-PC schützen wollen. English: [windows-lite-en.md](windows-lite-en.md). Stand: 29. Dezember 2026, **Vorabversion**.
 >
-> Verbinden mit WireGuard und OpenVPN, Tunnel vom Anbieter holen, Werbeblocker, Split-Tunneling, Updates und Autostart sind auf einem echten Windows-PC getestet, das Sperren von Hand noch nicht.
+> Verbinden mit WireGuard und OpenVPN, Werbeblocker, Split-Tunneling, Updates und Autostart sind auf einem echten Windows-PC getestet, das Sperren von Hand noch nicht.
 
 MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig. Es ist kein Gateway für andere Geräte. Dafür gibt es [MPVPN selbst](installation.md).
 
@@ -10,7 +10,7 @@ MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard- und Ope
 
 - Windows 10 oder 11 mit 64 Bit, auch auf ARM
 - ein Konto mit Administratorrechten
-- ein Konto bei Mullvad, IVPN, NordVPN, Private Internet Access, AirVPN, AzireVPN oder Surfshark. Bei anderen Anbietern eine oder mehrere WireGuard-Dateien (`.conf`) oder OpenVPN-Dateien (`.ovpn`), auch gemischt. AmneziaWG-Dateien gehen auch, IPsec nicht. WireGuard ist meist schneller.
+- eine oder mehrere WireGuard-Dateien (`.conf`) oder OpenVPN-Dateien (`.ovpn`) deines VPN-Anbieters, auch gemischt. AmneziaWG-Dateien gehen auch, IPsec nicht. WireGuard ist meist schneller.
 - für OpenVPN oft auch Benutzername und Passwort. Manche Anbieter geben dafür eigene Zugangsdaten aus, nicht die der Webseite.
 
 ## 2. Installieren
@@ -29,33 +29,13 @@ Der Installer bringt alles mit, auch den Netzwerktreiber Wintun, und legt die Re
 ## 3. Verbinden
 
 1. Öffne **MPVPN Lite** im Startmenü. Die Bedienseite erscheint im Browser. Sie ist nur von diesem PC aus erreichbar.
-2. Füge Tunnel hinzu, auf einem der beiden Wege:
-   - **Tunnel vom Anbieter holen:** Anbieter wählen, Zugang eintragen, **Anmelden**, Land wählen, **Tunnel anlegen**. Was du eintragen musst, steht unter [Zugang beim Anbieter](#zugang-beim-anbieter).
-   - **Tunnel aus einer Datei hinzufügen:** Wähle deine Dateien aus, gern mehrere auf einmal. Liegen neben einer `.ovpn`-Datei noch Zertifikate (`.crt`, `.key`, `.pem`), wähle sie zusammen mit ihr aus. Braucht OpenVPN Zugangsdaten, erscheinen Felder dafür.
+2. Klappe **Tunnel hinzufügen** auf und wähle deine Dateien aus, gern mehrere auf einmal. Liegen neben einer `.ovpn`-Datei noch Zertifikate (`.crt`, `.key`, `.pem`), wähle sie zusammen mit ihr aus. Braucht OpenVPN Zugangsdaten, erscheinen Felder dafür.
 3. Klicke auf **Verbinden**.
 4. Starte den **Leak-Test**. Er zeigt, ob Webseiten noch deine echte Adresse sehen.
 
 Das Symbol neben der Uhr zeigt den Stand. Ein Linksklick öffnet die Bedienseite, ein Rechtsklick das Menü. Windows versteckt neue Symbole oft hinter dem Pfeil ^; zieh es von dort auf die Taskleiste.
 
 Alle Bereiche der Bedienseite lassen sich mit einem Klick auf die Überschrift ein- und ausklappen.
-
-### Zugang beim Anbieter
-
-| Anbieter | Was du einträgst |
-|---|---|
-| Mullvad | die 16-stellige Kontonummer |
-| IVPN | die Konto-ID (`i-…`), dazu den Zwei-Faktor-Code, wenn dein Konto einen verlangt |
-| NordVPN | ein Zugangstoken: Nord Account → NordVPN → „NordVPN manuell einrichten“ → „Neuen Token generieren“ |
-| Private Internet Access | Benutzername (`p…`) und Passwort |
-| AirVPN | den API-Schlüssel aus der Client Area, Menü „API“ (dort erst einschalten) |
-| AzireVPN | Benutzername und Passwort |
-| Surfshark | aus „Manuelle Einrichtung“ im Konto: den privaten WireGuard-Schlüssel oder die Zugangsdaten für OpenVPN |
-
-- Bei Mullvad, IVPN und AzireVPN belegt MPVPN Lite einen Geräteplatz, egal wie viele Tunnel du anlegst.
-- Der Zugang bleibt auf deinem PC, lesbar nur für Administratoren.
-- MPVPN Lite fragt den Anbieter durch einen Tunnel. Nur wenn keiner steht, nutzt es deinen normalen Anschluss, auch mit Kill-Switch.
-- Mullvad hat der Nutzung seiner Schnittstelle durch MPVPN nicht zugestimmt. Geht es dort einmal nicht mehr, nimm die Dateien aus deinem Mullvad-Konto.
-- Windscribe, Proton VPN und andere: Erzeuge die Datei in deinem Konto und füge sie hinzu.
 
 ## 4. Kill-Switch und Sperren von Hand
 

@@ -1,8 +1,8 @@
 # MPVPN Lite for Windows
 
-> For everyone who wants to protect a single Windows PC. Deutsch: [windows-lite.md](windows-lite.md). As of 30 December 2026, **preview**.
+> For everyone who wants to protect a single Windows PC. Deutsch: [windows-lite.md](windows-lite.md). As of 29 December 2026, **preview**.
 >
-> Connecting with WireGuard and OpenVPN, fetching tunnels from a provider, the ad blocker, split tunneling, updates and start with Windows were tested on a real Windows PC, the manual block not yet. The interface is in German for now, so this guide gives the German labels.
+> Connecting with WireGuard and OpenVPN, the ad blocker, split tunneling, updates and start with Windows were tested on a real Windows PC, the manual block not yet. The interface is in German for now, so this guide gives the German labels.
 
 MPVPN Lite sends the internet traffic of one PC through several WireGuard and OpenVPN tunnels at once. It is not a gateway for other devices. For that there is [MPVPN itself](installation.md) (German).
 
@@ -10,7 +10,7 @@ MPVPN Lite sends the internet traffic of one PC through several WireGuard and Op
 
 - Windows 10 or 11, 64-bit, also on ARM
 - an account with administrator rights
-- an account at Mullvad, IVPN, NordVPN, Private Internet Access, AirVPN, AzireVPN or Surfshark. For other providers one or more WireGuard files (`.conf`) or OpenVPN files (`.ovpn`), mixed if you like. AmneziaWG files work too, IPsec does not. WireGuard is usually faster.
+- one or more WireGuard files (`.conf`) or OpenVPN files (`.ovpn`) from your VPN provider, mixed if you like. AmneziaWG files work too, IPsec does not. WireGuard is usually faster.
 - for OpenVPN often a user name and password as well. Some providers issue separate ones for this, not those of their website.
 
 ## 2. Install
@@ -29,33 +29,13 @@ The installer brings everything along, including the Wintun network driver, and 
 ## 3. Connect
 
 1. Open **MPVPN Lite** in the start menu. The control page opens in your browser. Only this PC can reach it.
-2. Add tunnels in one of two ways:
-   - **Tunnel vom Anbieter holen** (fetch from the provider): choose the provider, enter the login, **Anmelden** (sign in), choose the country (**Land**), **Tunnel anlegen** (create). What to enter is listed under [login at the provider](#login-at-the-provider).
-   - **Tunnel aus einer Datei hinzufügen** (add from a file): choose your files, several at once if you like. If certificates (`.crt`, `.key`, `.pem`) came with an `.ovpn` file, choose them together with it. If OpenVPN needs a login, fields for user name (**Benutzername**) and password (**Passwort**) appear.
+2. Open **Tunnel hinzufügen** (add tunnel) and choose your files, several at once if you like. If certificates (`.crt`, `.key`, `.pem`) came with an `.ovpn` file, choose them together with it. If OpenVPN needs a login, fields for user name (**Benutzername**) and password (**Passwort**) appear.
 3. Click **Verbinden** (connect).
 4. Run the **Leak-Test**. It shows whether websites still see your real address.
 
 The symbol beside the clock shows the state. Left click opens the control page, right click the menu. Windows often hides new symbols behind the ^ arrow; drag it onto the taskbar from there.
 
 Click a heading to fold or unfold a section of the control page.
-
-### Login at the provider
-
-| Provider | What to enter |
-|---|---|
-| Mullvad | the 16-digit account number |
-| IVPN | the account ID (`i-…`), and the two-factor code if your account asks for one |
-| NordVPN | an access token: Nord Account → NordVPN → "Set up NordVPN manually" → "Generate new token" |
-| Private Internet Access | user name (`p…`) and password |
-| AirVPN | the API key from the Client Area, menu "API" (switch it on there first) |
-| AzireVPN | user name and password |
-| Surfshark | from "Manual setup" in your account: the private WireGuard key or the OpenVPN credentials |
-
-- At Mullvad, IVPN and AzireVPN, MPVPN Lite takes one device slot, however many tunnels you create.
-- The login stays on your PC, readable for administrators only.
-- MPVPN Lite asks the provider through a tunnel. Only if none is up does it use your normal connection, even with the kill switch on.
-- Mullvad did not agree to MPVPN using its interface. If it stops working one day, use the files from your Mullvad account.
-- Windscribe, Proton VPN and others: create the file in your account and add it.
 
 ## 4. Kill switch and manual block
 
