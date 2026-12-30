@@ -175,6 +175,22 @@ func SetInputGuard(g InputGuard) error {
 	return applyFirewall(sd, tun, kill)
 }
 
+// CheckInputGuard asks the kernel whether it can load the guard's rules,
+// without changing anything (nft -c). It fails e.g. when the modules of the
+// running kernel are gone after a kernel update.
+func CheckInputGuard(g InputGuard) error {
+	nft, err := lookNft()
+	if err != nil {
+		return fmt.Errorf("nftables is missing: %w", err)
+	}
+	cmd := exec.Command(nft, "-c", "-f", "-")
+	cmd.Stdin = strings.NewReader(guardRuleset("mpvpn0", g))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("nft: %s: %w", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
 func portSet(ps []int) string {
 	seen := map[int]bool{}
 	var out []string

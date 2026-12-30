@@ -284,6 +284,14 @@ func (s *Server) stopLocked() {
 	}
 }
 
+// Fail stops the tunnel and shows why it may not run.
+func (s *Server) Fail(reason string) {
+	s.mu.Lock()
+	s.stopLocked()
+	s.err = reason
+	s.mu.Unlock()
+}
+
 // Close stops the tunnel.
 func (s *Server) Close() { s.mu.Lock(); s.stopLocked(); s.mu.Unlock() }
 

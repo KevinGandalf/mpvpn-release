@@ -55,6 +55,77 @@ func applyRW(s *mgmtwg.Server, c *config.Config, db *store.Store) {
 	}
 }
 
+// checkGuard is a variable for the tests.
+var checkGuard = stack.CheckInputGuard
+
+// safeGuard returns the input guard for c. When the kernel cannot load the
+// rules of the road-warrior access, the access must stay off: its devices
+// would reach the admin UI and SSH, and the failing rules would keep the kill
+// switch from loading as well. The returned config then has it switched off,
+// and the error says why.
+func safeGuard(c *config.Config, dnsLocal string) (*config.Config, stack.InputGuard, error) {
+	g := inputGuard(c, dnsLocal)
+	if g.RoadWarrior == "" && len(g.InboundUDP) == 0 && len(g.InboundTCP) == 0 {
+		return c, g, nil
+	}
+	err := checkGuard(g)
+	if err == nil {
+		return c, g, nil
+	}
+	off := *c
+	off.RoadWarrior.Enabled = false
+	g = inputGuard(&off, dnsLocal)
+	if checkGuard(g) != nil {
+		g.InboundUDP, g.InboundTCP = nil, nil // management WireGuard: only the rp_filter exception
+	}
+	return &off, g, err
+}
+
+// setGuard loads the input guard (without the road-warrior access when its
+// rules cannot be loaded).
+func setGuard(c *config.Config, dnsLocal string) {
+	_, g, err := safeGuard(c, dnsLocal)
+	if err != nil {
+		slog.Error("firewall: rules for the access from outside cannot be loaded", "error", err)
+	}
+	if err := stack.SetInputGuard(g); err != nil {
+		slog.Error("firewall: input guard", "error", err)
+	}
+}
+
+// applyRemote brings firewall, road-warrior access and its HTTP/3 side to the
+// settings of c. The access runs only behind its rules: they are loaded before
+// it starts and removed after it stopped.
+func applyRemote(rw *mgmtwg.Server, h3 *h3Access, c *config.Config, db *store.Store, dnsLocal string) {
+	eff, g, err := safeGuard(c, dnsLocal)
+	servers := func() {
+		applyRW(rw, eff, db)
+		h3.apply(eff, db)
+	}
+	if !eff.RoadWarrior.Enabled {
+		servers()
+	}
+	if gerr := stack.SetInputGuard(g); gerr != nil {
+		slog.Error("firewall: input guard", "error", gerr)
+		if eff.RoadWarrior.Enabled {
+			off := *eff
+			off.RoadWarrior.Enabled = false
+			eff, err = &off, gerr
+		}
+	}
+	if eff.RoadWarrior.Enabled {
+		servers()
+		return
+	}
+	if err != nil && c.RoadWarrior.Enabled {
+		servers()
+		slog.Error("road-warrior access stays off: its firewall rules cannot be loaded (after a kernel update: reboot)", "error", err)
+		if rw != nil {
+			rw.Fail("firewall rules cannot be loaded, access stays off (after a kernel update: reboot the box) – " + err.Error())
+		}
+	}
+}
+
 // guardRW adds the road-warrior parts of the input guard.
 func guardRW(g *stack.InputGuard, c *config.Config) {
 	if c.Admin.ManagementWG.Enabled {

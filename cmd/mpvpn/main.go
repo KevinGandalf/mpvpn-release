@@ -463,7 +463,7 @@ func main() {
 
 	// Host services answer only local networks; set before the firewall
 	// is loaded by NewIngress, updated live when ports change.
-	_ = stack.SetInputGuard(inputGuard(cfg, dnsCfg.Local))
+	setGuard(cfg, dnsCfg.Local)
 
 	ing, err := newIngressRetry(stack.IngressConfig{
 		Name:           cfg.TUN.Name,
@@ -520,10 +520,8 @@ func main() {
 		mgmt = mgmtwg.New()
 		applyMgmt(mgmt, cfg, db)
 		rw = mgmtwg.NewOn(mgmtwg.RWInterface)
-		applyRW(rw, cfg, db)
 		h3 = &h3Access{}
-		h3.apply(cfg, db)
-		_ = stack.SetInputGuard(inputGuard(cfg, dnsCfg.Local))
+		applyRemote(rw, h3, cfg, db, dnsCfg.Local)
 		defer h3.Close()
 		defer mgmt.Close()
 		defer rw.Close()
@@ -717,7 +715,8 @@ func main() {
 						return err
 					}
 				}
-				return stack.SetInputGuard(inputGuard(next, dnsCfg.Local))
+				_, g, _ := safeGuard(next, dnsCfg.Local)
+				return stack.SetInputGuard(g)
 			},
 			OnChange: func() {
 				liveMu.Lock()
@@ -760,11 +759,9 @@ func main() {
 				}
 				applyMgmt(mgmt, &live, db)
 				tsRT.Apply(&live, db)
-				applyRW(rw, &live, db)
-				h3.apply(&live, db)
 				applyProxy(webPx, &live)
 				netRT.Apply(&live)
-				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
+				applyRemote(rw, h3, &live, db, dnsCfg.Local)
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())
 			},
 		})
@@ -823,7 +820,7 @@ func main() {
 				live.VLANs, live.Clients, live.Proxy = fc.VLANs, fc.Clients, fc.Proxy
 				applyProxy(webPx, &live)
 				netRT.Apply(&live)
-				_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
+				setGuard(&live, dnsCfg.Local)
 			}
 		} else {
 			slog.Error("hot-reload: config file not readable – VLANs unchanged", "error", err)
@@ -844,7 +841,7 @@ func main() {
 			direct.SetDNS(live.DNS.DirectServers)
 			applyProxy(webPx, &live)
 			netRT.Apply(&live)
-			_ = stack.SetInputGuard(inputGuard(&live, dnsCfg.Local))
+			setGuard(&live, dnsCfg.Local)
 		} else {
 			ruleEngine.ReloadAll(newRules, newLists)
 			direct.SetDNS(newDNS.DirectServers)

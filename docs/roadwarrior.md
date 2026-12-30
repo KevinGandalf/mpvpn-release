@@ -19,6 +19,8 @@ Der Verkehr der Geräte wird von der Box in den MPVPN-Tunnel (`mpvpn0`) weiterge
 - Weitergeleitet wird **nur in den Tunnel**. Mit „Zugriff aufs LAN: ja“ zusätzlich in lokale Netze, aber **nie direkt ins WAN** – auch nicht ohne Kill-Switch.
 - Pakete an die WireGuard-Ports der Box (Road Warrior und Management) werden beim Eingang markiert, damit der strenge rp_filter im Capture-Modus Handshakes aus dem Internet nicht verwirft.
 
+Ohne diese Regeln startet der Zugang nicht: Kann der Kernel sie nicht laden, bleibt er aus, der Rest der Firewall (Kill-Switch) lädt trotzdem, und das Webinterface nennt den Grund. Häufigste Ursache: Das Betriebssystem hat einen neuen Kernel installiert, die Box läuft aber noch mit dem alten, dessen Module gelöscht sind. Dann die Box neu starten.
+
 Voraussetzung für Internet über die Uplinks ist `tun.capture_default_route: true` (der übliche Betrieb). Ist es aus, erreichen die Geräte nur die Box; das Webinterface zeigt dann einen Hinweis.
 
 ## Einrichten (Webinterface)
