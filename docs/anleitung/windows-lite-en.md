@@ -2,7 +2,7 @@
 
 > For everyone who wants to protect a single Windows PC. Deutsch: [windows-lite.md](windows-lite.md). As of 29 December 2026, **preview**.
 >
-> Connecting with WireGuard and OpenVPN, the ad blocker, split tunneling, updates and start with Windows were tested on a real Windows PC, the manual block not yet. The interface is in German for now, so this guide gives the German labels.
+> Connecting was tested on a real Windows PC. The ad blocker, split tunneling, start with Windows and the manual block were not yet. The interface is in German for now, so this guide gives the German labels.
 
 MPVPN Lite sends the internet traffic of one PC through several WireGuard and OpenVPN tunnels at once. It is not a gateway for other devices. For that there is [MPVPN itself](installation.md) (German).
 

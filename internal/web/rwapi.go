@@ -22,7 +22,7 @@ import (
 //	DELETE /api/roadwarrior/devices?name=…  remove a device
 //	POST   /api/roadwarrior/h3link          {"name"} → new HTTP/3 password: hysteria2:// link + QR (shown once)
 
-var rwKeys = []string{"rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan",
+var rwKeys = []string{"rw_wg", "rw_wg_port", "rw_wg_address", "rw_wg_endpoint", "rw_wg_mtu", "rw_wg_dns", "rw_wg_keepalive", "rw_wg_lan", "rw_wg_psk",
 	"rw_h3", "rw_h3_port", "rw_h3_domain", "rw_h3_masquerade", "rw_h3_https",
 	"rw_h3_acme", "rw_h3_email", "rw_h3_staging", "rw_h3_dns", "rw_h3_dns_hook", "rw_h3_cert", "rw_h3_key", "rw_h3_error_page", "rw_h3_server"}
 
@@ -171,7 +171,8 @@ func (s *AdminServer) handleRWDevices(w http.ResponseWriter, r *http.Request) {
 		}
 		_, cur := s.rwSettings()
 		o := cur.RoadWarrior.WithDefaults()
-		rc, err := mgmtwg.RWFromSettings(s.store, mgmtwg.RWOptions{Enabled: true, Port: o.Port, Address: o.Address, Endpoint: o.Endpoint, MTU: o.MTU, DNS: o.DNS, Keepalive: o.Keepalive})
+		rc, err := mgmtwg.RWFromSettings(s.store, mgmtwg.RWOptions{Enabled: true, Port: o.Port, Address: o.Address, Endpoint: o.Endpoint, MTU: o.MTU, DNS: o.DNS, Keepalive: o.Keepalive,
+			PSKService: o.PSKServiceOn()})
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return

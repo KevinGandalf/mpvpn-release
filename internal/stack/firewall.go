@@ -69,6 +69,9 @@ type InputGuard struct {
 	// networks, but never straight out to the WAN.
 	RoadWarrior    string
 	RoadWarriorLAN bool
+	// RoadWarriorPSK: address and TCP port of the preshared-key service on
+	// that interface (invalid: off).
+	RoadWarriorPSK netip.AddrPort
 	// InboundUDP are the UDP ports of the box's own WireGuard servers
 	// (management, road warrior). Packets to them are marked on the way in so
 	// a strict rp_filter in capture mode does not drop handshakes that come
@@ -215,6 +218,10 @@ func guardRulesetTS(tunName string, g InputGuard, ts TailnetFirewall) string {
 	}
 	b.WriteString(tailnetGuard(ts))
 	if rw := g.RoadWarrior; rw != "" {
+		if p := g.RoadWarriorPSK; p.IsValid() {
+			fmt.Fprintf(&b, "\t\tiifname != %q ip daddr %s tcp dport %d drop comment \"PSK service: only through the road-warrior tunnel\"\n", rw, p.Addr(), p.Port())
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s tcp dport %d accept comment \"road warrior: PSK service\"\n", rw, p.Addr(), p.Port())
+		}
 		fmt.Fprintf(&b, "\t\tiifname %q ct state established,related accept\n", rw)
 		fmt.Fprintf(&b, "\t\tiifname %q udp dport 53 accept comment \"road warrior: DNS\"\n", rw)
 		fmt.Fprintf(&b, "\t\tiifname %q tcp dport 53 accept\n", rw)

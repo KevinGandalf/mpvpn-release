@@ -160,6 +160,10 @@ type RoadWarriorConfig struct {
 	// LANAccess: devices may also reach the LAN (default false: only the
 	// tunnel and DNS on the box).
 	LANAccess bool `yaml:"lan_access,omitempty"`
+	// PSKService: devices running MPVPN or MPVPN Lite fetch a fresh
+	// preshared key inside the tunnel (TLS 1.3, X25519MLKEM768) every hour;
+	// the WireGuard apps keep the one of their file. Default true.
+	PSKService *bool `yaml:"psk_service,omitempty"`
 	// HTTP3: the same devices hidden as HTTPS (QUIC on UDP 443, Hysteria-2
 	// compatible) with a real certificate and a masquerade website.
 	HTTP3 HTTP3Config `yaml:"http3,omitempty"`
@@ -228,6 +232,9 @@ func (h HTTP3Config) WithDefaults() HTTP3Config {
 
 // HTTPSOn: the website is also served over TCP (default true).
 func (h HTTP3Config) HTTPSOn() bool { return h.HTTPS == nil || *h.HTTPS }
+
+// PSKServiceOn: the preshared-key service (default true).
+func (r RoadWarriorConfig) PSKServiceOn() bool { return r.PSKService == nil || *r.PSKService }
 
 // WithDefaults fills port, address, MTU and keepalive.
 func (r RoadWarriorConfig) WithDefaults() RoadWarriorConfig {

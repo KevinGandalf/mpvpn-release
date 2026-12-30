@@ -327,9 +327,9 @@ func (u *IPsecUplink) newStackLocked(cfg tun2net.TunConfig) error {
 			dns = append(dns, a)
 		}
 	}
-	u.dns = ""
+	u.setDNS("")
 	if len(dns) > 0 {
-		u.dns = net.JoinHostPort(dns[0].String(), "53")
+		u.setDNS(net.JoinHostPort(dns[0].String(), "53"))
 	} else {
 		dns = []netip.Addr{netip.MustParseAddr("1.1.1.1")}
 	}

@@ -181,7 +181,7 @@ func (u *OVPNUplink) attach(s *openvpn.Session, p openvpn.Pushed) error {
 		return net.ErrClosed
 	}
 	if len(p.DNS) > 0 {
-		u.dns = net.JoinHostPort(p.DNS[0].String(), "53")
+		u.setDNS(net.JoinHostPort(p.DNS[0].String(), "53"))
 	}
 	if u.dev == nil || u.local != p.LocalIP {
 		// resolver for host names dialled through the tunnel: the provider's

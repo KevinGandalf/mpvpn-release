@@ -94,7 +94,7 @@ func NewClientUplink(name, conf string, weight int) (*ClientUplink, error) {
 	u.inst = inst
 	plan := inst.Plan()
 	if plan.DNS != "" {
-		u.dns = net.JoinHostPort(plan.DNS, "53")
+		u.setDNS(net.JoinHostPort(plan.DNS, "53"))
 	}
 	if plan.Mode == "socks" {
 		p, err := NewProxyUplink(name, fmt.Sprintf("[SOCKS5]\nServer = %s\nUDP = %s\n", plan.Socks, c.UDP), weight)

@@ -35,6 +35,7 @@ import (
 
 	"golang.org/x/net/http2"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/pskservice"
 	"github.com/KevinGandalf/mpvpn-Full/internal/wgquick"
 )
 
@@ -59,6 +60,7 @@ type ephemeralResult struct {
 	privateKey [32]byte // new device key (ephemeral)
 	psk        [32]byte
 	kems       []string
+	renew      time.Duration // 0: keep until a reset
 }
 
 // negotiateEphemeral runs one exchange through dial (the tunnel).
@@ -286,8 +288,10 @@ type ephemeralState struct {
 	since    time.Time   // start, for the gate
 	released atomic.Bool // auto: carrying traffic classically
 	ready    atomic.Bool
-	parent   string // device private key (hex) from the configuration
-	peer     string // server public key (hex)
+	parent   string              // device private key (hex) from the configuration
+	psk      string              // preshared key (hex) from the configuration (zeros: none)
+	own      *pskservice.Service // a MPVPN box's preshared-key service instead of Mullvad's
+	peer     string              // server public key (hex)
 	kems     atomic.Value
 	lastErr  atomic.Value
 	again    chan struct{} // renegotiate (after a reset)
@@ -298,9 +302,9 @@ type ephemeralState struct {
 
 // startPQ begins the negotiation loop. Until it succeeds the uplink counts as
 // not ready (health probes fail), so no traffic uses a classic-only tunnel.
-func (u *WGUplink) startPQ() {
+func (u *WGUplink) startPQ(own *pskservice.Service) {
 	cur, _ := u.dev.IpcGet()
-	st := &ephemeralState{parent: uapiValue(cur, "private_key"), peer: uapiValue(cur, "public_key"), again: make(chan struct{}, 1), stop: make(chan struct{})}
+	st := &ephemeralState{own: own, psk: uapiValue(cur, "preshared_key"), parent: uapiValue(cur, "private_key"), peer: uapiValue(cur, "public_key"), again: make(chan struct{}, 1), stop: make(chan struct{})}
 	u.pq = st
 	go u.pqLoop(st)
 }
@@ -336,6 +340,40 @@ func (u *WGUplink) startPQAuto() {
 	go u.pqLoop(st)
 }
 
+// startPQOwn: the server is a MPVPN box with a preshared-key service. The
+// uplink works with the static PSK of its file right away (already safe
+// against later decryption) and switches when the first key arrives.
+func (u *WGUplink) startPQOwn(own *pskservice.Service) {
+	cur, _ := u.dev.IpcGet()
+	st := &ephemeralState{auto: true, own: own, since: time.Now(), psk: uapiValue(cur, "preshared_key"), parent: uapiValue(cur, "private_key"), peer: uapiValue(cur, "public_key"), again: make(chan struct{}, 1), stop: make(chan struct{})}
+	st.released.Store(true)
+	u.pq = st
+	slog.Info("wireguard: MPVPN box with preshared-key service – fetching fresh keys", "uplink", u.name)
+	go u.pqLoop(st)
+}
+
+// fetchOwn runs one exchange with a MPVPN box.
+func fetchOwn(ctx context.Context, dial func(ctx context.Context, network, addr string) (net.Conn, error), st *ephemeralState, k *ecdh.PrivateKey) (*ephemeralResult, error) {
+	static, err := hex.DecodeString(st.psk)
+	if err != nil || len(static) != 32 || strings.Trim(st.psk, "0") == "" {
+		return nil, errors.New("psk service: the file has no PresharedKey")
+	}
+	r, err := pskservice.Fetch(ctx, dial, *st.own, k, static)
+	if err != nil {
+		return nil, err
+	}
+	return &ephemeralResult{privateKey: r.PrivateKey, psk: r.PSK, kems: []string{"X25519MLKEM768"}, renew: r.Renew}, nil
+}
+
+// pqRetry: wait after failed attempts. A MPVPN box is asked less and less
+// often (the static PSK protects meanwhile).
+func (st *ephemeralState) pqRetry(attempt int) time.Duration {
+	if st.own != nil {
+		return min(5*time.Second<<min(attempt-1, 7), 10*time.Minute)
+	}
+	return time.Duration(min(attempt, 6)) * 5 * time.Second
+}
+
 func (u *WGUplink) pqLoop(st *ephemeralState) {
 	parentPriv, err := hex.DecodeString(st.parent)
 	if err != nil || len(parentPriv) != 32 || len(st.peer) != 64 {
@@ -356,13 +394,20 @@ func (u *WGUplink) pqLoop(st *ephemeralState) {
 		default:
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), ephemeralTimeout(attempt))
-		res, err := negotiateEphemeral(ctx, func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 			n, err := u.stack()
 			if err != nil {
 				return nil, err
 			}
 			return n.DialContext(ctx, network, addr)
-		}, parentPub)
+		}
+		var res *ephemeralResult
+		var err error
+		if st.own != nil {
+			res, err = fetchOwn(ctx, dial, st, k)
+		} else {
+			res, err = negotiateEphemeral(ctx, dial, parentPub)
+		}
 		cancel()
 		if err == nil {
 			err = u.dev.IpcSet("private_key=" + hexKey(res.privateKey[:]) + "\npublic_key=" + st.peer + "\nupdate_only=true\npreshared_key=" + hexKey(res.psk[:]) + "\n")
@@ -380,7 +425,7 @@ func (u *WGUplink) pqLoop(st *ephemeralState) {
 			}
 			slog.Warn("wireguard: post-quantum negotiation failed", "uplink", u.name, "error", err, "attempt", attempt+1)
 			attempt++
-			if !sleepOr(st.stop, time.Duration(min(attempt, 6))*5*time.Second) {
+			if !sleepOr(st.stop, st.pqRetry(attempt)) {
 				return
 			}
 			continue
@@ -392,15 +437,20 @@ func (u *WGUplink) pqLoop(st *ephemeralState) {
 		st.count.Add(1)
 		slog.Info("wireguard: post-quantum pre-shared key active", "uplink", u.name, "kem", strings.Join(res.kems, "+"))
 		u.Kick()
+		var renew <-chan time.Time
+		if res.renew > 0 {
+			renew = time.After(res.renew)
+		}
 		select {
 		case <-st.stop:
 			return
 		case <-st.again:
+		case <-renew:
 		}
 	}
 }
 
-// pqReset goes back to the device key without PSK and negotiates again: the
+// pqReset goes back to the device key (and PSK) of the configuration and negotiates again: the
 // relay may have dropped the ephemeral peer while the uplink was down.
 func (u *WGUplink) pqReset() {
 	st := u.pq
@@ -408,7 +458,11 @@ func (u *WGUplink) pqReset() {
 		return
 	}
 	st.ready.Store(false)
-	_ = u.dev.IpcSet("private_key=" + st.parent + "\npublic_key=" + st.peer + "\nupdate_only=true\npreshared_key=" + strings.Repeat("0", 64) + "\n")
+	psk := st.psk
+	if st.own == nil || psk == "" {
+		psk = strings.Repeat("0", 64)
+	}
+	_ = u.dev.IpcSet("private_key=" + st.parent + "\npublic_key=" + st.peer + "\nupdate_only=true\npreshared_key=" + psk + "\n")
 	slog.Warn("wireguard: uplink down – back to the device key, negotiating the post-quantum key again", "uplink", u.name)
 	select {
 	case st.again <- struct{}{}:

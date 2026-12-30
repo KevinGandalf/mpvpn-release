@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/pskservice"
 	"github.com/KevinGandalf/mpvpn-Full/internal/wgquick"
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -107,7 +108,7 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	u.net.Store(tnet)
 	if wgquick.Is(uapiConf) {
 		if f, err := wgquick.Parse(uapiConf); err == nil && len(f.DNS) > 0 {
-			u.dns = net.JoinHostPort(f.DNS[0].String(), "53")
+			u.setDNS(net.JoinHostPort(f.DNS[0].String(), "53"))
 		}
 	}
 	u.port.Store(int32(port))
@@ -117,8 +118,14 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	// uplink that is dead at start must not receive traffic until
 	// fail_threshold probes have failed.
 	u.healthy.Store(false)
+	var own *pskservice.Service
+	if s, ok := pskservice.FromConf(uapiConf); ok && u.psk {
+		own = &s
+	}
 	if requirePQ {
-		u.startPQ()
+		u.startPQ(own)
+	} else if own != nil && AutoPQ.Load() {
+		u.startPQOwn(own)
 	} else if AutoPQ.Load() && LooksLikeMullvad(uapiConf, localIP) {
 		// automatic: the server is a Mullvad relay – negotiate the
 		// post-quantum key without being asked (see pqAutoGate)

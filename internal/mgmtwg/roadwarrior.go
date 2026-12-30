@@ -53,13 +53,22 @@ type RWOptions struct {
 	DNS       string
 	Keepalive int
 	Mark      uint32
+	// PSKService: devices can fetch fresh preshared keys (psk.go).
+	PSKService bool
 }
 
 // RWFromSettings builds the road-warrior server config from the settings and
 // the database (key, devices, preshared keys).
 func RWFromSettings(db Store, o RWOptions) (Config, error) {
-	return rwSpace.fromSettings(db, Config{Enabled: o.Enabled, Interface: RWInterface, Port: o.Port, Endpoint: o.Endpoint,
-		MTU: o.MTU, ClientDNS: o.DNS, Keepalive: o.Keepalive, Mark: o.Mark}, o.Address)
+	c := Config{Enabled: o.Enabled, Interface: RWInterface, Port: o.Port, Endpoint: o.Endpoint,
+		MTU: o.MTU, ClientDNS: o.DNS, Keepalive: o.Keepalive, Mark: o.Mark, PSKService: o.PSKService}
+	if c.PSKService {
+		var err error
+		if c.PSKKey, err = pskServiceKey(db); err != nil {
+			return Config{}, err
+		}
+	}
+	return rwSpace.fromSettings(db, c, o.Address)
 }
 
 // RWPeers returns the road-warrior devices (with their preshared keys).
@@ -99,6 +108,9 @@ func RWClientConfig(c Config, p Peer, priv string) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# MPVPN road-warrior access – %s\n# All traffic of this device goes through the MPVPN box and its uplinks.\n", p.Name)
+	if l := c.pskLine(); l != "" && p.PSK != "" {
+		fmt.Fprintf(&b, "# MPVPN and MPVPN Lite fetch a fresh preshared key here every hour; other apps ignore this line:\n%s\n", l)
+	}
 	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s/32\nDNS = %s\nMTU = %d\n\n", priv, p.IP, dns, c.mtu())
 	fmt.Fprintf(&b, "[Peer]\nPublicKey = %s\n", srvPub)
 	if p.PSK != "" {

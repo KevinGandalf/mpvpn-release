@@ -170,8 +170,8 @@ function load(file, url, routes, lang = 'de') {
       'PUT /api/tailscale': () => [200, { status: 'saved' }],
       'POST /api/tailscale/key': () => [200, { status: 'saved', key_set: true }],
       'POST /api/tailscale/logout': () => [200, { status: 'logged out' }],
-      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes', rw_h3_acme: 'auto', rw_h3_server: 'nginx', rw_h3_dns_token: 'set' },
-        status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }] },
+      'GET /api/roadwarrior': () => [200, { capture: false, settings: { rw_wg: 'yes', rw_wg_port: '51831', rw_wg_address: '10.255.78.1/24', rw_wg_endpoint: 'home.example.org', rw_wg_mtu: '1280', rw_wg_dns: '', rw_wg_keepalive: '25', rw_wg_lan: 'no', rw_wg_psk: 'yes', rw_h3: 'yes', rw_h3_port: '443', rw_h3_domain: '', rw_h3_masquerade: '', rw_h3_https: 'yes', rw_h3_acme: 'auto', rw_h3_server: 'nginx', rw_h3_dns_token: 'set' },
+        status: { running: true, interface: 'mpvpn-rw', address: '10.255.78.1/24', port: 51831, public_key: 'UldL', psk_service: true, peers: [{ name: 'Pixel <b>', ip: '10.255.78.2' }, { name: 'Laptop', ip: '10.255.78.4', psk_rotated: new Date().toISOString() }] },
         h3: { running: true, fingerprint: 'ab12cd', cert: { source: 'self-signed', domain: 'home.example.org', not_after: new Date(Date.now() + 864e5 * 300).toISOString() }, devices: { 'Pixel <b>': { last_seen: new Date().toISOString(), active: 1 } }, with_password: ['Pixel <b>'] } }],
       'POST /api/roadwarrior/h3link': (b) => [200, { h3_link: 'hysteria2://pw@home.example.org:443/?insecure=1&pinSHA256=ab12cd#' + b.name, h3_qr: 'data:image/png;base64,AAAA' }],
       'PUT /api/roadwarrior': (b) => b.rw_wg_mtu === '900' ? [400, { error: 'rw_wg_mtu: 1280 to 1420' }] : [200, { status: 'saved' }],
@@ -652,6 +652,7 @@ function load(file, url, routes, lang = 'de') {
       d.getElementById('rw-mtu').value = '1280'; d.getElementById('rw-dns').value = ''; d.getElementById('rw-save').click(); await tick(60);
       const rp = sent.filter(x => x.p === '/api/roadwarrior' && x.m === 'PUT').pop();
       ok(rp && rp.body.rw_wg === 'yes' && rp.body.rw_wg_dns === 'box' && rp.body.rw_wg_lan === 'no' && rp.body.rw_wg_endpoint === 'home.example.org', 'road warrior: settings saved, empty DNS = box');
+      ok(rp && rp.body.rw_wg_psk === 'yes' && /PSK-Dienst, seit|PSK service, since/.test(rb.textContent) && /fest \(Datei\)|fixed \(file\)/.test(rb.textContent), 'road warrior: PSK service saved, state per device shown');
       ok(rp && rp.body.rw_h3 === 'yes' && rp.body.rw_h3_domain === 'none' && rp.body.rw_h3_masquerade === 'builtin' && rp.body.rw_h3_port === '443', 'road warrior: HTTP/3 settings saved, empty = self-signed/built-in');
       ok(/ab12cd/.test(d.getElementById('rw-body').textContent) && d.querySelector('.rw-h3'), 'road warrior: HTTP/3 pin and link button shown');
       ok(rp && rp.body.rw_h3_acme === 'auto' && rp.body.rw_h3_dns === 'none' && rp.body.rw_h3_dns_token === '' && rp.body.rw_h3_error_page === 'none' && rp.body.rw_h3_server === 'nginx', 'road warrior: certificate settings saved, empty token field keeps the stored token');

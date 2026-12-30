@@ -2,7 +2,7 @@
 
 > Für alle, die nur einen Windows-PC schützen wollen. English: [windows-lite-en.md](windows-lite-en.md). Stand: 29. Dezember 2026, **Vorabversion**.
 >
-> Verbinden mit WireGuard und OpenVPN, Werbeblocker, Split-Tunneling, Updates und Autostart sind auf einem echten Windows-PC getestet, das Sperren von Hand noch nicht.
+> Das Verbinden ist auf einem echten Windows-PC getestet. Werbeblocker, Split-Tunneling, Autostart und das Sperren von Hand sind es noch nicht.
 
 MPVPN Lite leitet den Internetverkehr eines PCs über mehrere WireGuard- und OpenVPN-Tunnel gleichzeitig. Es ist kein Gateway für andere Geräte. Dafür gibt es [MPVPN selbst](installation.md).
 

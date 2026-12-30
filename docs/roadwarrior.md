@@ -1,6 +1,6 @@
 # Zugang für unterwegs (Road Warrior)
 
-> Stand 20.12.2026. Handy oder Laptop über 4G/5G (oder ein fremdes WLAN) mit der eigenen Box verbinden – der gesamte Verkehr läuft über die MPVPN-Uplinks.
+> Stand 30.12.2026. Handy oder Laptop über 4G/5G (oder ein fremdes WLAN) mit der eigenen Box verbinden – der gesamte Verkehr läuft über die MPVPN-Uplinks.
 
 ## Idee
 
@@ -15,7 +15,7 @@ Die Verschlüsselung des Mobilfunknetzes selbst lässt sich nicht beeinflussen. 
 
 Der Verkehr der Geräte wird von der Box in den MPVPN-Tunnel (`mpvpn0`) weitergeleitet und geht dann wie der eines LAN-Geräts über Balancer, Regeln und Uplinks hinaus. Die Firewall (Tabelle `inet mpvpn_in`) sorgt dafür:
 
-- Die Geräte erreichen auf der Box nur **DNS (53) und Ping** – kein Webinterface, kein SSH. Dafür gibt es den Management-WireGuard.
+- Die Geräte erreichen auf der Box nur **DNS (53), Ping und den PSK-Dienst** – kein Webinterface, kein SSH. Dafür gibt es den Management-WireGuard.
 - Weitergeleitet wird **nur in den Tunnel**. Mit „Zugriff aufs LAN: ja“ zusätzlich in lokale Netze, aber **nie direkt ins WAN** – auch nicht ohne Kill-Switch.
 - Pakete an die WireGuard-Ports der Box (Road Warrior und Management) werden beim Eingang markiert, damit der strenge rp_filter im Capture-Modus Handshakes aus dem Internet nicht verwirft.
 
@@ -47,6 +47,34 @@ mpvpn-pro -set rw_wg_dns=9.9.9.9                                # anderer DNS in
 
 Der laufende Dienst übernimmt alles sofort (SIGHUP).
 
+## PSK-Dienst (wechselnde Schlüssel)
+
+Die Box betreibt im Tunnel einen eigenen PSK-Dienst nach dem Prinzip von ExpressVPN und Windscribe: Ein verbundenes Gerät holt sich über **TLS 1.3 mit X25519MLKEM768** einen zufälligen neuen Preshared Key und meldet dabei einen neuen, kurzlebigen WireGuard-Schlüssel an. Das passiert nach dem Verbinden und dann **jede Stunde**.
+
+**Wer das kann:**
+
+| Client | PSK |
+|---|---|
+| MPVPN (die Gerätedatei als WireGuard-Uplink importiert) | wechselt stündlich, von selbst |
+| MPVPN Lite für Windows | ebenso, ab der Version, die den Client enthält |
+| WireGuard-App (iOS, Android, macOS, Windows, Linux) | **fest**, aus der Gerätedatei |
+
+**Was es bringt:** Gegen „heute mitschneiden, später mit dem Quantenrechner entschlüsseln“ schützt schon der feste PSK. Er schützt aber nur, solange er geheim bleibt: Wer später an die Gerätedatei kommt (Backup, Mail, verlorenes Handy), könnte mit Quantenrechner auch alte Mitschnitte lesen. Mit dem Dienst nützt die Datei dafür nichts mehr, denn die benutzten PSKs standen nie auf einer Festplatte. Mit der WireGuard-App ändert sich nichts.
+
+**Ablauf und Sicherungen**
+
+- Der Dienst hört nur auf der Tunneladresse der Box (TCP, gleiche Portnummer wie WireGuard, also `10.255.78.1:51831`). Am Router ist **nichts** freizugeben; die Firewall lässt nur `mpvpn-rw` heran.
+- In der Gerätedatei steht eine Kommentarzeile `# MPVPN-PSK = <Adresse> <Pin>`. Andere Apps überlesen sie. **Dateien von vor diesem Update haben sie nicht:** Gerät neu anlegen, damit es den Dienst nutzt.
+- Die Box prüft Absenderadresse (WireGuard), Geräteschlüssel und einen HMAC über den festen PSK, gebunden an die TLS-Verbindung. Das Gerät prüft den Pin des Dienstes und denselben HMAC. Klassisches X25519 und TLS 1.2 werden abgelehnt.
+- Schlüssel und PSK aus der Datei bleiben gültig, damit sich niemand aussperrt: Startet Gerät oder Box neu, verbindet sich das Gerät mit der Datei und holt neue Schlüssel. Ist der Dienst aus oder nicht erreichbar, läuft der Tunnel mit dem festen PSK weiter.
+- Beim Wechsel können einzelne Pakete verloren gehen; eine Verbindung, die genau dann beginnt, braucht bis zu einer Sekunde länger.
+- Das Webinterface zeigt je Gerät „fest (Datei)“ oder „PSK-Dienst, seit …“; auf der Seite des Clients steht am Uplink das Zeichen PQ mit `X25519MLKEM768`.
+
+```sh
+mpvpn-pro -set rw_wg_psk=no      # Dienst aus (Standard: an)
+mpvpn-pro -set pq_auto=no        # auf dem Client: Schlüssel nicht automatisch holen
+```
+
 ## Konfiguration
 
 ```yaml
@@ -59,9 +87,10 @@ roadwarrior:
   dns: ""                # leer = die Box (MPVPN-Resolver)
   keepalive: 25          # Sekunden, -1 = aus
   lan_access: false      # true: Geräte erreichen auch das LAN
+  psk_service: true      # PSK-Dienst im Tunnel (siehe oben)
 ```
 
-Einstellungen (Webinterface/`-set`, überschreiben die Datei): `rw_wg`, `rw_wg_port`, `rw_wg_address`, `rw_wg_endpoint`, `rw_wg_mtu`, `rw_wg_dns`, `rw_wg_keepalive`, `rw_wg_lan`. Schlüssel der Box, Geräteliste und PSKs liegen in der Admin-Datenbank (Schlüssel und PSKs verschlüsselt). API: `GET/PUT /api/roadwarrior`, `POST /api/roadwarrior/devices` (`{"name"}` → Datei + QR), `DELETE /api/roadwarrior/devices?name=…`.
+Einstellungen (Webinterface/`-set`, überschreiben die Datei): `rw_wg`, `rw_wg_port`, `rw_wg_address`, `rw_wg_endpoint`, `rw_wg_mtu`, `rw_wg_dns`, `rw_wg_keepalive`, `rw_wg_lan`, `rw_wg_psk`. Schlüssel der Box, Geräteliste und PSKs liegen in der Admin-Datenbank (Schlüssel und PSKs verschlüsselt). API: `GET/PUT /api/roadwarrior`, `POST /api/roadwarrior/devices` (`{"name"}` → Datei + QR), `DELETE /api/roadwarrior/devices?name=…`.
 
 Netz und Port dürfen sich nicht mit dem Management-WireGuard überschneiden (wird beim Speichern und beim Start geprüft). MTU, DNS und Keepalive stehen in der Gerätedatei: nach einer Änderung das Gerät neu anlegen oder die Datei von Hand anpassen.
 
@@ -168,6 +197,7 @@ Grenzen: Netze, die UDP/QUIC ganz sperren, lassen nur noch TCP 443 durch – dor
 ## Tests
 
 - `internal/mgmtwg`: Gerätedatei (PSK, MTU, DNS, `0.0.0.0/0, ::/0`, Keepalive), PSK nur im verschlüsselten Speicher, getrennt von den Management-Geräten. Ende zu Ende mit echter TUN-Schnittstelle: Gerät mit PSK erreicht die Box über `mpvpn-rw` (MTU 1280), dasselbe Gerät **ohne** PSK bekommt keinen Handshake; Ausschalten entfernt die Schnittstelle.
+- PSK-Dienst (`internal/mgmtwg/psk_test.go`, Ende zu Ende mit echter TUN-Schnittstelle): MPVPN-Uplink mit der Gerätedatei holt den Schlüssel, Neustart von Gerät und Box, Erneuerung, neues Gerät stört bestehende Sitzungen nicht; abgelehnt werden falscher PSK, fremde Geräteidentität, schon benutzter Schlüssel, falscher Pin, X25519 ohne ML-KEM und TLS 1.2; entferntes Gerät ist auch mit kurzlebigem Schlüssel gesperrt.
 - `internal/stack`: Regeln für `mpvpn-rw` (nur DNS/Ping auf der Box, vor der LAN-Freigabe; nur in den Tunnel bzw. mit LAN nie ins WAN; Eingangsmarke für die WireGuard-Ports), geprüft mit `nft -c`.
 - `internal/web`: API mit Prüfung von MTU, privatem Netz, Überschneidung und Port; PSK erscheint nie in der Statusabfrage; DNS zurück auf die Box.
 - UI-Test: Karte, Hinweis ohne Capture, Speichern, Gerät mit QR, PSK und Download, entfernen.

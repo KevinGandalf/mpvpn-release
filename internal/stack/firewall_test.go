@@ -158,9 +158,12 @@ func TestGuardVLANs(t *testing.T) {
 }
 
 func TestGuardRoadWarrior(t *testing.T) {
-	g := InputGuard{TCP: []int{8443, 22}, UDP: []int{53}, AdminPort: 8443, RoadWarrior: "mpvpn-rw", InboundUDP: []int{51831, 51830, 443}, InboundTCP: []int{443}}
+	g := InputGuard{TCP: []int{8443, 22}, UDP: []int{53}, AdminPort: 8443, RoadWarrior: "mpvpn-rw", InboundUDP: []int{51831, 51830, 443}, InboundTCP: []int{443},
+		RoadWarriorPSK: netip.MustParseAddrPort("10.255.78.1:51831")}
 	r := guardRuleset("mpvpn0", g)
 	for _, want := range []string{
+		`iifname != "mpvpn-rw" ip daddr 10.255.78.1 tcp dport 51831 drop`,
+		`iifname "mpvpn-rw" ip daddr 10.255.78.1 tcp dport 51831 accept`,
 		`iifname "mpvpn-rw" udp dport 53 accept`,
 		`iifname "mpvpn-rw" drop`,
 		`iifname "mpvpn-rw" oifname != "mpvpn0" drop`,

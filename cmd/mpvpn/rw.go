@@ -22,7 +22,7 @@ import (
 func rwConfig(c *config.Config, db *store.Store) (mgmtwg.Config, error) {
 	r := c.RoadWarrior.WithDefaults()
 	return mgmtwg.RWFromSettings(db, mgmtwg.RWOptions{Enabled: r.Enabled, Port: r.Port, Address: r.Address, Endpoint: r.Endpoint,
-		MTU: r.MTU, DNS: r.DNS, Keepalive: r.Keepalive, Mark: stack.PolicyMark})
+		MTU: r.MTU, DNS: r.DNS, Keepalive: r.Keepalive, Mark: stack.PolicyMark, PSKService: r.PSKServiceOn()})
 }
 
 // applyRW starts/updates/stops the road-warrior access. Its devices get
@@ -62,6 +62,9 @@ func guardRW(g *stack.InputGuard, c *config.Config) {
 	}
 	if r := c.RoadWarrior.WithDefaults(); r.Enabled {
 		g.RoadWarrior, g.RoadWarriorLAN = mgmtwg.RWInterface, r.LANAccess
+		if a, err := netip.ParsePrefix(r.Address); err == nil && r.PSKServiceOn() {
+			g.RoadWarriorPSK = netip.AddrPortFrom(a.Addr(), uint16(r.Port))
+		}
 		g.InboundUDP = append(g.InboundUDP, r.Port)
 	}
 	if h, on := c.RoadWarrior.HTTP3.WithDefaults(), c.RoadWarrior.Enabled && c.RoadWarrior.HTTP3.Enabled; on {
@@ -149,7 +152,7 @@ func runRWCLI(cfgPath, add, remove, link string, list bool) int {
 	case list:
 		r := cfg.RoadWarrior.WithDefaults()
 		pub, _ := mgmtwg.PublicKey(rc.PrivateKey)
-		fmt.Printf("road-warrior access: %v, UDP %d, %s, MTU %d, LAN access: %v\nbox key: %s\n", r.Enabled, r.Port, r.Address, r.MTU, r.LANAccess, pub)
+		fmt.Printf("road-warrior access: %v, UDP %d, %s, MTU %d, LAN access: %v, PSK service: %v\nbox key: %s\n", r.Enabled, r.Port, r.Address, r.MTU, r.LANAccess, r.PSKServiceOn(), pub)
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		h := cfg.RoadWarrior.HTTP3.WithDefaults()
 		fmt.Printf("http3 access: %v, UDP/TCP %d, domain %q, masquerade %q\n", h.Enabled, h.Port, h.Domain, h.Masquerade)

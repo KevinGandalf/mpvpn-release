@@ -57,6 +57,10 @@ type Config struct {
 	ClientDNS  string       // road warrior: DNS server for the client files (default: box address)
 	Keepalive  int          // road warrior: PersistentKeepalive in the client files (0 = off)
 	Peers      []Peer
+	// PSKService: devices can fetch fresh preshared keys inside the tunnel
+	// (road warrior, see psk.go). PSKKey is its TLS key.
+	PSKService bool
+	PSKKey     string
 }
 
 // PeerStatus for the admin UI.
@@ -66,6 +70,9 @@ type PeerStatus struct {
 	Endpoint      string    `json:"endpoint,omitempty"`
 	RX            int64     `json:"rx"`
 	TX            int64     `json:"tx"`
+	// PSKRotated: since when the device uses a preshared key from the service
+	// (zero: the one of its file).
+	PSKRotated time.Time `json:"psk_rotated,omitzero"`
 }
 
 // Status of the tunnel.
@@ -77,6 +84,9 @@ type Status struct {
 	PublicKey string       `json:"public_key,omitempty"`
 	Peers     []PeerStatus `json:"peers"`
 	Error     string       `json:"error,omitempty"`
+	// PSKService: the preshared-key service runs.
+	PSKService bool   `json:"psk_service"`
+	PSKError   string `json:"psk_error,omitempty"`
 }
 
 // Server runs the management tunnel.
@@ -86,6 +96,10 @@ type Server struct {
 	dev *device.Device
 	tun tun.Device
 	err string
+
+	psk    *pskServer // nil: off
+	pskErr string
+	eph    map[string]*ephState // by the device's public key (base64)
 }
 
 // New returns a stopped server.
@@ -137,6 +151,15 @@ func (c Config) uapi(replacePeers bool) (string, error) {
 	if replacePeers {
 		b.WriteString("replace_peers=true\n")
 	}
+	p, err := c.peersUAPI()
+	if err != nil {
+		return "", err
+	}
+	return b.String() + p, nil
+}
+
+func (c Config) peersUAPI() (string, error) {
+	var b strings.Builder
 	for _, p := range c.Peers {
 		h, err := b64hex(p.PublicKey)
 		if err != nil {
@@ -197,15 +220,27 @@ func (s *Server) Apply(c Config) error {
 		}
 		slog.Info("wireguard server up", "interface", c.iface(), "address", c.Address, "port", c.Port, "mtu", c.mtu(), "peers", len(c.Peers))
 	} else {
-		u, err := c.uapi(true)
+		u, err := s.peersUpdate(c)
 		if err == nil {
 			err = s.dev.IpcSet(u)
+		}
+		if err != nil { // start over with exactly the configured peers
+			s.eph = nil
+			if u, err = c.uapi(true); err == nil {
+				err = s.dev.IpcSet(u)
+			}
 		}
 		if err != nil {
 			s.err = err.Error()
 			return err
 		}
 		slog.Info("wireguard server: peers updated", "interface", c.iface(), "peers", len(c.Peers))
+	}
+	if run := s.psk != nil; run != c.PSKService || c.PSKKey != s.cfg.PSKKey {
+		s.pskStopLocked()
+		if c.PSKService {
+			s.pskStartLocked(c)
+		}
 	}
 	s.cfg, s.err = c, ""
 	return nil
@@ -240,6 +275,8 @@ func (s *Server) startLocked(c Config) error {
 }
 
 func (s *Server) stopLocked() {
+	s.pskStopLocked()
+	s.eph = nil
 	if s.dev != nil {
 		s.dev.Close() // closes the TUN as well
 		s.dev, s.tun = nil, nil
@@ -262,7 +299,7 @@ var ipCmd = func(args ...string) error {
 func (s *Server) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Running: s.dev != nil, Interface: s.cfg.iface(), Error: s.err, Peers: []PeerStatus{}}
+	st := Status{Running: s.dev != nil, Interface: s.cfg.iface(), Error: s.err, PSKService: s.psk != nil, PSKError: s.pskErr, Peers: []PeerStatus{}}
 	if s.cfg.Enabled {
 		st.Address, st.Port = s.cfg.Address.String(), s.cfg.Port
 		st.PublicKey, _ = PublicKey(s.cfg.PrivateKey)
@@ -278,6 +315,14 @@ func (s *Server) Status() Status {
 		if h, err := b64hex(p.PublicKey); err == nil {
 			if l, ok := live[h]; ok {
 				ps.LastHandshake, ps.Endpoint, ps.RX, ps.TX = l.LastHandshake, l.Endpoint, l.RX, l.TX
+			}
+			if e := s.eph[p.PublicKey]; e != nil {
+				ps.RX, ps.TX = ps.RX+e.rx, ps.TX+e.tx
+				if e.active != nil {
+					l := live[e.active.pub]
+					ps.LastHandshake, ps.Endpoint, ps.PSKRotated = l.LastHandshake, l.Endpoint, e.since
+					ps.RX, ps.TX = ps.RX+l.RX, ps.TX+l.TX
+				}
 			}
 		}
 		st.Peers = append(st.Peers, ps)
@@ -308,6 +353,10 @@ func parsePeers(raw string) map[string]PeerStatus {
 		case "last_handshake_time_sec":
 			if n, _ := strconv.ParseInt(v, 10, 64); n > 0 {
 				p.LastHandshake = time.Unix(n, 0)
+			}
+		case "last_handshake_time_nsec":
+			if n, _ := strconv.ParseInt(v, 10, 64); !p.LastHandshake.IsZero() {
+				p.LastHandshake = p.LastHandshake.Add(time.Duration(n))
 			}
 		case "rx_bytes":
 			p.RX, _ = strconv.ParseInt(v, 10, 64)
