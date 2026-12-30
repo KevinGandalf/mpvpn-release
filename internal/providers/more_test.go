@@ -6,9 +6,12 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -240,27 +243,98 @@ func TestAzireVPN(t *testing.T) {
 	}
 }
 
-func TestIVPN(t *testing.T) {
+// ivpnServer imitates the IVPN API: one session per login, one WireGuard key
+// per session, a PSK agreed with ML-KEM-1024.
+type ivpnServer struct {
+	mu       sync.Mutex
+	sessions int
+	current  map[string]string // session → public key
+	psk      map[string]string // public key → PSK
+	lastConn string            // connected_public_key of the last key change
+	noKEM    bool              // answers without ciphers
+	badKEM   bool              // answers with a broken ciphertext
+	refuse   bool              // 400 for requests with a KEM key
+	gone     bool              // session unknown
+	fail     bool              // key change fails
+}
+
+func (s *ivpnServer) kem(t *testing.T, pub string, b map[string]any) map[string]any {
+	k, ok := b["kem"].(map[string]any)
+	if !ok || s.noKEM {
+		return nil
+	}
+	pk := k["public_keys"].([]any)[0].(map[string]any)
+	raw, _ := base64.StdEncoding.DecodeString(pk["key"].(string))
+	ek, err := mlkem.NewEncapsulationKey1024(raw)
+	if err != nil || pk["alg"] != "ML-KEM-1024" {
+		t.Errorf("KEM key: %v %v", err, pk["alg"])
+		return nil
+	}
+	secret, ct := ek.Encapsulate()
+	sum := sha256.Sum256(secret)
+	s.psk[pub] = base64.StdEncoding.EncodeToString(sum[:])
+	if s.badKEM {
+		ct = ct[:100]
+	}
+	return map[string]any{"ciphers": []any{map[string]any{"alg": "ML-KEM-1024", "cipher": base64.StdEncoding.EncodeToString(ct)}}}
+}
+
+func ivpnMock(t *testing.T) *ivpnServer {
+	srv := &ivpnServer{current: map[string]string{}, psk: map[string]string{}}
 	k := &keyMock{keys: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/servers.json", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"wireguard":[{"gateway":"de.wg.ivpn.net","country_code":"DE","country":"Germany","city":"Frankfurt","hosts":[{"hostname":"de1.wg.ivpn.net","host":"192.0.2.30","public_key":"` + testServerPub + `","load":40.2},{"hostname":"de2.wg.ivpn.net","host":"192.0.2.31","public_key":"` + testServerPub + `","load":3.6}]},{"gateway":"de2.wg.ivpn.net","country_code":"DE","country":"Germany","city":"Frankfurt","hosts":[{"hostname":"de3.wg.ivpn.net","host":"192.0.2.32","public_key":"` + testServerPub + `","load":10}]},{"gateway":"us-ny.wg.ivpn.net","country_code":"US","country":"United States","city":"New York, NY","hosts":[{"hostname":"us-ny1.wg.ivpn.net","host":"192.0.2.33","public_key":"` + testServerPub + `","load":1}]}],"openvpn":[]}`))
 	})
 	mux.HandleFunc("/session/new", func(w http.ResponseWriter, r *http.Request) {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
 		var b map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		switch b["username"] {
 		case "i-AAAA-BBBB-CCCC":
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": 200, "token": "sess", "wireguard": map[string]any{"status": 200, "ip_address": k.add(b["wg_public_key"].(string))}})
+			if srv.refuse && b["kem"] != nil {
+				_, _ = w.Write([]byte(`{"status":400,"message":"Bad request"}`))
+				return
+			}
+			srv.sessions++
+			pub, tok := b["wg_public_key"].(string), "sess"+itoa(srv.sessions)
+			srv.current[tok] = pub
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": 200, "token": tok, "wireguard": map[string]any{"status": 200, "ip_address": k.add(pub), "kem": srv.kem(t, pub, b)}})
 		case "i-FULL-FULL-FULL":
 			_, _ = w.Write([]byte(`{"status":602,"message":"Too many sessions"}`))
 		default:
 			_, _ = w.Write([]byte(`{"status":401,"message":"The provided Account ID is not valid"}`))
 		}
 	})
+	mux.HandleFunc("/wg/set", func(w http.ResponseWriter, r *http.Request) {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		tok, _ := b["session_token"].(string)
+		if srv.fail {
+			w.WriteHeader(500)
+			_, _ = w.Write([]byte(`{"status":500,"message":"try later"}`))
+			return
+		}
+		if srv.gone || srv.current[tok] == "" {
+			_, _ = w.Write([]byte(`{"status":601,"message":"Session not found"}`))
+			return
+		}
+		pub := b["public_key"].(string)
+		srv.lastConn, _ = b["connected_public_key"].(string)
+		srv.current[tok] = pub
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": 200, "ip_address": k.add(pub), "kem": srv.kem(t, pub, b)})
+	})
 	s := httptest.NewServer(mux)
 	t.Cleanup(s.Close)
-	IVPNServers, IVPNSession = s.URL+"/servers.json", s.URL+"/session/new"
+	IVPNServers, IVPNSession, IVPNKeySet = s.URL+"/servers.json", s.URL+"/session/new", s.URL+"/wg/set"
+	return srv
+}
+
+func TestIVPN(t *testing.T) {
+	srv := ivpnMock(t)
 	v := &ivpn{}
 	ctx := context.Background()
 	locs, err := v.Locations(ctx)
@@ -287,6 +361,142 @@ func TestIVPN(t *testing.T) {
 	conf, err := v.Config(ctx, a, ss[0], "")
 	if err != nil || !strings.Contains(conf, "Endpoint = 192.0.2.31:2049") || !strings.Contains(conf, "DNS = 172.16.0.1") {
 		t.Fatalf("%v\n%s", err, conf)
+	}
+	pub, _ := PublicKey(a["_wgkey"])
+	if a["_psk"] == "" || a["_psk"] != srv.psk[pub] || !strings.Contains(conf, "PresharedKey = "+a["_psk"]) || wgquick.PQKEM(conf) != "ML-KEM-1024" {
+		t.Fatalf("post-quantum PSK\n%s", conf)
+	}
+	if _, err := wgquick.Parse(conf); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestIVPNNoPQ: the login still works when the server offers no (usable)
+// post-quantum exchange, without a second device and without a wrong PSK.
+func TestIVPNNoPQ(t *testing.T) {
+	for name, set := range map[string]func(*ivpnServer){
+		"not offered": func(s *ivpnServer) { s.noKEM = true },
+		"refused":     func(s *ivpnServer) { s.refuse = true },
+		"broken":      func(s *ivpnServer) { s.badKEM = true },
+	} {
+		srv := ivpnMock(t)
+		set(srv)
+		v := &ivpn{}
+		a, err := v.CheckAccount(context.Background(), Account{"account": "i-AAAA-BBBB-CCCC"})
+		if err != nil || a["_psk"] != "" || a["_session"] == "" || srv.sessions != 1 {
+			t.Fatalf("%s: %v psk=%q sessions=%d", name, err, a["_psk"], srv.sessions)
+		}
+		if pub, _ := PublicKey(a["_wgkey"]); srv.current[a["_session"]] != pub {
+			t.Fatalf("%s: the stored key is not the registered one", name)
+		}
+		conf, err := v.Config(context.Background(), a, Server{Host: "de1.wg.ivpn.net", IP: "192.0.2.30", PubKey: testServerPub}, "")
+		if err != nil || strings.Contains(conf, "PresharedKey") || wgquick.PQKEM(conf) != "" {
+			t.Fatalf("%s: %v\n%s", name, err, conf)
+		}
+	}
+}
+
+// TestManagerIVPNKeyChange: old logins move to a key with PSK, a key change
+// moves all uplinks at once, and failures leave everything as it was.
+func TestManagerIVPNKeyChange(t *testing.T) {
+	srv := ivpnMock(t)
+	All["ivpn"].(*ivpn).list = cache{}
+	oldKey, _ := NewKey()
+	db := &memStore{set: map[string]string{}, secrets: map[string]string{
+		"provider_ivpn_account": "i-AAAA-BBBB-CCCC", "provider_ivpn__wgkey": oldKey, "provider_ivpn__addr": "10.9.9.9"}}
+	healthy := true
+	mgr := NewManager(db, nil, func(string) (bool, bool) { return healthy, true })
+	ctx := context.Background()
+	res, err := mgr.Create(ctx, "ivpn", CreateRequest{Country: "DE", Count: 2})
+	if err != nil || len(res) != 2 || res[0].Error != "" {
+		t.Fatalf("%v %+v", err, res)
+	}
+	check := func(step string) {
+		t.Helper()
+		key, psk := db.secrets["provider_ivpn__wgkey"], db.secrets["provider_ivpn__psk"]
+		pub, _ := PublicKey(key)
+		if key == oldKey || psk == "" || srv.psk[pub] != psk {
+			t.Fatalf("%s: key/PSK not registered", step)
+		}
+		for _, u := range db.ups {
+			if PrivateKeyOf(u.Conf) != key || !strings.Contains(u.Conf, "PresharedKey = "+psk) || u.LocalIP != db.secrets["provider_ivpn__addr"] {
+				t.Fatalf("%s: uplink %s did not move\n%s", step, u.Name, u.Conf)
+			}
+		}
+	}
+	// a login from before the exchange has no session: nothing changes
+	if _, err := mgr.Refresh(ctx, res[0].Uplink); !errors.Is(err, ErrSession) || PrivateKeyOf(db.ups[0].Conf) != oldKey {
+		t.Fatalf("old login: %v", err)
+	}
+	if err := mgr.SetAccount(ctx, "ivpn", Account{"account": "i-AAAA-BBBB-CCCC"}); err != nil {
+		t.Fatal(err)
+	}
+	check("login stored again")
+	// saving once more: no further device
+	if err := mgr.SetAccount(ctx, "ivpn", Account{"account": "i-AAAA-BBBB-CCCC"}); err != nil || srv.sessions != 1 {
+		t.Fatalf("%v sessions=%d", err, srv.sessions)
+	}
+	before := db.secrets["provider_ivpn__wgkey"]
+	if changed, err := mgr.Refresh(ctx, res[1].Uplink); err != nil || !changed {
+		t.Fatalf("%v %v", changed, err)
+	}
+	check("key change")
+	if pub, _ := PublicKey(before); db.secrets["provider_ivpn__wgkey"] == before || srv.lastConn != pub {
+		t.Fatal("the server must be told the key in use")
+	}
+	// failures keep the key
+	before = db.secrets["provider_ivpn__wgkey"]
+	for name, set := range map[string]func(bool){"error": func(b bool) { srv.fail = b }, "no PQ": func(b bool) { srv.noKEM = b }} {
+		set(true)
+		if _, err := mgr.Refresh(ctx, res[0].Uplink); err == nil || db.secrets["provider_ivpn__wgkey"] != before {
+			t.Fatalf("%s: %v", name, err)
+		}
+		set(false)
+	}
+	// one uplink down: its profile is checked, the shared key stays
+	ms := mgr.List()
+	for i := range ms {
+		ms[i].LastAttempt = time.Time{}
+	}
+	_ = mgr.saveLocked(ms)
+	healthy = false
+	mgr.tick(ctx)
+	mgr.tick(ctx)
+	if db.secrets["provider_ivpn__wgkey"] != before {
+		t.Fatal("a down uplink must not replace the shared key")
+	}
+	healthy = true
+	// both due: one change, not two
+	ms = mgr.List()
+	for i := range ms {
+		ms[i].LastRefresh = time.Now().Add(-8 * 24 * time.Hour)
+	}
+	_ = mgr.saveLocked(ms)
+	mgr.tick(ctx)
+	if pub, _ := PublicKey(before); db.secrets["provider_ivpn__wgkey"] == before || srv.lastConn != pub {
+		t.Fatal("due uplinks must change the key exactly once")
+	}
+	check("schedule")
+	// device removed in the IVPN account: storing the login opens a new session
+	srv.gone = true
+	if _, err := mgr.Refresh(ctx, res[1].Uplink); !errors.Is(err, ErrSession) {
+		t.Fatal(err)
+	}
+	srv.gone = false
+	if err := mgr.SetAccount(ctx, "ivpn", Account{"account": "i-AAAA-BBBB-CCCC"}); err != nil || srv.sessions != 2 {
+		t.Fatalf("%v sessions=%d", err, srv.sessions)
+	}
+	check("new session")
+	// an uplink that is no longer managed keeps working too
+	mgr.Forget(res[0].Uplink)
+	if _, err := mgr.Refresh(ctx, res[1].Uplink); err != nil || len(mgr.List()) != 1 {
+		t.Fatal(err)
+	}
+	check("unmanaged uplink")
+	for _, u := range db.ups {
+		if _, err := wgquick.Parse(u.Conf); err != nil || wgquick.PQKEM(u.Conf) != "ML-KEM-1024" || strings.Count(u.Conf, "PresharedKey") != 1 {
+			t.Fatalf("%v\n%s", err, u.Conf)
+		}
 	}
 }
 

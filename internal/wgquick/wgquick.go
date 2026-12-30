@@ -25,6 +25,28 @@ import (
 	"strings"
 )
 
+// PQMark starts the comment line MPVPN writes above a PresharedKey it agreed
+// itself with a post-quantum KEM; the KEM's name follows.
+const PQMark = "# PQ-KEM: "
+
+// PQKEM returns the KEM of a marked PresharedKey ("" = none, or a PSK of
+// unknown origin).
+func PQKEM(conf string) string {
+	kem := ""
+	for _, l := range strings.Split(Normalize(conf), "\n") {
+		l = strings.TrimSpace(l)
+		if v, ok := strings.CutPrefix(l, PQMark); ok {
+			kem = strings.TrimSpace(v)
+			continue
+		}
+		if k, v, ok := strings.Cut(l, "="); ok && kem != "" && strings.EqualFold(strings.TrimSpace(k), "PresharedKey") && strings.TrimSpace(v) != "" {
+			return kem
+		}
+		kem = "" // the mark counts for the next line only
+	}
+	return ""
+}
+
 // Normalize cleans text pasted from phones, notes apps, mail or chat
 // programs: \r\n, \r and the Unicode line/paragraph separators (iOS Notes
 // copies lines with U+2028) become \n; non-breaking and other Unicode spaces

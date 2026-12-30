@@ -79,8 +79,9 @@ type Field struct {
 
 // internalKeys are account values the assistant keeps besides the
 // credentials: the account-wide WireGuard key and its address for providers
-// that register one key per account (Mullvad, IVPN, AzireVPN).
-var internalKeys = []string{"_wgkey", "_addr", "_dns"}
+// that register one key per account (Mullvad, IVPN, AzireVPN), plus the
+// post-quantum pre-shared key and the session token (IVPN).
+var internalKeys = []string{"_wgkey", "_addr", "_dns", "_psk", "_session"}
 
 // Provider is one VPN provider with an API.
 type Provider interface {
@@ -102,6 +103,17 @@ type Provider interface {
 	// RefreshEvery is the default renewal period (0 = keys do not expire).
 	RefreshEvery() time.Duration
 }
+
+// rotator is a provider that can replace its account-wide WireGuard key.
+// Rotate returns the changed account; the key in use stays valid until the
+// uplinks have moved.
+type rotator interface {
+	Rotate(ctx context.Context, a Account) (Account, error)
+}
+
+// ErrSession: the provider no longer knows the login (device removed), or it
+// is from an MPVPN version that did not keep the session.
+var ErrSession = errors.New("the login has to be renewed: store the account again (the provider counts a new device; remove the old one in your account)")
 
 // All providers with an API, by ID.
 var All = map[string]Provider{}

@@ -89,7 +89,12 @@ func (m *Manager) Account(id string) (Account, bool) {
 
 // SetAccount checks the credentials with the provider and stores them
 // (encrypted in the admin database).
+//
+// If the same login gets a new account-wide key (IVPN logins from before the
+// post-quantum exchange), the provider's uplinks move to it.
 func (m *Manager) SetAccount(ctx context.Context, id string, a Account) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	p := All[id]
 	if p == nil {
 		return fmt.Errorf("unknown provider %q", id)
@@ -113,6 +118,7 @@ func (m *Manager) SetAccount(ctx context.Context, id string, a Account) error {
 			same = false
 		}
 	}
+	oldKey, _ := m.db.GetSecret(secretKey(id, "_wgkey"))
 	for _, k := range internalKeys {
 		if v, _ := m.db.GetSecret(secretKey(id, k)); v != "" && a[k] == "" && same {
 			a[k] = v
@@ -127,18 +133,122 @@ func (m *Manager) SetAccount(ctx context.Context, id string, a Account) error {
 			return err
 		}
 	}
+	if err := m.saveInternal(id, got); err != nil {
+		return err
+	}
+	_ = m.db.LogAudit("update", "provider", id, "account stored")
+	if same && oldKey != "" && got["_wgkey"] != oldKey {
+		m.renewAllLocked(ctx, id, oldKey)
+	}
+	return nil
+}
+
+func (m *Manager) saveInternal(id string, a Account) error {
 	for _, k := range internalKeys {
-		if err := m.db.SetSecret(secretKey(id, k), got[k]); err != nil {
+		if err := m.db.SetSecret(secretKey(id, k), a[k]); err != nil {
 			return err
 		}
 	}
-	_ = m.db.LogAudit("update", "provider", id, "account stored")
 	return nil
+}
+
+// rotateLocked replaces the account-wide key and stores it.
+func (m *Manager) rotateLocked(ctx context.Context, p Provider, r rotator) error {
+	a, ok := m.Account(p.ID())
+	if !ok {
+		return fmt.Errorf("%s: no login stored", p.Name())
+	}
+	// The uplinks need the server list right after the change: without it
+	// they would stay on a key the provider is about to drop.
+	if _, err := p.Locations(ctx); err != nil {
+		return err
+	}
+	got, err := r.Rotate(ctx, a)
+	if errors.Is(err, ErrSession) {
+		// storing the login again then opens a new session
+		_ = m.db.SetSecret(secretKey(p.ID(), "_session"), "")
+	}
+	if err != nil {
+		return err
+	}
+	if err := m.saveInternal(p.ID(), got); err != nil {
+		return err
+	}
+	_ = m.db.LogAudit("update", "provider", p.ID(), "account key replaced")
+	return nil
+}
+
+// renewAllLocked writes the profiles of all managed uplinks of a provider
+// again, after its account-wide key changed from oldKey. Uplinks that still
+// have the old key then (no longer managed, or their server is not offered
+// any more) get the new one in place: the provider drops the old key.
+func (m *Manager) renewAllLocked(ctx context.Context, id, oldKey string) (changed bool) {
+	ms := m.listLocked()
+	for i := range ms {
+		x := &ms[i]
+		if x.Provider != id {
+			continue
+		}
+		x.LastAttempt = time.Now().UTC()
+		c, err := m.renew(ctx, x)
+		if err != nil {
+			x.LastError = err.Error()
+			slog.Warn("provider: renewal failed", "uplink", x.Uplink, "provider", id, "error", err)
+			continue
+		}
+		x.LastError, x.LastRefresh = "", time.Now().UTC()
+		changed = changed || c
+	}
+	_ = m.saveLocked(ms)
+	if a, ok := m.Account(id); ok && oldKey != "" {
+		ups, _ := m.db.ListUplinks()
+		for i := range ups {
+			u := &ups[i]
+			if PrivateKeyOf(u.Conf) != oldKey {
+				continue
+			}
+			u.Conf, u.LocalIP = swapAccountKey(u.Conf, a), a["_addr"]
+			if err := m.db.UpdateUplink(u); err != nil {
+				slog.Warn("provider: key change failed", "uplink", u.Name, "provider", id, "error", err)
+				continue
+			}
+			changed = true
+		}
+	}
+	slog.Info("provider: uplinks moved to the new account key", "provider", id)
+	if changed && m.onChange != nil {
+		go m.onChange()
+	}
+	return changed
+}
+
+// swapAccountKey puts the account's key, address and PSK into a profile and
+// leaves everything else as it is.
+func swapAccountKey(conf string, a Account) string {
+	var out []string
+	for _, l := range strings.Split(conf, "\n") {
+		k, _, _ := strings.Cut(l, "=")
+		switch k = strings.ToLower(strings.TrimSpace(k)); {
+		case k == "privatekey":
+			l = "PrivateKey = " + a["_wgkey"]
+		case k == "address":
+			l = "Address = " + a["_addr"] + "/32"
+		case k == "presharedkey" || strings.HasPrefix(strings.TrimSpace(l), wgquick.PQMark):
+			continue
+		case k == "publickey" && a["_psk"] != "":
+			out = append(out, l, wgquick.PQMark+ivpnKEM)
+			l = "PresharedKey = " + a["_psk"]
+		}
+		out = append(out, l)
+	}
+	return strings.Join(out, "\n")
 }
 
 // ClearAccount forgets the credentials (the uplinks stay, but are no longer
 // renewed).
 func (m *Manager) ClearAccount(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if p := All[id]; p != nil {
 		for _, f := range p.Fields() {
 			_ = m.db.SetSecret(secretKey(id, f.Key), "")
@@ -395,13 +505,17 @@ func (m *Manager) Forget(uplink string) {
 
 // Refresh renews one managed uplink now: log in again, register the key
 // again and store the profile when it changed. It reports whether it did.
+// Where the provider has one replaceable key for the account (IVPN), the key
+// is replaced and all its uplinks move to it.
 func (m *Manager) Refresh(ctx context.Context, uplink string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.refreshLocked(ctx, uplink)
+	return m.refreshLocked(ctx, uplink, true)
 }
 
-func (m *Manager) refreshLocked(ctx context.Context, uplink string) (bool, error) {
+// refreshLocked: rotate=false leaves the account-wide key alone (one uplink
+// is down – no reason to restart the others).
+func (m *Manager) refreshLocked(ctx context.Context, uplink string, rotate bool) (bool, error) {
 	ms := m.listLocked()
 	idx := -1
 	for i := range ms {
@@ -414,6 +528,16 @@ func (m *Manager) refreshLocked(ctx context.Context, uplink string) (bool, error
 	}
 	x := &ms[idx]
 	x.LastAttempt = time.Now().UTC()
+	if r, ok := All[x.Provider].(rotator); ok && rotate {
+		oldKey, _ := m.db.GetSecret(secretKey(x.Provider, "_wgkey"))
+		if err := m.rotateLocked(ctx, All[x.Provider], r); err != nil {
+			x.LastError = err.Error()
+			slog.Warn("provider: key change failed", "uplink", uplink, "provider", x.Provider, "error", err)
+			_ = m.saveLocked(ms)
+			return false, err
+		}
+		return m.renewAllLocked(ctx, x.Provider, oldKey), nil
+	}
 	changed, err := m.renew(ctx, x)
 	if err != nil {
 		x.LastError = err.Error()
@@ -520,8 +644,9 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 func (m *Manager) tick(ctx context.Context) {
+	rotated := map[string]bool{} // providers whose uplinks were all just renewed
 	for _, x := range m.List() {
-		if x.RefreshHours <= 0 {
+		if x.RefreshHours <= 0 || rotated[x.Provider] {
 			continue
 		}
 		due := time.Since(x.LastRefresh) >= time.Duration(x.RefreshHours)*time.Hour
@@ -535,7 +660,12 @@ func (m *Manager) tick(ctx context.Context) {
 		m.mu.Unlock()
 		if due || stuck {
 			rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			_, _ = m.Refresh(rctx, x.Uplink)
+			m.mu.Lock()
+			_, _ = m.refreshLocked(rctx, x.Uplink, due)
+			if _, ok := All[x.Provider].(rotator); ok && due {
+				rotated[x.Provider] = true // done, or failed for all alike
+			}
+			m.mu.Unlock()
 			cancel()
 		}
 	}

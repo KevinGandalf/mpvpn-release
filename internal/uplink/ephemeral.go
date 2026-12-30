@@ -489,7 +489,9 @@ func (u *WGUplink) Status() map[string]any {
 	} else {
 		st["handshake_age_s"] = int(time.Since(hs).Seconds())
 	}
-	if u.psk && (u.pq == nil || !u.pq.ready.Load()) {
+	if u.pq == nil && u.pskKEM != "" {
+		st["pq"], st["group"] = true, u.pskKEM
+	} else if u.psk && (u.pq == nil || !u.pq.ready.Load()) {
 		// a static PSK from the conf: post-quantum if the provider made it
 		// with a PQ KEM – MPVPN cannot check that (own badge, not "PQ")
 		st["psk"] = true

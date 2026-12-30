@@ -45,7 +45,7 @@ license server. Releases (binaries and boot images) are on the
 | SOCKS5 uplinks | connections through a SOCKS5 proxy, reached through another uplink's gVisor stack (Mullvad's per-relay proxies: exit elsewhere without a second key) or over the WAN; TCP CONNECT, UDP ASSOCIATE with fallback – [docs/mullvad-spezifisch.md](docs/mullvad-spezifisch.md) |
 | Mullvad extras | multihop via multihop_port, SOCKS5 exits of all relays, own servers first, PQ automatically |
 | Menu Verbindung | add uplinks per type (WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5, Tailscale/Headscale): optional file import with preview, or by hand; they then show under Uplinks |
-| Post-quantum WireGuard | Mullvad ephemeral peer (ML-KEM-1024), detected automatically (`pq_auto`) |
+| Post-quantum WireGuard | Mullvad ephemeral peer (ML-KEM-1024), detected automatically (`pq_auto`); IVPN uplinks of the provider assistant: PSK via ML-KEM-1024 with every account key |
 | Obfuscation | TLS or WebSocket, length-prefixed WG datagrams, optional shared token, mode `auto` (also in the RAM-disk image) |
 | Supply chain | reproducible builds, govulncheck, pinned actions and modules, CycloneDX SBOM, offline root signing key – [docs/supply-chain.md](docs/supply-chain.md) |
 | Mac client | `mpvpn-obfs`: WireGuard app on a Mac/laptop → HTTPS to your obfuscation relay – [docs/obfuscation-mac.md](docs/obfuscation-mac.md) |

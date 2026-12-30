@@ -27,7 +27,7 @@ Die Anfragen an den Anbieter laufen durch die vorhandenen Tunnel; gibt es noch k
 | Surfshark | WireGuard-Privatschlüssel und/oder Dienst-Zugangsdaten | WireGuard, OpenVPN UDP/TCP, IPsec/IKEv2 | halb (Kontodaten aus „Manuelle Einrichtung“, Rest per API) |
 | Proton VPN, Windscribe, ExpressVPN, PureVPN | – | was die Dateien enthalten | Import (geführte Anleitung, Dateien ablegen) |
 
-Bei Mullvad, IVPN und AzireVPN meldet MPVPN **einen** WireGuard-Schlüssel für das Konto an (ein Gerät beim Anbieter) und nutzt ihn für alle Uplinks dieses Anbieters – so wie die App des Anbieters. Der Schlüssel liegt verschlüsselt in der Admin-Datenbank (`provider_<id>__wgkey`, Adresse `provider_<id>__addr`). Erneutes Speichern desselben Zugangs meldet kein weiteres Gerät an; ein anderer Zugang bekommt einen eigenen Schlüssel. „Zugang entfernen“ vergisst den Schlüssel (das Gerät beim Anbieter bleibt, im Konto entfernen).
+Bei Mullvad, IVPN und AzireVPN meldet MPVPN **einen** WireGuard-Schlüssel für das Konto an (ein Gerät beim Anbieter) und nutzt ihn für alle Uplinks dieses Anbieters – so wie die App des Anbieters. Der Schlüssel liegt verschlüsselt in der Admin-Datenbank (`provider_<id>__wgkey`, Adresse `provider_<id>__addr`, bei IVPN auch `__psk` und `__session`). Erneutes Speichern desselben Zugangs meldet kein weiteres Gerät an (Ausnahme: IVPN-Zugänge ohne Sitzung, siehe dort); ein anderer Zugang bekommt einen eigenen Schlüssel. „Zugang entfernen“ vergisst den Schlüssel (das Gerät beim Anbieter bleibt, im Konto entfernen).
 
 ## NordVPN
 
@@ -59,7 +59,10 @@ Bei Mullvad, IVPN und AzireVPN meldet MPVPN **einen** WireGuard-Schlüssel für 
 
 ## IVPN
 
-- **Zugang:** Konto-ID `i-XXXX-XXXX-XXXX` (oder alt `ivpnXXXXXXXX`). Wie der IVPN-Dienst der [Desktop-App](https://github.com/ivpn/desktop-app) bei der Anmeldung (nachgebaut, die App ist GPL): `POST api.ivpn.net/v4/session/new` mit Konto-ID und öffentlichem WireGuard-Schlüssel → Tunnel-Adresse.
+- **Zugang:** Konto-ID `i-XXXX-XXXX-XXXX` (oder alt `ivpnXXXXXXXX`). Wie der IVPN-Dienst der [Desktop-App](https://github.com/ivpn/desktop-app) bei der Anmeldung (nachgebaut, die App ist GPL): `POST api.ivpn.net/v5/session/new` mit Konto-ID und öffentlichem WireGuard-Schlüssel → Tunnel-Adresse und Sitzungs-Token.
+- **Post-Quantum:** Mit dem WireGuard-Schlüssel geht ein ML-KEM-1024-Schlüssel mit (Go-Standardbibliothek, keine neue Abhängigkeit). IVPN antwortet mit einem Chiffrat; SHA-256 des entkapselten Geheimnisses ist der PresharedKey für alle IVPN-Server. Im Profil steht darüber `# PQ-KEM: ML-KEM-1024`, der Uplink zeigt dann das Badge „PQ“. Bietet IVPN den Austausch nicht an, verbindet der Uplink klassisch (Warnung im Protokoll, kein Badge). Die IVPN-Apps nutzen zusätzlich ein zweites Verfahren (Classic McEliece bzw. HQC), MPVPN nicht.
+- **Schlüsselwechsel:** neue Uplinks alle 168 Stunden (einstellbar, 0 = nie) oder mit „Jetzt erneuern“, über `POST /v5/session/wg/set` ohne neues Gerät. Der Schlüssel gilt für das ganze Konto: Alle IVPN-Uplinks wechseln gemeinsam und verbinden sich kurz neu, auch solche mit 0 Stunden und nicht mehr verwaltete. Schlägt der Wechsel fehl, bleibt der bisherige Schlüssel. Ist nur ein Uplink ausgefallen, wird der Schlüssel nicht getauscht.
+- **Zugänge aus älteren Versionen** haben kein Sitzungs-Token und keinen PSK. Sie laufen weiter; einmal neu speichern meldet ein neues Gerät mit PSK an und stellt alle IVPN-Uplinks um. Das alte Gerät danach im IVPN-Konto entfernen.
 - Klare Meldungen für: unbekannte Konto-ID, zu viele angemeldete Geräte (im IVPN-Konto eins abmelden), Zwei-Faktor-Anmeldung (geht nicht über den Assistenten – WireGuard-Datei aus dem Konto importieren), Captcha (einmal in App/Web anmelden).
 - Server aus `api.ivpn.net/v5/servers.json` (mit Schlüsseln und Auslastung, sortiert). Profil: DNS `172.16.0.1`, Port 2049.
 

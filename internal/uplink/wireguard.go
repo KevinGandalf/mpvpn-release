@@ -26,6 +26,7 @@ type WGUplink struct {
 	heal    healState
 	pq      *ephemeralState // nil: classic WireGuard
 	psk     bool            // the conf carries a pre-shared key of its own
+	pskKEM  string          // post-quantum KEM MPVPN agreed that key with (IVPN), "" = unknown origin
 }
 
 // hasPSK: the normalized UAPI conf sets a pre-shared key that is not zero
@@ -101,6 +102,9 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	}
 
 	u := &WGUplink{dev: dev, bind: bind, amnezia: amnezia, psk: hasPSK(norm)}
+	if u.psk {
+		u.pskKEM = wgquick.PQKEM(uapiConf)
+	}
 	if amnezia {
 		slog.Info("uplink: AmneziaWG (amneziawg-go)", "uplink", name)
 	}
@@ -122,7 +126,9 @@ func NewWGUplink(name, uapiConf string, localIP netip.Addr, mtu, weight int, req
 	if s, ok := pskservice.FromConf(uapiConf); ok && u.psk {
 		own = &s
 	}
-	if requirePQ {
+	if requirePQ && own == nil && u.pskKEM != "" {
+		// already post-quantum: no handshake succeeds without the PSK
+	} else if requirePQ {
 		u.startPQ(own)
 	} else if own != nil && AutoPQ.Load() {
 		u.startPQOwn(own)
