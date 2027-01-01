@@ -133,7 +133,7 @@ var ignored = map[string]bool{
 	"connect-retry": true, "connect-retry-max": true, "server-poll-timeout": true,
 	"hand-window": true, "tls-timeout": true, "float": true, "pull-filter": true, "ifconfig-nowarn": true,
 	"tun-ipv6": true, "allow-compression": true, "key-method": true, "ns-cert-type": true,
-	"remote-cert-ku": true, "remote-cert-eku": true, "tls-cipher": true, "tls-ciphersuites": true, "user": true, "group": true,
+	"remote-cert-ku": true, "tls-cipher": true, "tls-ciphersuites": true, "user": true, "group": true,
 	"auth-retry": true, "push-peer-info": true, "machine-readable-output": true, "disable-dco": true,
 	"block-ipv6": true, "status": true, "log": true, "log-append": true, "management": true,
 	"windows-driver": true, "lport": true, "bind": true, "ignore-unknown-option": true, "route-nopull": true,
@@ -250,6 +250,10 @@ func Parse(text string) (*Config, error) {
 			}
 		case "remote-cert-tls":
 			c.RemoteCertTLS = strings.ToLower(arg(0))
+		case "remote-cert-eku": // the long form of remote-cert-tls
+			if u := strings.ToLower(strings.Join(args, " ")); strings.Contains(u, "server auth") || strings.Contains(u, "1.3.6.1.5.5.7.3.1") {
+				c.RemoteCertTLS = "server"
+			}
 		case "verify-x509-name":
 			c.VerifyX509Name = arg(0)
 			c.VerifyX509Type = strings.ToLower(arg(1))

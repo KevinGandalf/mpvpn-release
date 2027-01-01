@@ -264,10 +264,22 @@ func dataDir() (string, error) {
 	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
 	sa.Length = uint32(unsafe.Sizeof(*sa))
 	err = windows.CreateDirectory(p, sa)
+	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) && !ownedByAdmins(dir) {
+		// Everybody may create folders in ProgramData. Somebody without
+		// administrator rights made this one, maybe with files inside that
+		// stay readable to them (the key in "running"). Start with a clean one.
+		if err := os.Rename(dir, fmt.Sprintf("%s (fremd %s)", dir, time.Now().Format("2006-01-02 150405"))); err != nil {
+			return "", fmt.Errorf("%s gehört keinem Administrator. Bitte den Ordner löschen: %w", dir, err)
+		}
+		err = windows.CreateDirectory(p, sa) // must be ours now
+		if err != nil {
+			return "", err
+		}
+	}
 	if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		return "", err
 	}
-	// It existed: somebody else may have made it, so set the rights again.
+	// It existed: set the rights again.
 	if fi, err := os.Lstat(dir); err != nil {
 		return "", err
 	} else if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
@@ -284,6 +296,17 @@ func dataDir() (string, error) {
 	return dir, windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
 		owner, nil, acl, nil)
+}
+
+// ownedByAdmins: dataDir makes the administrators the owner. A folder without
+// administrator rights cannot get them as its owner.
+func ownedByAdmins(path string) bool {
+	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	owner, _, err := sd.Owner()
+	return err == nil && (owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) || owner.IsWellKnown(windows.WinLocalSystemSid))
 }
 
 // openBrowser asks the desktop to open url, so that the browser runs with the
