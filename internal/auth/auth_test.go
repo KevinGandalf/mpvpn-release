@@ -2,7 +2,10 @@ package auth
 
 import (
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/KevinGandalf/mpvpn-Full/internal/store"
 )
@@ -111,5 +114,38 @@ func TestChangePassword(t *testing.T) {
 	}
 	if _, err := m.Login("newsecret456"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Many requests at once get no more guesses than one after the other.
+func TestParallelGuessesAreLimited(t *testing.T) {
+	m := newMgr(t)
+	var wg sync.WaitGroup
+	var wrong atomic.Int32
+	for i := 0; i < 60; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := m.CheckPassword("192.0.2.9", "wrong-password"); err != nil && err.Error() == "invalid password" {
+				wrong.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := wrong.Load(); n > maxLoginAttempts {
+		t.Fatalf("%d passwords were checked, want at most %d", n, maxLoginAttempts)
+	}
+}
+
+func TestIdleSessionEnds(t *testing.T) {
+	m := newMgr(t)
+	tok, err := m.Login("secret123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := m.sessions.Load(tok)
+	v.(*Session).lastSeen.Add(-int64(sessionIdle/time.Second) - 1)
+	if m.ValidateSession(tok) || m.ValidateSession(tok) {
+		t.Fatal("an unused session stayed valid")
 	}
 }

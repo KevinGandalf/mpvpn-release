@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,6 +83,9 @@ func (s *AdminServer) handleBackup(w http.ResponseWriter, r *http.Request) {
 	data, err := s.makeBackup(backup.Lock{Passphrase: req.Passphrase, Recipients: req.Recipients}, strings.TrimSpace(req.Comment))
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !s.confirmPassword(w, r) {
 		return
 	}
 	lock := "keys"
@@ -169,7 +173,10 @@ func (s *AdminServer) handleBackupRestore(w http.ResponseWriter, r *http.Request
 		jsonOK(w, map[string]any{"manifest": c.Manifest})
 		return
 	}
-	if err := s.store.ImportSnapshot(snap); err != nil {
+	if !s.confirmPassword(w, r) {
+		return
+	}
+	if err := s.importSnapshot(snap); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -202,6 +209,19 @@ func (s *AdminServer) handleBackupAuto(w http.ResponseWriter, r *http.Request) {
 		if err := a.Normalise(); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		// A new key can open every later backup: same rule as a download.
+		var cur backup.Auto
+		if v, _ := s.store.GetSetting(settingBackupAuto); v != "" {
+			_ = json.Unmarshal([]byte(v), &cur)
+		}
+		for _, rcpt := range a.Recipients {
+			if !slices.Contains(cur.Recipients, rcpt) {
+				if !s.confirmPassword(w, r) {
+					return
+				}
+				break
+			}
 		}
 		b, _ := json.Marshal(a)
 		if err := s.store.SetSetting(settingBackupAuto, string(b)); err != nil {

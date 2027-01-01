@@ -460,7 +460,8 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-install` | dieses Programm als Dienst einrichten (Pakete, OpenRC/systemd, IPv6 aus) – wie `deploy/install.sh`, braucht root; wiederholbar |
 | `-setup`, `-reconfigure`, `-setup-addr` | Einrichtungsassistent (erneut) starten |
 | `-encrypt-config DATEI` | Klartext-YAML in den Vault `-config` verschlüsseln |
-| `-vault-password` | Vault-Passwort (sonst `MPVPN_VAULT_PASSWORD` bzw. `vault.env`) |
+| `-vault-password` | Vault-Passwort (sonst `MPVPN_VAULT_PASSWORD` bzw. `vault.env`); in der Prozessliste sichtbar, besser die Datei |
+| `-vault-password-file` | Vault-Passwort aus dieser Datei lesen |
 | `-vault-export DATEI`, `-vault-import DATEI` | verschlüsselten Tresor exportieren/importieren |
 | `-verify-update DATEI -verify-sig SIG` | Signatur einer Datei prüfen |
 | `-get` | alle Einstellungen des Webinterfaces ausgeben (`KEY=VALUE`) |

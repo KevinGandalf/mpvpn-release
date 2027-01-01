@@ -68,6 +68,7 @@ jobs:
         run: |
           go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
           go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -tags obfs ./...
+          if [ -d ramdisk ]; then (cd ramdisk && go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...); fi
       - name: reproducible build (two clean builds in different directories)
         run: |
           make build VERSION=repro-check

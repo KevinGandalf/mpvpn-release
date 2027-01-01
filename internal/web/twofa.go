@@ -10,7 +10,8 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
-func (s *AdminServer) completeLogin(w http.ResponseWriter) {
+func (s *AdminServer) completeLogin(w http.ResponseWriter, r *http.Request) {
+	s.auth.Clear(clientIP(r))
 	token, err := s.auth.NewSession()
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
@@ -27,12 +28,18 @@ func (s *AdminServer) handle2FA(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	if err := s.twofa.VerifyPendingTOTP(req.Pending, req.Code); err != nil {
-		s.auth.Fail(clientIP(r))
+	done, err := s.auth.Try(clientIP(r))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusTooManyRequests)
+		return
+	}
+	err = s.twofa.VerifyPendingTOTP(req.Pending, req.Code)
+	done(err == nil)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
-	s.completeLogin(w)
+	s.completeLogin(w, r)
 }
 
 // POST /api/auth/webauthn/login/begin {pending}
@@ -58,12 +65,18 @@ func (s *AdminServer) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.R
 		jsonError(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	if err := s.twofa.FinishWebAuthnLogin(r, pending); err != nil {
-		s.auth.Fail(clientIP(r))
+	done, err := s.auth.Try(clientIP(r))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusTooManyRequests)
+		return
+	}
+	err = s.twofa.FinishWebAuthnLogin(r, pending)
+	done(err == nil)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
-	s.completeLogin(w)
+	s.completeLogin(w, r)
 }
 
 // --- enrollment (session required) ---
@@ -92,6 +105,9 @@ func (s *AdminServer) handleTwoFAStatus(w http.ResponseWriter, r *http.Request) 
 func (s *AdminServer) handleTOTPBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonError(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.confirmPassword(w, r) {
 		return
 	}
 	enr, err := s.twofa.BeginTOTP("admin@" + hostOnly(r.Host))
@@ -150,6 +166,9 @@ func (s *AdminServer) handleTOTPDisable(w http.ResponseWriter, r *http.Request) 
 func (s *AdminServer) handleWebAuthnRegBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonError(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.confirmPassword(w, r) {
 		return
 	}
 	options, nonce, err := s.twofa.BeginWebAuthnRegister(r)

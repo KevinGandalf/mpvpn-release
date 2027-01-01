@@ -70,7 +70,8 @@ func main() {
 	verifySig := flag.String("verify-sig", "", "path of the Ed25519 signature (base64)")
 	vaultExport := flag.String("vault-export", "", "write encrypted config vault to this path (e.g. /dev/shm/mpvpn.vault)")
 	vaultImport := flag.String("vault-import", "", "import encrypted config vault from this path")
-	vaultPass := flag.String("vault-password", "", "vault password (or env MPVPN_VAULT_PASSWORD)")
+	vaultPass := flag.String("vault-password", "", "vault password (or env MPVPN_VAULT_PASSWORD); visible in the process list")
+	vaultPassFile := flag.String("vault-password-file", "", "file with the vault password")
 	doSetup := flag.Bool("setup", false, "force first-time setup wizard (default: auto if no config yet)")
 	setupAddr := flag.String("setup-addr", "", "setup listen address (default: current IPv4:9090)")
 	reconfigure := flag.Bool("reconfigure", false, "allow setup even if already completed")
@@ -268,6 +269,14 @@ func main() {
 	}
 
 	pass := *vaultPass
+	if *vaultPassFile != "" {
+		b, err := os.ReadFile(*vaultPassFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mpvpn-pro: -vault-password-file:", err)
+			os.Exit(1)
+		}
+		pass = strings.TrimRight(string(b), "\r\n")
+	}
 	if pass == "" {
 		pass = config.PasswordFromEnv(*cfgPath)
 	}
@@ -300,6 +309,13 @@ func main() {
 			os.Exit(1)
 		}
 		os.Exit(0)
+	}
+
+	// Programs started later (tailscaled, package manager, scripts) inherit
+	// the environment: they must not see the vault password.
+	_ = os.Unsetenv("MPVPN_VAULT_PASSWORD")
+	if *vaultPass != "" {
+		slog.Warn("-vault-password is visible in the process list – use vault.env, MPVPN_VAULT_PASSWORD or -vault-password-file")
 	}
 
 	cfg, err := config.LoadWithPassword(*cfgPath, pass)

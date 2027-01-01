@@ -405,7 +405,7 @@ Dann **Backup herunterladen** oder **Auf dem Gateway speichern**.
 
 **Automatische Backups** (täglich oder wöchentlich, die letzten *n* werden aufbewahrt) funktionieren nur mit öffentlichen Schlüsseln – aus demselben Grund.
 
-**Wiederherstellen:** Backup-Datei wählen (bei Schlüssel-Backups dazu den privaten Schlüssel), **Backup prüfen**. MPVPN zeigt, was enthalten ist, und ändert erst etwas, wenn du **Jetzt wiederherstellen** bestätigst. Das ersetzt Uplinks, Regeln, Listen, feste DHCP-Zuweisungen und Einstellungen; das Admin-Passwort bleibt.
+**Wiederherstellen:** Backup-Datei wählen (bei Schlüssel-Backups dazu den privaten Schlüssel), **Backup prüfen**. MPVPN zeigt, was enthalten ist, und ändert erst etwas, wenn du **Jetzt wiederherstellen** bestätigst. Das ersetzt Uplinks, Regeln, Listen, feste DHCP-Zuweisungen und Einstellungen; Admin-Passwort und Zwei-Faktor-Anmeldung bleiben die der Box. Erstellen und Wiederherstellen fragen zur Sicherheit noch einmal nach dem Admin-Passwort.
 
 ## 9. Einstellungen
 

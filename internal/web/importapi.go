@@ -413,6 +413,14 @@ func (s *AdminServer) handleUplinkImport(w http.ResponseWriter, r *http.Request)
 	}
 
 	if req.Commit {
+		for _, row := range rows {
+			if row != nil && runsProgram(row.Conf, "") {
+				if !s.confirmPassword(w, r) {
+					return
+				}
+				break
+			}
+		}
 		created := 0
 		for i, row := range rows {
 			if row == nil {

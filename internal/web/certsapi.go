@@ -98,6 +98,9 @@ func (s *AdminServer) handleCerts(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		if req.Hook != "" && !slices.ContainsFunc(s.certs.List(), func(i certs.Status) bool { return i.ID == req.ID && i.Hook == req.Hook }) && !s.confirmPassword(w, r) {
+			return // a script that runs as root
+		}
 		action := "update"
 		if req.ID == "" {
 			action = "create"

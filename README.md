@@ -38,7 +38,7 @@ license server. Releases (binaries and boot images) are on the
 | Encrypted config | Entire YAML as `MPVN1` vault (Argon2id + XChaCha20-Poly1305) at `/etc/mpvpn/config.vault` |
 | HTTPS Admin Web-UI | `:8443`, bcrypt + sessions + lockout, optional 2FA (TOTP, security keys) |
 | SQLite at rest | AES-256-GCM master key (`/etc/mpvpn/master.key`) for uplink `conf` |
-| Encrypted vault export | `/api/vault/export` or `mpvpn-pro -vault-export /dev/shm/mpvpn.vault` |
+| Encrypted vault export | `/api/vault/export` (admin password in `X-Admin-Password`, base64) or `mpvpn-pro -vault-export /dev/shm/mpvpn.vault` |
 | OpenVPN uplinks | own Go implementation: UDP/TCP, tls-crypt(-v2), CBC/GCM, proxy, hybrid post-quantum TLS (X25519MLKEM768) |
 | IPsec/IKEv2 uplinks | userspace via go-ipsec (no strongSwan, no kernel XFRM): EAP-MSCHAPv2 or PSK, hybrid post-quantum IKE SA (X25519 + ML-KEM, RFC 9370; `PQ = auto|require|off`), ESP in UDP into the uplink's own gVisor stack; router logins of providers like AdGuard VPN; web form with connection test, `-ipsec-add` – [docs/ipsec-ikev2.md](docs/ipsec-ikev2.md) |
 | AmneziaWG uplinks | WireGuard disguised against DPI (junk packets, padding, own headers, imitation packets, AWG 3 header protection) via amneziawg-go in the uplink's own gVisor stack; AWG 1.0/2.0/3 files as the Amnezia app exports them – [docs/amneziawg.md](docs/amneziawg.md) |

@@ -28,10 +28,12 @@ function load(file, url, routes, lang = 'de') {
       w.fetch = async (u, o = {}) => {
         const p = String(u).replace(/^https?:\/\/[^/]+/, '').split('?')[0];
         const m = (o.method || 'GET').toUpperCase();
-        sent.push({ m, p, body: o.body ? JSON.parse(o.body) : undefined });
+        const pw = o.headers && o.headers['X-Admin-Password'];
+        sent.push({ m, p, pw, body: o.body ? JSON.parse(o.body) : undefined });
         const h = routes[m + ' ' + p] || routes[p];
-        const [status, data] = h ? h(o.body ? JSON.parse(o.body) : undefined, String(u)) : [404, { error: 'not mocked: ' + m + ' ' + p }];
-        return { ok: status < 400, status, statusText: '', json: async () => data };
+        const [status, data, hdr] = h ? h(o.body ? JSON.parse(o.body) : undefined, String(u), pw) : [404, { error: 'not mocked: ' + m + ' ' + p }];
+        const res = { ok: status < 400, status, statusText: '', headers: { get: n => (hdr && hdr[n]) || null }, json: async () => data, clone: () => res };
+        return res;
       };
     },
   });
@@ -216,7 +218,7 @@ function load(file, url, routes, lang = 'de') {
       'GET /api/backup/auto': () => [200, { auto: { enabled: false, interval: 'daily', hour: 3, keep: 7, recipients: [] }, dir: '/etc/mpvpn/backups', files: [{ name: 'mpvpn-backup-20261104-030000.age', size: 4096, created: '2026-11-04T03:00:00Z' }] }],
       'POST /api/backup': (b) => b.passphrase && b.passphrase.length < 12 ? [400, { error: 'the passphrase needs at least 12 characters' }] : [200, { name: 'mpvpn-backup-20261104-170000.age', size: 3000 }],
       'POST /api/backup/keypair': () => [200, { identity: 'AGE-SECRET-KEY-PQ-1TEST', recipient: 'age1pq1testkey' }],
-      'POST /api/backup/restore': (b) => [200, b.confirm ? { status: 'restored', manifest: {} } : { manifest: { created: '2026-11-04T03:00:00Z', host: 'gw', version: 'x', lock: 'passphrase', counts: { uplinks: 3, rules: 1, lists: 4, settings: 9, dhcp_static: 2 } } }],
+      'POST /api/backup/restore': (b, u, pw) => b.confirm && pw !== 'cMOkc3N3b3J0' ? [403, { error: pw ? 'invalid password' : 'admin password required' }, { 'X-Need-Password': '1' }] : [200, b.confirm ? { status: 'restored', manifest: {} } : { manifest: { created: '2026-11-04T03:00:00Z', host: 'gw', version: 'x', lock: 'passphrase', counts: { uplinks: 3, rules: 1, lists: 4, settings: 9, dhcp_static: 2 } } }],
       'PUT /api/backup/auto': (b) => b.enabled && !b.recipients.length ? [400, { error: 'automatic backups need a public key' }] : [200, {}],
       'GET /api/network': () => [200, { you: '10.20.0.50', settings: { clients_discovery: 'yes', clients_scan: 'yes', clients_log: 'yes', clients_notify: 'yes', clients_notify_url: '' }, device_uplinks: { '10.10.0.23': 'mullvad-fra' }, uplinks: ['direct', 'ivpn-fra', 'mullvad-fra'], status: { options: { discovery: true, scan: true, log: true, notify: true }, known: 2, new: [{ mac: 'f0:d5:bf:00:00:03', ip: '192.168.1.40', hostname: 'DESKTOP-<i>PC01</i>', vendor: 'Intel Corporate', network: 'LAN', at: new Date().toISOString() }], last_scan: new Date(Date.now() - 120e3).toISOString(), scanning: false,
         networks: [{ name: 'LAN', iface: 'eth0', prefix: '192.168.1.0/24', self: '192.168.1.36', up: true, router: '192.168.1.1' }, { name: 'IoT', iface: 'eth0.10', vlan: 10, prefix: '10.10.0.0/24', self: '10.10.0.1', uplinks: ['mullvad-fra'], isolate: true, up: true }, { name: 'Office', iface: 'eth0.20', vlan: 20, prefix: '10.20.0.0/24', self: '10.20.0.1', admin: true, up: true }],
@@ -299,7 +301,13 @@ function load(file, url, routes, lang = 'de') {
       await w.bkCheck(); await tick();
       ok(/3 Uplinks/.test(d.getElementById('bk-sum').textContent) && d.querySelector('#bk-sum .btn-red'), 'backup: check shows the contents before restoring');
       ok(!sent.some(x => x.p === '/api/backup/restore' && x.body.confirm), 'backup: checking does not restore');
-      await w.bkRestore(d.querySelector('#bk-sum .btn-red')); await tick();
+      { const run = w.bkRestore(d.querySelector('#bk-sum .btn-red')); await tick(30);
+        const i = d.getElementById('aovl-pwi'), y = d.getElementById('aovl-yes');
+        ok(!d.getElementById('aovl').hidden && !d.getElementById('aovl-pw').hidden, 'backup: restore asks for the admin password');
+        i.value = 'falsch'; y.click(); await tick(30);
+        ok(/Falsches Passwort/.test(d.getElementById('aovl-pwe').textContent) && i.value === '', 'backup: wrong admin password is shown, asked again');
+        i.value = 'pässwort'; y.click(); await run; await tick();
+        ok(d.getElementById('aovl').hidden && d.getElementById('aovl-pw').hidden && i.value === '', 'backup: password field is gone afterwards'); }
       const rs = sent.filter(x => x.p === '/api/backup/restore').pop();
       ok(rs.body.confirm === true && rs.body.file === 'mpvpn-backup-20261104-030000.age' && /Wiederhergestellt/.test(d.getElementById('bk-dmsg').textContent), 'backup: restore of a stored backup');
       d.getElementById('ba-on').checked = true; d.getElementById('ba-rcpt').value = ''; await w.bkAutoSave(); await tick();

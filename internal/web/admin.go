@@ -382,7 +382,7 @@ func (s *AdminServer) Start(addr string) error {
 	publicPaths := []string{"/api/health", "/logo.png",
 		"/api/auth/2fa", "/api/auth/webauthn/login/begin", "/api/auth/webauthn/login/finish"}
 	publicPaths = append(publicPaths, leakPublicPaths...)
-	handler := securityHeaders(csrfProtect(s.auth.Middleware(mux, publicPaths)))
+	handler := s.hsts(securityHeaders(csrfProtect(s.auth.Middleware(mux, publicPaths))))
 
 	gatedHandler := limitBody(handler)
 
@@ -504,6 +504,7 @@ func (s *AdminServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
+	// Failures are only forgotten after a complete login (completeLogin).
 	// Second factor, if enrolled: no session cookie yet – the client completes
 	// the pending login with a TOTP code or a security key.
 	if s.twofa != nil && s.twofa.Enabled() {
@@ -511,13 +512,7 @@ func (s *AdminServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, map[string]any{"status": "2fa", "pending": pending, "methods": s.twofa.Methods()})
 		return
 	}
-	token, err := s.auth.NewSession()
-	if err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	auth.SetSessionCookie(w, token, s.useTLS)
-	jsonOK(w, map[string]string{"status": "ok"})
+	s.completeLogin(w, r)
 }
 
 // handleChangePassword: POST {"current": "...", "new": "..."} (logged in).
@@ -581,14 +576,16 @@ func (s *AdminServer) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client := clientIP(r)
-	if wait := s.auth.LockedFor(client); wait > 0 {
-		jsonError(w, "too many attempts, locked for "+wait.Round(time.Second).String(), http.StatusTooManyRequests)
+	done, err := s.auth.Try(client)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusTooManyRequests)
 		return
 	}
 	pin := strings.ToUpper(strings.TrimSpace(req.PIN))
 	want, _ := s.setupPIN.Load().(string)
-	if want == "" || subtle.ConstantTimeCompare([]byte(pin), []byte(want)) != 1 {
-		s.auth.Fail(client)
+	right := want != "" && subtle.ConstantTimeCompare([]byte(pin), []byte(want)) == 1
+	done(right)
+	if !right {
 		jsonError(w, "wrong setup PIN (see the MPVPN log or console)", http.StatusForbidden)
 		return
 	}
@@ -647,6 +644,9 @@ func (s *AdminServer) handleUplinks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if runsProgram(u.Conf, "") && !s.confirmPassword(w, r) {
+			return
+		}
 		id, err := s.store.CreateUplink(&u)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
@@ -680,6 +680,10 @@ func (s *AdminServer) handleUplinkByID(w http.ResponseWriter, r *http.Request) {
 		case "1":
 			u.Conf = maskConf(u.Conf)
 		case "reveal":
+			if !s.confirmPassword(w, r) {
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
 			_ = s.store.LogAudit("reveal", "uplink", strconv.FormatInt(id, 10), u.Name+": private key shown")
 		default:
 			u.Conf = "***"
@@ -728,6 +732,9 @@ func (s *AdminServer) handleUplinkByID(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := checkUplinkRow(&check); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if runsProgram(check.Conf, prevConf) && !s.confirmPassword(w, r) {
 			return
 		}
 		if err := s.store.UpdateUplink(u); err != nil {
@@ -921,6 +928,9 @@ func (s *AdminServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 			if config.SettingNeedsRestart(key) && s.running != nil && strings.TrimSpace(val) != config.SettingValue(s.running, key) {
 				restart = append(restart, key)
 			}
+		}
+		if !s.confirmSettings(w, r, req) {
+			return
 		}
 		hostChange := false
 		for key, val := range req {
@@ -1179,6 +1189,10 @@ func (s *AdminServer) handleVaultExport(w http.ResponseWriter, r *http.Request) 
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if !s.confirmPassword(w, r) {
+		return
+	}
+	_ = s.store.LogAudit("backup", "vault", "", "exported")
 	jsonOK(w, map[string]string{"vault": sealed})
 }
 
@@ -1205,10 +1219,14 @@ func (s *AdminServer) handleVaultImport(w http.ResponseWriter, r *http.Request) 
 		jsonError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.store.ImportSnapshot(snap); err != nil {
+	if !s.confirmPassword(w, r) {
+		return
+	}
+	if err := s.importSnapshot(snap); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	_ = s.store.LogAudit("restore", "vault", "", "imported")
 	s.notifyChange()
 	jsonOK(w, map[string]string{"status": "imported"})
 }
@@ -1240,7 +1258,22 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Cache-Control", "no-store") // keys, tokens, addresses
+		}
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// hsts only for a name with a Let's Encrypt certificate: with the self-signed
+// one a browser that knows HSTS could not open the page at all any more.
+func (s *AdminServer) hsts(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil && s.certs.For(certs.UseAdmin, r.TLS.ServerName) != nil {
+			w.Header().Set("Strict-Transport-Security", "max-age=2592000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

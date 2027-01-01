@@ -2,6 +2,7 @@ package setup
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/hex"
 	"io"
@@ -70,6 +71,12 @@ func Run(opt Options) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/logo.png", brand.LogoHandler())
 	limited := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer") // the PIN is in the address
+		h.Set("Cache-Control", "no-store")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // wizard form incl. uplink confs
 		}
@@ -77,13 +84,35 @@ func Run(opt Options) error {
 	})
 	srv := &http.Server{Handler: limited, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second}
 
+	tries := auth.NewLimiter()
+	pinOK := func(r *http.Request, got string) (bool, error) {
+		client, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			client = r.RemoteAddr
+		}
+		done, err := tries.Try(client)
+		if err != nil {
+			return false, err
+		}
+		ok := subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(got))), []byte(pin)) == 1
+		done(ok)
+		return ok, nil
+	}
+
 	gate := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			got := r.URL.Query().Get("pin")
 			if got == "" {
 				got = r.Header.Get("X-Setup-Pin")
 			}
-			if got != pin {
+			if got == "" {
+				http.Error(w, "setup pin required", http.StatusUnauthorized)
+				return
+			}
+			if ok, err := pinOK(r, got); err != nil {
+				http.Error(w, err.Error(), http.StatusTooManyRequests)
+				return
+			} else if !ok {
 				http.Error(w, "setup pin required", http.StatusUnauthorized)
 				return
 			}
@@ -97,7 +126,15 @@ func Run(opt Options) error {
 			got = r.Header.Get("X-Setup-Pin")
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if got != pin {
+		ok := false
+		if got != "" {
+			var err error
+			if ok, err = pinOK(r, got); err != nil {
+				http.Error(w, err.Error(), http.StatusTooManyRequests)
+				return
+			}
+		}
+		if !ok {
 			fmt.Fprint(w, pinPageHTML)
 			return
 		}

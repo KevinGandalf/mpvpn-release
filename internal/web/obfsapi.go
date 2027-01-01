@@ -108,6 +108,9 @@ func (s *AdminServer) handleObfuscation(w http.ResponseWriter, r *http.Request) 
 			jsonError(w, "the relay needs a token of at least 16 characters", http.StatusBadRequest)
 			return
 		}
+		if !s.confirmSettings(w, r, req) {
+			return
+		}
 		for _, k := range keys {
 			if v, ok := req[k]; ok {
 				if err := s.store.SetSetting(k, strings.TrimSpace(v)); err != nil {

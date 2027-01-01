@@ -62,7 +62,7 @@ const I18N={
  en:{title:'MPVPN Login',ph:'Admin password',btn:'Sign in',err:'Error',tf:'Second factor',tfCode:'6-digit code from your app',tfBtn:'Verify',tfKey:'Use a security key',tfOr:'or',tfNoKey:'This browser has no security-key support.'}
 };
 document.documentElement.lang=lang();
-function trLogin(m){m=String(m||'');if(lang()!=='de')return m;return m.replace(/^invalid password$/,'Falsches Passwort.').replace(/^too many attempts, locked for (.*)$/,'Zu viele Fehlversuche – gesperrt für $1.').replace(/^wrong setup PIN.*$/,'Falsche Setup-PIN (steht im MPVPN-Log bzw. in der Konsole).').replace(/^password must be at least 8 characters$/,'Das Passwort muss mindestens 8 Zeichen haben.')}
+function trLogin(m){m=String(m||'');if(lang()!=='de')return m;return m.replace(/^invalid password$/,'Falsches Passwort.').replace(/^too many attempts, locked for (.*)$/,'Zu viele Fehlversuche – gesperrt für $1.').replace(/^too many attempts at once.*$/,'Zu viele Versuche gleichzeitig. Bitte gleich noch einmal versuchen.').replace(/^wrong setup PIN.*$/,'Falsche Setup-PIN (steht im MPVPN-Log bzw. in der Konsole).').replace(/^password must be at least 8 characters$/,'Das Passwort muss mindestens 8 Zeichen haben.')}
 </script>
 <div id="bar"></div>
 <div class="login-box">
@@ -155,7 +155,7 @@ const I18N={
  en:{h:'MPVPN Setup',p:'Set an admin password (min. 8 characters)',pin:'Setup PIN (shown in the MPVPN log or console)',ph1:'New password',ph2:'Repeat password',btn:'Create account',mismatch:'Passwords do not match',err:'Error'}
 };
 document.documentElement.lang=lang();
-function trLogin(m){m=String(m||'');if(lang()!=='de')return m;return m.replace(/^invalid password$/,'Falsches Passwort.').replace(/^too many attempts, locked for (.*)$/,'Zu viele Fehlversuche – gesperrt für $1.').replace(/^wrong setup PIN.*$/,'Falsche Setup-PIN (steht im MPVPN-Log bzw. in der Konsole).').replace(/^password must be at least 8 characters$/,'Das Passwort muss mindestens 8 Zeichen haben.')}
+function trLogin(m){m=String(m||'');if(lang()!=='de')return m;return m.replace(/^invalid password$/,'Falsches Passwort.').replace(/^too many attempts, locked for (.*)$/,'Zu viele Fehlversuche – gesperrt für $1.').replace(/^too many attempts at once.*$/,'Zu viele Versuche gleichzeitig. Bitte gleich noch einmal versuchen.').replace(/^wrong setup PIN.*$/,'Falsche Setup-PIN (steht im MPVPN-Log bzw. in der Konsole).').replace(/^password must be at least 8 characters$/,'Das Passwort muss mindestens 8 Zeichen haben.')}
 </script>
 <div id="bar"></div>
 <div class="login-box">
@@ -214,7 +214,7 @@ const spaHTML = `<!DOCTYPE html>
 <button class="btn-sm" onclick="logout()" id="nav-logout"></button>
 <button class="pbtn" type="button" onclick="pOpen()" id="nav-panic" aria-haspopup="dialog">P</button>
 </nav>
-<div class="povl" id="aovl" hidden role="dialog" aria-modal="true" aria-labelledby="aovl-x"><div class="pbox"><p id="aovl-x"></p><div class="pbtns"><button type="button" class="btn-sm btn-ghost" id="aovl-no"></button><button type="button" class="btn" id="aovl-yes"></button></div></div></div>
+<div class="povl" id="aovl" hidden role="dialog" aria-modal="true" aria-labelledby="aovl-x"><div class="pbox"><p id="aovl-x"></p><div id="aovl-pw" hidden><input type="password" id="aovl-pwi" class="full" autocomplete="current-password"><p class="err" id="aovl-pwe"></p></div><div class="pbtns"><button type="button" class="btn-sm btn-ghost" id="aovl-no"></button><button type="button" class="btn" id="aovl-yes"></button></div></div></div>
 <div class="povl" id="povl" hidden role="dialog" aria-modal="true" aria-labelledby="povl-t"><div class="pbox"><h3 id="povl-t"></h3><p id="povl-x"></p><div id="povl-msg" role="status"></div><div class="pbtns"><button type="button" class="btn-sm btn-ghost" id="povl-no" onclick="pClose()"></button><button type="button" class="btn btn-red" id="povl-yes" onclick="pFire(this)"></button></div></div></div>
 <main id="app"></main>
 <a class="build-badge" id="build-badge" target="_blank" rel="noopener noreferrer" hidden></a>
@@ -281,8 +281,8 @@ Object.assign(I18N.de,{"pskT": "Fester Zusatzschlüssel (PresharedKey) aus der C
 Object.assign(I18N.en,{"pskT": "Static pre-shared key from the config. Post-quantum safe if the provider derived it with a post-quantum KEM (e.g. IVPN \"Quantum Resistance\") – MPVPN cannot check that; it stays the same until the next config."});
 Object.assign(I18N.de,{"pqReqWG": "Post-Quantum-Zusatzschlüssel (PSK) per ML-KEM-1024 über den Ephemeral-Peer-Dienst des Servers – derzeit bei Mullvad. Ohne erfolgreiche Aushandlung wird der Uplink nicht benutzt."});
 Object.assign(I18N.en,{"pqReqWG": "Post-quantum pre-shared key via ML-KEM-1024 from the server's ephemeral peer service – currently Mullvad. Without a successful negotiation the uplink is not used."});
-Object.assign(I18N.de,{"tfaPw": "Admin-Passwort (zum Entfernen eines zweiten Faktors)", "tfaPwNeed": "Bitte zuerst das Admin-Passwort eingeben – ohne geht kein zweiter Faktor weg."});
-Object.assign(I18N.en,{"tfaPw": "Admin password (to remove a second factor)", "tfaPwNeed": "Enter the admin password first – no second factor can be removed without it."});
+Object.assign(I18N.de,{"pwAsk":"Bitte zur Bestätigung das Admin-Passwort eingeben.","pwAskOk":"Bestätigen","tfaPw": "Admin-Passwort (zum Entfernen eines zweiten Faktors)", "tfaPwNeed": "Bitte zuerst das Admin-Passwort eingeben – ohne geht kein zweiter Faktor weg."});
+Object.assign(I18N.en,{"pwAsk":"Please enter the admin password to confirm.","pwAskOk":"Confirm","tfaPw": "Admin password (to remove a second factor)", "tfaPwNeed": "Enter the admin password first – no second factor can be removed without it."});
 Object.assign(I18N.de,{"emTitle":"Notfall","emHint":"Kappt im Notfall sofort jeden Verkehr: alle Uplinks werden getrennt und der Kill-Switch hart geschlossen, sodass nichts mehr am VPN vorbei nach außen geht. Auf der RAM-Disk-Appliance löscht der Panik-Knopf zusätzlich die Schlüssel aus dem RAM und schaltet das Gerät ab.","emPanic":"Panik: Verkehr sofort kappen","emArm":"Zum Bestätigen erneut klicken","emConfirm":"Wirklich kappen? Zum Ausführen bestätigen.","emCancel":"Abbrechen","emDone":"Notfall ausgelöst: Uplinks getrennt, Kill-Switch geschlossen.","emFail":"Notfall-Aktion fehlgeschlagen: ","emDm":"Totmannschalter","emDmOff":"Totmannschalter aus","emDmOn":"Aktiv: löst nach {d} Tagen ohne Lebenszeichen aus.","emDmCheckin":"Einchecken","emDmLeft":"Totmannschalter: löst aus in {r}","emDmAt":"am {t}","emDmSetup":"einrichten","emDmHint":"Der Totmannschalter löst den Notfall (wie der Panik-Knopf) automatisch aus, wenn sich so viele Tage lang niemand gemeldet hat. Gedacht für den Fall, dass du nicht mehr an die Box kommst – z. B. wenn sie beschlagnahmt wurde. Melden = „Einchecken“ im Dashboard (oder mpvpn-deadman --checkin auf der Konsole). Einschalten startet die Frist neu, 0 schaltet ihn aus.","emDmDays":"Tage ohne Lebenszeichen (0 = aus)","emDmSave":"Übernehmen","emDmSaved":"Gespeichert – sofort aktiv.","emDmLast":"Zuletzt eingecheckt","emPanicked":"NOTFALL AKTIV – Verkehr gekappt. Wiederherstellen: Dienst neu starten oder Box neu booten.","emDash":"Kappt sofort jeden Verkehr (alle Uplinks getrennt, Kill-Switch zu). RAM-Disk: löscht zusätzlich die Schlüssel und schaltet ab.","emDmDone":"Bestätigt – Timer zurückgesetzt.","emDmFail":"Konnte nicht bestätigen: "});
 Object.assign(I18N.en,{"emTitle":"Emergency","emHint":"Cuts off all traffic at once in an emergency: every uplink is torn down and the kill switch is hard-closed so nothing can leave past the VPN. On the RAM-disk appliance the panic button also wipes the keys from RAM and powers the device off.","emPanic":"Panic: cut all traffic now","emArm":"Click again to confirm","emConfirm":"Really cut off? Confirm to run.","emCancel":"Cancel","emDone":"Emergency triggered: uplinks down, kill switch closed.","emFail":"Emergency action failed: ","emDm":"Dead-man switch","emDmOff":"Dead-man switch off","emDmOn":"Armed: fires after {d} days without a check-in.","emDmCheckin":"Check in","emDmLeft":"Dead-man switch: fires in {r}","emDmAt":"on {t}","emDmSetup":"set up","emDmHint":"The dead-man switch triggers the emergency (like the panic button) automatically when nobody has checked in for that many days – for the case that you can no longer reach the box, e.g. it was seized. Check in on the dashboard (or mpvpn-deadman --checkin on the console). Switching it on starts a fresh period, 0 turns it off.","emDmDays":"Days without a check-in (0 = off)","emDmSave":"Apply","emDmSaved":"Saved – active now.","emDmLast":"Last check-in","emPanicked":"EMERGENCY ACTIVE – traffic cut. Recover: restart the service or reboot the box.","emDash":"Cuts all traffic at once (uplinks down, kill switch closed). RAM disk: also wipes the keys and powers off.","emDmDone":"Checked in – timer reset.","emDmFail":"Could not check in: "});
 document.documentElement.lang=lang();
@@ -329,6 +329,19 @@ function ask(text,yes,only){return new Promise(res=>{const o=document.getElement
   const done=v=>{o.hidden=true;y.onclick=n.onclick=null;document.removeEventListener('keydown',kd);res(v)};
   const kd=e=>{if(e.key==='Escape')done(false)};document.addEventListener('keydown',kd);
   y.onclick=()=>done(true);n.onclick=()=>done(false);o.hidden=false;(only?y:n).focus()})}
+// askPw: admin password for a protected action; resolves to null on cancel.
+async function askPw(err){const b=document.getElementById('aovl-pw'),i=document.getElementById('aovl-pwi');i.value='';i.setAttribute('aria-label',t('pwAsk'));
+  document.getElementById('aovl-pwe').textContent=err?trErr(err):'';b.hidden=false;
+  i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('aovl-yes').click()}};
+  const p=ask(t('pwAsk'),t('pwAskOk'));i.focus();const ok=await p;const v=i.value;i.value='';b.hidden=true;return ok?v:null}
+// pwFetch: like fetch; when the server wants the admin password it asks for it
+// and sends the request again.
+async function pwFetch(path,opts){opts=opts||{};let r=await fetch(path,opts),first=true;
+  while(r.status===403&&r.headers&&r.headers.get('X-Need-Password')){let j={};try{j=await r.clone().json()}catch(e){}
+    const pw=await askPw(first?'':j.error);if(pw===null)return r;first=false;
+    const b=btoa(String.fromCharCode(...new TextEncoder().encode(pw)));
+    r=await fetch(path,Object.assign({},opts,{headers:Object.assign({},opts.headers,{'X-Admin-Password':b})}))}
+  return r}
 async function delReq(path){const r=await send('DELETE',path);if(!r.ok)await ask(trErr(r.error||'error'),'OK',true);return r.ok}
 function pOpen(){const o=document.getElementById('povl');document.getElementById('povl-t').textContent=t('pTitle');document.getElementById('povl-x').textContent=t('pText');
   const y=document.getElementById('povl-yes');y.textContent=t('pYes');y.disabled=false;document.getElementById('povl-no').textContent=t('pNo');document.getElementById('povl-msg').textContent='';
@@ -350,7 +363,7 @@ function fmt24(d,withSec){const p=n=>String(n).padStart(2,'0');const tm=p(d.getH
 function localTime(v){const d=new Date(String(v||'').replace(' ','T')+'Z');return isNaN(d)?String(v||''):fmt24(d)}
 // send: JSON request; returns {ok, data, error} and never throws.
 async function send(method,path,body){
-  try{const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  try{const r=await pwFetch(path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
     if(r.status===401){window.location='/login';return {ok:false,error:'unauthorized'}}
     let j={};try{j=await r.json()}catch(e){}
     return r.ok?{ok:true,data:j}:{ok:false,data:j,error:(j&&j.error)||(r.status+' '+r.statusText)};
@@ -404,6 +417,8 @@ const ERR_DE=[
  [/key must be 32-byte hex or base64/,'Schlüssel muss 32 Byte (Hex oder Base64) lang sein.'],
  [/uapi (\S+) is empty or placeholder/,'$1 ist leer oder noch ein Platzhalter.'],
  [/^invalid password$/,'Falsches Passwort.'],
+ [/^admin password required$/,'Ohne Admin-Passwort geht das nicht.'],
+ [/^too many attempts at once, try again in a moment$/,'Zu viele Versuche gleichzeitig. Bitte gleich noch einmal versuchen.'],
  [/^too many attempts, locked for (.*)$/,'Zu viele Fehlversuche – gesperrt für $1.'],
  [/^password must be at least 8 characters$/,'Das Passwort muss mindestens 8 Zeichen haben.'],
  [/^the new password must differ from the current one$/,'Das neue Passwort muss sich vom aktuellen unterscheiden.'],
@@ -893,7 +908,7 @@ function bkLockBody(){if(BK.lock==='pass'){const p1=document.getElementById('bk-
   return {recipients:document.getElementById('bk-rcpt').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
 async function bkCreate(store){const b=bkLockBody();if(b.err){bkMsg('bk-msg',false,b.err);return}b.comment=document.getElementById('bk-comment').value;b.store=!!store;
   bkMsg('bk-msg',true,'…');
-  try{const r=await fetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  try{const r=await pwFetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
     if(r.status===401){window.location='/login';return}
     if(!r.ok){let j={};try{j=await r.json()}catch(e){}bkMsg('bk-msg',false,(j&&j.error)||r.status);return}
     if(store){const j=await r.json();bkMsg('bk-msg',true,t('bkStored')+' '+j.name);const a=await send('GET','/api/backup/auto');const fl=document.getElementById('bk-files');if(a.ok&&fl)fl.innerHTML=bkFilesHTML(a.data.files||[]);return}
@@ -1487,7 +1502,7 @@ async function keyDel(btn){const pw=tfaPw();if(!pw||!(await ask(t('tfaKeyDelQ'),
 async function keyAdd(btn){
   const label=prompt(t('tfaKeyName'),'Security key');if(label===null)return;
   try{
-    const br=await fetch('/api/twofa/webauthn/register/begin',{method:'POST',headers:{'Content-Type':'application/json'}});
+    const br=await pwFetch('/api/twofa/webauthn/register/begin',{method:'POST',headers:{'Content-Type':'application/json'}});
     if(!br.ok){tfaMsg(false,(await br.json()).error);return}
     const nonce=br.headers.get('X-WebAuthn-Nonce');const opt=(await br.json()).publicKey;
     opt.challenge=b64uToBuf(opt.challenge);opt.user.id=b64uToBuf(opt.user.id);
@@ -1628,7 +1643,7 @@ async function editUplink(id){const r=document.getElementById('ed-'+id);if(!r)re
   const u=await api('/api/uplinks/'+id+'?conf=1');if(u&&typeof u.conf==='string'){UPCONF[id]=u.conf;ta.value=u.conf;ta.placeholder=''}}
 async function revealKey(id){const ta=document.getElementById('ec-'+id);if(!ta)return;
   if(ta.value!==UPCONF[id]&&!(await ask(t('revealLose'))))return;
-  const u=await api('/api/uplinks/'+id+'?conf=reveal');if(u&&typeof u.conf==='string'){UPCONF[id]=u.conf;ta.value=u.conf;const b=document.getElementById('rk-'+id);if(b)b.hidden=true}}
+  const r=await send('GET','/api/uplinks/'+id+'?conf=reveal');const u=r.data;if(r.ok&&u&&typeof u.conf==='string'){UPCONF[id]=u.conf;ta.value=u.conf;const b=document.getElementById('rk-'+id);if(b)b.hidden=true}}
 async function saveUplink(id){
   const body={weight:parseInt(document.getElementById('ew-'+id).value)||1,local_ip:document.getElementById('ei-'+id).value.trim(),enabled:document.getElementById('ee-'+id).checked,mtu:parseInt(document.getElementById('em2-'+id).value)||0};
   const pq=document.getElementById('epq-'+id);if(pq)body.pq=pq.checked;

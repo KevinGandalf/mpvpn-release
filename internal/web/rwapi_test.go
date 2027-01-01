@@ -99,7 +99,7 @@ func TestRoadWarriorHTTP3API(t *testing.T) {
 }
 
 func TestRoadWarriorCertSettings(t *testing.T) {
-	s := testAdmin(t)
+	s := twoFAAdmin(t)
 	s.rw = mgmtwg.NewOn(mgmtwg.RWInterface)
 	s.h3 = fakeH3{}
 	for _, bad := range []string{`{"rw_h3_acme":"ftp"}`, `{"rw_h3_dns":"route53"}`, `{"rw_h3_error_page":"err.html"}`, `{"rw_h3_email":"nope"}`, `{"rw_h3_dns_token":"a b"}`} {
@@ -110,7 +110,7 @@ func TestRoadWarriorCertSettings(t *testing.T) {
 	if raw, _ := s.store.GetSecret(rwH3TokenName); raw != "" {
 		t.Fatal("token stored by a rejected request")
 	}
-	rr := call(t, s.handleRW, "PUT", "/api/roadwarrior", `{"rw_h3_acme":"dns","rw_h3_dns":"desec","rw_h3_dns_token":"tok-12345","rw_h3_email":"me@example.org","rw_h3_error_page":"/etc/mpvpn/err.html","rw_h3_server":"-"}`)
+	rr := callPw(t, s.handleRW, "PUT", "/api/roadwarrior", `{"rw_h3_acme":"dns","rw_h3_dns":"desec","rw_h3_dns_token":"tok-12345","rw_h3_email":"me@example.org","rw_h3_error_page":"/etc/mpvpn/err.html","rw_h3_server":"-"}`, adminPw)
 	if rr.Code != 200 {
 		t.Fatalf("save: %d %s", rr.Code, rr.Body)
 	}

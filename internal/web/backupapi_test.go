@@ -17,7 +17,7 @@ import (
 // A backup taken on one gateway restores uplinks, lists, settings and DHCP
 // assignments on another; the admin password stays the one of the target.
 func TestBackupRestoreRoundTrip(t *testing.T) {
-	src := testAdmin(t)
+	src := twoFAAdmin(t)
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	os.WriteFile(cfg, []byte("admin:\n  listen: :8443\n"), 0o600)
 	src.configPath, src.version = cfg, "test"
@@ -37,7 +37,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if rr := call(t, src.handleBackup, http.MethodPost, "/api/backup", `{}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("unencrypted backup: %d", rr.Code)
 	}
-	rr := call(t, src.handleBackup, http.MethodPost, "/api/backup", `{"passphrase":"a long passphrase 42"}`)
+	rr := callPw(t, src.handleBackup, http.MethodPost, "/api/backup", `{"passphrase":"a long passphrase 42"}`, adminPw)
 	if rr.Code != 200 || !strings.Contains(rr.Header().Get("Content-Disposition"), "mpvpn-backup-") {
 		t.Fatalf("backup: %d %s", rr.Code, rr.Body)
 	}
@@ -46,8 +46,8 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 		t.Fatal("backup leaks plaintext")
 	}
 
-	dst := testAdmin(t)
-	dst.store.SetSetting("admin_password_hash", "keep-me")
+	dst := twoFAAdmin(t)
+	keep, _ := dst.store.GetSetting("admin_password_hash")
 	req, _ := json.Marshal(map[string]any{"data": base64.StdEncoding.EncodeToString(file), "passphrase": "wrong passphrase 42"})
 	if rr := call(t, dst.handleBackupRestore, http.MethodPost, "/api/backup/restore", string(req)); rr.Code != http.StatusBadRequest {
 		t.Fatalf("wrong passphrase: %d", rr.Code)
@@ -63,7 +63,10 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 		t.Fatal("preview changed data")
 	}
 	req, _ = json.Marshal(map[string]any{"data": base64.StdEncoding.EncodeToString(file), "passphrase": "a long passphrase 42", "confirm": true})
-	if rr := call(t, dst.handleBackupRestore, http.MethodPost, "/api/backup/restore", string(req)); rr.Code != 200 {
+	if rr := call(t, dst.handleBackupRestore, http.MethodPost, "/api/backup/restore", string(req)); rr.Code != http.StatusForbidden {
+		t.Fatalf("restore without the admin password: %d", rr.Code)
+	}
+	if rr := callPw(t, dst.handleBackupRestore, http.MethodPost, "/api/backup/restore", string(req), adminPw); rr.Code != 200 {
 		t.Fatalf("restore: %d %s", rr.Code, rr.Body)
 	}
 	ups, _ := dst.store.ListUplinks()
@@ -71,13 +74,13 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	statics, _ := dst.store.ListStatics()
 	v, _ := dst.store.GetSetting("dns_direct")
 	pw, _ := dst.store.GetSetting("admin_password_hash")
-	if len(ups) != 1 || ups[0].Conf == "" || len(lists) != 1 || lists[0].Domains[0] != "**.sparkasse.de" || len(statics) != 1 || v == "" || pw != "keep-me" {
+	if len(ups) != 1 || ups[0].Conf == "" || len(lists) != 1 || lists[0].Domains[0] != "**.sparkasse.de" || len(statics) != 1 || v == "" || pw != keep {
 		t.Fatalf("restored: ups=%d lists=%+v statics=%+v dns=%q pw=%q", len(ups), lists, statics, v, pw)
 	}
 }
 
 func TestAutomaticBackupsNeedKeys(t *testing.T) {
-	s := testAdmin(t)
+	s := twoFAAdmin(t)
 	s.backups = backup.NewScheduler(t.TempDir(), s.makeBackup)
 	if rr := call(t, s.handleBackupAuto, http.MethodPut, "/api/backup/auto", `{"enabled":true}`); rr.Code != http.StatusBadRequest {
 		t.Fatalf("no key: %d", rr.Code)
@@ -86,7 +89,10 @@ func TestAutomaticBackupsNeedKeys(t *testing.T) {
 	var kp struct{ Identity, Recipient string }
 	json.Unmarshal(rr.Body.Bytes(), &kp)
 	body, _ := json.Marshal(map[string]any{"enabled": true, "hour": 3, "keep": 3, "recipients": []string{kp.Recipient}})
-	if rr := call(t, s.handleBackupAuto, http.MethodPut, "/api/backup/auto", string(body)); rr.Code != 200 {
+	if rr := call(t, s.handleBackupAuto, http.MethodPut, "/api/backup/auto", string(body)); rr.Code != http.StatusForbidden {
+		t.Fatalf("new key without the admin password: %d", rr.Code)
+	}
+	if rr := callPw(t, s.handleBackupAuto, http.MethodPut, "/api/backup/auto", string(body), adminPw); rr.Code != 200 {
 		t.Fatalf("auto: %d %s", rr.Code, rr.Body)
 	}
 	rr = call(t, s.handleBackupRun, http.MethodPost, "/api/backup/run", "")

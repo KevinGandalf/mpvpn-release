@@ -44,9 +44,16 @@ Build mit `make build TAGS=obfs`. Ein Uplink bekommt einen `[Obfuscation]`-Absch
 ## Webinterface
 - **2FA:** TOTP (QR-Code) und WebAuthn/Passkeys (WebAuthn braucht HTTPS und einen Hostnamen).
   - Ein TOTP-Code gilt nur einmal (Replay wird abgewiesen).
-  - Nach 5 falschen Codes verfällt die angefangene Anmeldung, das Passwort muss neu eingegeben werden; falsche Codes zählen zusätzlich in die normale Login-Sperre.
+  - Nach 5 falschen Codes ist die Adresse wie bei falschen Passwörtern 15 Minuten gesperrt. Das richtige Passwort setzt den Zähler nicht zurück, erst die vollständige Anmeldung.
   - Ein neues TOTP-Setup ersetzt das alte erst nach erfolgreicher Bestätigung.
-  - Entfernen von TOTP oder eines Sicherheitsschlüssels verlangt das Admin-Passwort erneut.
+  - Einrichten und Entfernen von TOTP oder eines Sicherheitsschlüssels verlangt das Admin-Passwort erneut.
+- **Sitzung allein reicht nicht:** Backup und Tresor-Export, Wiederherstellen und Import, das Anzeigen privater Schlüssel und neue Schlüssel für automatische Backups verlangen das Admin-Passwort erneut. Die API erwartet es Base64-kodiert im Header `X-Admin-Password`; fehlt es, antwortet sie mit 403 und `X-Need-Password: 1`.
+- **Root-Rechte:** Auch alles, was Programme als root startet oder Dateien der Box veröffentlicht, verlangt das Admin-Passwort: eigene Clients (`Start`, `Binary`), DNS-Skripte für Zertifikate, SSH-Einstellungen, Webseite und Fehlerseite aus einem Verzeichnis.
+- **Sitzungen** enden nach 24 Stunden und nach 2 Stunden ohne Anfrage. Eine offene Seite fragt laufend den Status ab und bleibt angemeldet.
+- **HSTS** gibt es nur unter einem Namen mit Let's-Encrypt-Zertifikat. Mit dem selbstsignierten Zertifikat könnte der Browser die Seite sonst gar nicht mehr öffnen.
+- **Vault-Passwort:** Der Dienst löscht es nach dem Einlesen aus seiner Umgebung, damit Tailscale, Paketverwaltung und Skripte es nicht erben.
+- **Einrichtungsassistent:** 5 falsche PINs sperren die Adresse 15 Minuten.
+- **Import:** Admin-Passwort und 2FA bleiben immer die der Box. Auf einer neuen Box muss 2FA nach dem Wiederherstellen neu eingerichtet werden.
 - **Audit-Log nur im RAM:** Ringpuffer mit den letzten 500 Einträgen, nichts davon landet auf der Platte (alte Einträge in der Datenbank werden beim Start gelöscht). Nach einem Neustart ist das Log leer – gewollt.
 - **Live-Apply mit Rollback:** Änderungen mit `?confirm=SEKUNDEN` (15 s – 10 min) werden sofort angewendet und automatisch zurückgenommen, wenn sie nicht rechtzeitig über `/api/apply/confirm` bestätigt werden (z. B. weil man sich ausgesperrt hat).
 - Tests: `internal/web/twofa_test.go` (Login-Ablauf, Replay, Versuchslimit, Passwort beim Entfernen, Rollback/Bestätigen).

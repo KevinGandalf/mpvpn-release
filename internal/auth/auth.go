@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -18,6 +19,7 @@ import (
 const (
 	sessionCookieName = "mpvpn_session"
 	sessionDuration   = 24 * time.Hour
+	sessionIdle       = 2 * time.Hour // without any request
 	maxLoginAttempts  = 5
 	lockoutDuration   = 15 * time.Minute
 )
@@ -26,27 +28,24 @@ type Manager struct {
 	store    *store.Store
 	sessions sync.Map
 
-	// Failed logins are tracked per client address: a global counter let
-	// anyone on the LAN lock the admin out for good by sending five wrong
-	// passwords every 15 minutes.
-	mu       sync.Mutex
-	failures map[string]*failure
-}
-
-type failure struct {
-	count       int
-	lockedUntil time.Time
-	last        time.Time
+	*Limiter
 }
 
 type Session struct {
 	Token     string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	lastSeen  atomic.Int64 // unix time of the last request
+}
+
+// expired: too old, or unused for sessionIdle (an open page keeps asking for
+// the status, so this ends forgotten and copied sessions).
+func (s *Session) expired(now time.Time) bool {
+	return now.After(s.ExpiresAt) || now.Unix()-s.lastSeen.Load() > int64(sessionIdle/time.Second)
 }
 
 func New(s *store.Store) *Manager {
-	m := &Manager{store: s, failures: map[string]*failure{}}
+	m := &Manager{store: s, Limiter: NewLimiter()}
 	go m.cleanupLoop()
 	return m
 }
@@ -90,12 +89,15 @@ func (m *Manager) LoginFrom(client, password string) (string, error) {
 	if err := m.checkPassword(client, password); err != nil {
 		return "", err
 	}
+	m.Clear(client)
 	return m.newSession()
 }
 
 // CheckPassword verifies the password (with per-client lockout) WITHOUT opening
 // a session. Used by the two-factor flow between the password and the second
-// factor. On success a session is opened separately with NewSession.
+// factor. On success a session is opened separately with NewSession. Earlier
+// failures of client stay counted until Clear: with 2FA on, the password alone
+// must not reset the limit on wrong codes.
 func (m *Manager) CheckPassword(client, password string) error {
 	return m.checkPassword(client, password)
 }
@@ -106,64 +108,23 @@ func (m *Manager) NewSession() (string, error) { return m.newSession() }
 // checkPassword verifies password against the stored hash with per-client
 // lockout.
 func (m *Manager) checkPassword(client, password string) error {
-	if wait := m.lockedFor(client); wait > 0 {
-		return errors.New("too many attempts, locked for " + wait.Round(time.Second).String())
+	done, err := m.Try(client)
+	if err != nil {
+		return err
 	}
+	ok := false
+	defer func() { done(ok) }()
 	hash, err := m.store.GetSetting("admin_password_hash")
 	if err != nil || hash == "" {
+		ok = true // nothing was guessed
 		return errors.New("no password configured")
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
-		m.recordFailure(client)
 		return errors.New("invalid password")
 	}
-	m.mu.Lock()
-	delete(m.failures, client)
-	m.mu.Unlock()
+	ok = true
 	return nil
 }
-
-func (m *Manager) lockedFor(client string) time.Duration {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if f := m.failures[client]; f != nil && time.Now().Before(f.lockedUntil) {
-		return time.Until(f.lockedUntil)
-	}
-	return 0
-}
-
-func (m *Manager) recordFailure(client string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	now := time.Now()
-	f := m.failures[client]
-	if f == nil || now.Sub(f.last) > lockoutDuration {
-		f = &failure{}
-		m.failures[client] = f
-	}
-	f.count++
-	f.last = now
-	if f.count >= maxLoginAttempts {
-		f.lockedUntil = now.Add(lockoutDuration)
-		f.count = 0
-		slog.Warn("auth: client locked out after too many failed logins",
-			"client", client, "locked_until", f.lockedUntil)
-	}
-	if len(m.failures) > 10000 { // bound memory under a spray of addresses
-		for k, v := range m.failures {
-			if now.After(v.lockedUntil) && now.Sub(v.last) > lockoutDuration {
-				delete(m.failures, k)
-			}
-		}
-	}
-}
-
-// LockedFor reports how long client is still locked out (0 = not locked).
-func (m *Manager) LockedFor(client string) time.Duration { return m.lockedFor(client) }
-
-// Fail counts a failed secret check (e.g. a wrong setup PIN) for client
-// towards the same lockout as wrong passwords.
-func (m *Manager) Fail(client string) { m.recordFailure(client) }
 
 // ChangePassword replaces the admin password after checking the current one,
 // ends every session and returns a new one for the caller.
@@ -171,6 +132,7 @@ func (m *Manager) ChangePassword(client, current, next string) (string, error) {
 	if err := m.checkPassword(client, current); err != nil {
 		return "", err
 	}
+	m.Clear(client)
 	if current == next {
 		return "", errors.New("the new password must differ from the current one")
 	}
@@ -190,6 +152,7 @@ func (m *Manager) newSession() (string, error) {
 		CreatedAt: time.Now(),
 		ExpiresAt: time.Now().Add(sessionDuration),
 	}
+	session.lastSeen.Store(time.Now().Unix())
 	m.sessions.Store(token, session)
 	if err := m.store.PutSession(hashToken(token), session.ExpiresAt.Unix()); err != nil {
 		slog.Warn("auth: persist session failed", "error", err)
@@ -210,10 +173,11 @@ func (m *Manager) ValidateSession(token string) bool {
 	}
 	if val, ok := m.sessions.Load(token); ok {
 		session := val.(*Session)
-		if time.Now().After(session.ExpiresAt) {
+		if session.expired(time.Now()) {
 			m.Logout(token)
 			return false
 		}
+		session.lastSeen.Store(time.Now().Unix())
 		return true
 	}
 	exp, ok := m.store.GetSessionExpiry(hashToken(token))
@@ -223,10 +187,9 @@ func (m *Manager) ValidateSession(token string) bool {
 		}
 		return false
 	}
-	m.sessions.Store(token, &Session{
-		Token:     token,
-		ExpiresAt: time.Unix(exp, 0),
-	})
+	session := &Session{Token: token, ExpiresAt: time.Unix(exp, 0)} // after a restart
+	session.lastSeen.Store(time.Now().Unix())
+	m.sessions.Store(token, session)
 	return true
 }
 
@@ -310,8 +273,8 @@ func (m *Manager) cleanupLoop() {
 		now := time.Now()
 		m.sessions.Range(func(key, val interface{}) bool {
 			session := val.(*Session)
-			if now.After(session.ExpiresAt) {
-				m.sessions.Delete(key)
+			if session.expired(now) {
+				m.Logout(session.Token)
 			}
 			return true
 		})

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"github.com/KevinGandalf/mpvpn-Full/internal/stack"
@@ -40,7 +41,7 @@ func (s *Server) Start(addr string) error {
 
 	s.srv = &http.Server{
 		Addr:         addr,
-		Handler:      mux,
+		Handler:      securityHeaders(mux),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -61,13 +62,15 @@ func (s *Server) requireToken(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		if bearer(r) == s.token || r.URL.Query().Get("token") == s.token {
+		if sameSecret(bearer(r), s.token) || sameSecret(r.URL.Query().Get("token"), s.token) {
 			next(w, r)
 			return
 		}
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	}
 }
+
+func sameSecret(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 func bearer(r *http.Request) string {
 	h := r.Header.Get("Authorization")
@@ -232,6 +235,7 @@ document.documentElement.lang=lang();
 const L=lang();
 document.getElementById('langbar').innerHTML='<button class="'+(L==='de'?'on':'')+'" onclick="setLang(\'de\')">DE</button><button class="'+(L==='en'?'on':'')+'" onclick="setLang(\'en\')">EN</button>';
 document.getElementById('content').textContent=t('load');
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
 async function refresh() {
   try {
     const q = new URLSearchParams(location.search).get('token');
@@ -239,7 +243,7 @@ async function refresh() {
     const r = await fetch(url);
     const d = await r.json();
     let html = '<div class="card" style="margin-bottom:1rem"><h2>'+t('total')+'</h2>';
-    html += '<div class="stat"><span>'+t('strategy')+'</span><span>' + d.strategy + '</span></div>';
+    html += '<div class="stat"><span>'+t('strategy')+'</span><span>' + esc(d.strategy) + '</span></div>';
     html += '<div class="stat"><span>'+t('active')+'</span><span>' + d.active + '</span></div>';
     html += '<div class="stat"><span>'+t('req')+'</span><span>' + d.requests + '</span></div>';
     html += '<div class="stat"><span>'+t('tin')+'</span><span>' + formatBytes(d.bytes_in) + '</span></div>';
@@ -247,7 +251,7 @@ async function refresh() {
     html += '<div class="stat"><span>'+t('dns')+'</span><span>' + d.dns_cache_size + ' '+t('entries')+'</span></div></div>';
     html += '<div class="grid">';
     for (const u of d.uplinks||[]) {
-      html += '<div class="card"><h2>' + u.name + ' <span class="badge ' + (u.healthy ? 'ok' : 'bad') + '">' + (u.healthy ? 'UP' : 'DOWN') + '</span></h2>';
+      html += '<div class="card"><h2>' + esc(u.name) + ' <span class="badge ' + (u.healthy ? 'ok' : 'bad') + '">' + (u.healthy ? 'UP' : 'DOWN') + '</span></h2>';
       html += '<div class="stat"><span>'+t('weight')+'</span><span>' + u.weight + '</span></div>';
       html += '<div class="stat"><span>RTT</span><span>' + u.rtt_ms + ' ms</span></div>';
       html += '<div class="stat"><span>'+t('activeU')+'</span><span>' + u.active + '</span></div>';

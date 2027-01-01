@@ -32,7 +32,7 @@ func totpNow(t *testing.T, secret string, at time.Time) string {
 // right code completes the login once; replaying it is refused; removing
 // TOTP needs the password; an unfinished re-enrollment keeps the old TOTP.
 func enrollTOTP(t *testing.T, s *AdminServer) string {
-	rr := call(t, s.handleTOTPBegin, http.MethodPost, "/api/twofa/totp/begin", "")
+	rr := callPw(t, s.handleTOTPBegin, http.MethodPost, "/api/twofa/totp/begin", "", adminPw)
 	var enr struct{ Secret string }
 	json.Unmarshal(rr.Body.Bytes(), &enr)
 	if rr.Code != 200 || enr.Secret == "" {
@@ -75,7 +75,7 @@ func TestTwoFactorTOTPLogin(t *testing.T) {
 		t.Fatalf("replayed code accepted: %d", rr.Code)
 	}
 	// re-enrollment that is never confirmed keeps TOTP on
-	call(t, s.handleTOTPBegin, http.MethodPost, "/api/twofa/totp/begin", "")
+	callPw(t, s.handleTOTPBegin, http.MethodPost, "/api/twofa/totp/begin", "", adminPw)
 	if !s.twofa.Enabled() {
 		t.Fatal("starting a new TOTP setup switched 2FA off")
 	}
@@ -97,11 +97,11 @@ func TestTwoFactorTriesLimit(t *testing.T) {
 	var lr struct{ Status, Pending string }
 	json.Unmarshal(rr.Body.Bytes(), &lr)
 	enr := struct{ Secret string }{secret}
-	// a pending login dies after maxCodeTries wrong codes
+	// a pending login dies after maxCodeTries wrong codes, and the client is locked
 	for i := 0; i < 6; i++ {
 		call(t, s.handle2FA, http.MethodPost, "/api/auth/2fa", `{"pending":"`+lr.Pending+`","code":"111111"}`)
 	}
-	if rr := call(t, s.handle2FA, http.MethodPost, "/api/auth/2fa", `{"pending":"`+lr.Pending+`","code":"`+totpNow(t, enr.Secret, time.Now().Add(30*time.Second))+`"}`); rr.Code != http.StatusUnauthorized || !strings.Contains(rr.Body.String(), "expired") {
+	if rr := call(t, s.handle2FA, http.MethodPost, "/api/auth/2fa", `{"pending":"`+lr.Pending+`","code":"`+totpNow(t, enr.Secret, time.Now().Add(30*time.Second))+`"}`); rr.Code != http.StatusTooManyRequests || !strings.Contains(rr.Body.String(), "locked") {
 		t.Fatalf("pending login survived too many wrong codes: %d %s", rr.Code, rr.Body)
 	}
 

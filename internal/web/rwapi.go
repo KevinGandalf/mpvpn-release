@@ -128,6 +128,9 @@ func (s *AdminServer) handleRW(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if !s.confirmSettings(w, r, req) {
+			return
+		}
 		for _, k := range rwKeys {
 			if v, ok := req[k]; ok {
 				if err := s.store.SetSetting(k, strings.TrimSpace(v)); err != nil {
