@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/masquerade"
 	"github.com/KevinGandalf/mpvpn-Full/internal/tlsutil"
 	"github.com/gorilla/websocket"
 	"golang.org/x/crypto/acme"
@@ -223,36 +224,18 @@ func (s *Server) startWebSocket(c *tls.Config) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("obfuscation: WebSocket/TLS server starting", "listen", ln.Addr().String(), "path", s.o.Path, "acme", s.o.Domain != "")
+	slog.Info("obfuscation: WebSocket/TLS server starting", "listen", ln.Addr().String(), "secret_path", s.o.Path != DefaultPath, "acme", s.o.Domain != "")
 	return s.srv.Serve(ln)
 }
 
 func (s *Server) decoyHandler() http.Handler {
-	if s.o.Decoy != "" {
-		if st, err := os.Stat(s.o.Decoy); err == nil && st.IsDir() {
-			fs := http.FileServer(http.Dir(s.o.Decoy))
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Server", "nginx")
-				fs.ServeHTTP(w, r)
-			})
-		}
-		slog.Warn("obfuscation: decoy directory not found – using the built-in page", "decoy", s.o.Decoy)
+	src := s.o.Decoy
+	if strings.Contains(src, "://") {
+		src = "./" + src // Decoy is a directory, never a website to forward to
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Server", "nginx")
-		if r.URL.Path != "/" && r.URL.Path != "/index.html" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, decoyPage)
-	})
+	site := &masquerade.Site{Source: src, Name: "obfuscation"}
+	return site.Handler()
 }
-
-const decoyPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Welcome</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#333}</style></head>
-<body><h1>Welcome</h1><p>This site is under construction. Please check back soon.</p></body></html>
-`
 
 func (s *Server) startTLS(c *tls.Config) error {
 	ln, err := s.listen(c)
@@ -345,6 +328,7 @@ func (s *Server) handleStream(conn net.Conn) {
 }
 
 func relayWS(ws *websocket.Conn, target net.Conn) {
+	ws.SetReadLimit(maxDatagram)
 	defer target.Close()
 	var wg sync.WaitGroup
 	wg.Add(2)

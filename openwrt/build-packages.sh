@@ -18,7 +18,7 @@ shift
 # cortex-a53: MediaTek Filogic (GL.iNet Flint 2, Beryl AX), Qualcomm IPQ807x/60xx
 [ $# -gt 0 ] || set -- x86_64 aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76 aarch64_generic
 REL="$VERSION-r1"
-APK_IMAGE="${APK_IMAGE:-alpine:3.25}"
+APK_IMAGE="${APK_IMAGE:-alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e}"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 
 DEPENDS="ip-full kmod-tun firewall4 ca-bundle"

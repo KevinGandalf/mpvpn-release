@@ -131,7 +131,16 @@ func buildIPsecConfig(c *ikev2conf.Config, mtu int, log *slog.Logger) (ipsec.Con
 				pool.AddCert(ca)
 			}
 			ic.RootCAs = pool
-		} // else nil = system roots
+		} else if c.RemoteID == "" {
+			// System roots vouch for millions of names. Without a name to compare,
+			// anyone on the way with any public certificate could pose as the
+			// server and collect the MSCHAPv2 login, so the server address counts.
+			host, _, err := net.SplitHostPort(c.Server)
+			if err != nil {
+				return ic, err
+			}
+			ic.RemoteID = identity(host)
+		}
 	} else {
 		ic.PSK = c.PSK
 	}

@@ -40,11 +40,33 @@ func (u *udpRelay) close() {
 		close(u.stop)
 		u.mu.Lock()
 		for id, ss := range u.sess {
-			ss.pc.Close()
-			delete(u.sess, id)
+			u.drop(id, ss)
 		}
 		u.mu.Unlock()
 	})
+}
+
+// drop ends a session; u.mu is held.
+func (u *udpRelay) drop(id uint32, ss *udpSession) {
+	ss.pc.Close()
+	delete(u.sess, id)
+	u.s.udpCount.Add(-1)
+}
+
+// dropOldest makes room by ending the session that was quiet the longest;
+// false when this connection has none. u.mu is held.
+func (u *udpRelay) dropOldest() bool {
+	var old *udpSession
+	for _, ss := range u.sess {
+		if old == nil || ss.last.Before(old.last) {
+			old = ss
+		}
+	}
+	if old == nil {
+		return false
+	}
+	u.drop(old.id, old)
+	return true
 }
 
 func (u *udpRelay) run() {
@@ -62,6 +84,12 @@ func (u *udpRelay) run() {
 		u.mu.Lock()
 		ss := u.sess[m.Session]
 		if ss == nil {
+			if len(u.sess) >= maxUDPSessions || u.s.udpCount.Load() >= maxUDPTotal {
+				if !u.dropOldest() {
+					u.mu.Unlock()
+					continue
+				}
+			}
 			pc, err := net.ListenUDP("udp4", nil)
 			if err != nil {
 				u.mu.Unlock()
@@ -69,6 +97,7 @@ func (u *udpRelay) run() {
 			}
 			ss = &udpSession{id: m.Session, pc: pc}
 			u.sess[m.Session] = ss
+			u.s.udpCount.Add(1)
 			go u.readBack(ss)
 		}
 		ss.last = time.Now()
@@ -132,8 +161,7 @@ func (u *udpRelay) reap() {
 			u.mu.Lock()
 			for id, ss := range u.sess {
 				if time.Since(ss.last) > udpIdle {
-					ss.pc.Close()
-					delete(u.sess, id)
+					u.drop(id, ss)
 				}
 			}
 			u.mu.Unlock()

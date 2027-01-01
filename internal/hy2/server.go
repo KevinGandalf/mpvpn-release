@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KevinGandalf/mpvpn-Full/internal/masquerade"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 )
@@ -91,6 +92,8 @@ type Server struct {
 	devices map[string]*DeviceStatus
 	conns   map[*quic.Conn]struct{}
 	states  sync.Map // *quic.Conn → *connState
+
+	udpCount atomic.Int64 // open UDP sessions of all devices
 }
 
 type ctxKey struct{}
@@ -115,7 +118,8 @@ func Start(o Options) (*Server, error) {
 		o.Resolver = net.DefaultResolver
 	}
 	s := &Server{o: o, devices: map[string]*DeviceStatus{}, conns: map[*quic.Conn]struct{}{}, stop: make(chan struct{})}
-	s.mask = s.masquerade()
+	site := &masquerade.Site{Source: o.Masquerade, ErrorPage: o.ErrorPage, ServerHeader: o.ServerHeader, Name: "http3 access"}
+	s.mask = site.Handler()
 	var err error
 	if s.certs, err = newCertSource(o); err != nil {
 		return nil, err
@@ -175,7 +179,7 @@ func Start(o Options) (*Server, error) {
 			slog.Error("http3 access: HTTP-01 listener", "addr", addr, "error", herr)
 		} else {
 			// plain HTTP: ACME challenges, everything else goes to https://
-			s.httpSrv = &http.Server{Handler: certs.HTTP01Handler(s.certs.httpHandler(s.serverHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.httpSrv = &http.Server{Handler: certs.HTTP01Handler(s.certs.httpHandler(site.WithHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				host, _, err := net.SplitHostPort(r.Host)
 				if err != nil {
 					host = r.Host
@@ -470,7 +474,8 @@ func (s *Server) allowed(ip netip.Addr) bool {
 	if ip.IsPrivate() || cgnat.Contains(ip) {
 		return s.o.AllowLAN
 	}
-	return true
+	// the box's own public address leads to its own services, like a LAN address
+	return s.o.AllowLAN || !ownAddr(ip)
 }
 
 func (s *Server) dial(ctx context.Context, network, addr string) (net.Conn, error) {

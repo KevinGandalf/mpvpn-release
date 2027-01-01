@@ -107,6 +107,7 @@ Normales WireGuard ist verschlüsselt und für Portscanner stumm, per DPI aber a
 - **Fallback-Webseite gegen aktives Probing:** Wer sich nicht anmeldet – Browser, Scanner, die Sonde eines Zensors, auch mit falschem Passwort –, bekommt nur die Webseite: eine eingebaute Seite, ein eigenes Verzeichnis oder eine **echte Webseite, die durchgereicht wird** (am überzeugendsten).
 - Protokoll **Hysteria-2-kompatibel** (eigene Implementierung in `internal/hy2`): TCP über QUIC-Streams, UDP über QUIC-Datagramme. Kein TCP-über-TCP, Netzwechsel überlebt QUIC per Connection-Migration.
 - Die Verbindungen öffnet die Box selbst; im Capture-Modus gehen sie in den MPVPN-Tunnel und über die Uplinks. Private Ziele (LAN) nur mit „Zugriff aufs LAN: ja“; Loopback, Link-Local und Multicast nie.
+- Ohne die Freigabe „LAN“ erreicht ein Gerät auch die Box selbst nicht, weder über die LAN- noch über ihre öffentliche Adresse. Je Verbindung sind 512 gleichzeitige UDP-Sitzungen möglich (alle Geräte zusammen 2048); danach endet die, die am längsten still war.
 - Jedes Gerät des Zugangs für unterwegs bekommt zusätzlich ein **eigenes Passwort** (128 Bit, auf der Box nur als SHA-256). Der Link wird einmal angezeigt; „Neuen HTTP/3-Link erzeugen“ macht den alten ungültig.
 
 **Apps:** sing-box (iOS, Android, macOS, Windows, Linux), Shadowrocket und Stash (iOS), Hiddify, v2rayNG/NekoBox (Android), die offizielle Hysteria-App. Link oder QR-Code importieren (`hysteria2://passwort@host:443/?sni=…#Name`). Die WireGuard-App kann das nicht – dafür bleibt der normale Zugang.

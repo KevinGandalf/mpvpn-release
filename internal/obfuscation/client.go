@@ -179,6 +179,7 @@ func Dial(ctx context.Context, c *ClientConfig, dial DialFunc) (*Conn, error) {
 		}
 		return nil, err
 	}
+	ws.SetReadLimit(maxDatagram)
 	return &Conn{ws: ws}, nil
 }
 

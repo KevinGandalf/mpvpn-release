@@ -225,6 +225,17 @@ c dig +short +time=3 leak-one.example @192.168.1.1 | grep -q 11.11.11.11; ok $? 
 c dig +short +time=3 leak-two.example @1.1.1.1 | grep -q 11.11.11.11; ok $? "DNS to a foreign resolver works"
 ! grep "DNS $DIRECT " "$W/inet.log" | grep -q leak; ok $? "no DNS query outside the tunnel"
 c curl -sk -m 5 -o /dev/null https://192.168.1.1:8443/login; ok $? "admin UI reachable from the LAN"
+# Ports that answer: from the internet none, whatever listens on the router.
+open_ports() { # CONTAINER ADDRESS
+	docker exec "$1" python3 -c 'import socket, sys
+for p in (22, 53, 80, 443, 3128, 5453, 8080, 8443, 9090):
+    s = socket.socket(); s.settimeout(1)
+    if s.connect_ex((sys.argv[1], p)) == 0: print(p, end=" ")
+    s.close()' "$2"
+}
+p=$(open_ports "$C" 192.168.1.1); echo "$p" | grep -qw 8443; ok $? "port scan from the LAN sees the admin UI ($p)"
+p=$(open_ports "$I" $DIRECT); [ -z "$p" ]; ok $? "port scan from the internet finds nothing ($p)"
+r test -s /etc/mpvpn/config.vault && [ -z "$(r sh -c 'find /etc/mpvpn -type f -exec ls -l {} + | grep -v "^-rw-------"')" ]; ok $? "secrets readable by root only"
 [ "$(r uci -q get dhcp.lan.ra)" = disabled ]; ok $? "router hands out no IPv6"
 
 vlan_dhcp() { docker exec "$V" sh -c 'ip link set eth0 up; udhcpc -i eth0 -n -q -t 3 -T 2'; }
@@ -248,6 +259,7 @@ docker exec "$I" sh -c 'sed -n "/^\[Interface\]/,\$p" /w/rw.log | grep -E "^\[|^
 	/w/wireguard-go rw0 >/dev/null 2>&1; wg setconf rw0 /w/rw.conf; ip addr add "$(sed -n "s/^Address *= *//p" /w/rw.log | cut -d, -f1)" dev rw0; ip link set rw0 up; ip route replace 10.255.78.0/24 dev rw0'
 wait_for 10 docker exec "$I" ping -c 1 -W 3 10.255.78.1; ok $? "remote access: device from the internet is connected"
 docker exec "$I" dig +short +time=6 +tries=2 rw-dns.example @10.255.78.1 | grep -q 11.11.11.11; ok $? "remote access: DNS"
+p=$(open_ports "$I" 10.255.78.1); [ -z "${p/#53 /}" ]; ok $? "remote access: nothing but DNS answers on the router ($p)"
 r sh -c 'set -a; . /etc/mpvpn/vault.env; mpvpn-pro -config /etc/mpvpn/config.vault -set rw_wg=no' >/dev/null 2>&1
 wait_for 10 sh -c "! docker exec $I ping -c 1 -W 2 10.255.78.1"; ! r uci -q get firewall.mpvpn_in_udp >/dev/null; ok $? "remote access: port closed again"
 

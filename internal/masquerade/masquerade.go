@@ -1,4 +1,6 @@
-package hy2
+// Package masquerade is the ordinary website that everyone without a login
+// sees on the camouflaged servers (HTTP/3 access, obfuscation relay).
+package masquerade
 
 import (
 	"bytes"
@@ -18,8 +20,21 @@ import (
 // directory listings, and the same answers whether someone tries a login or
 // just browses.
 
-func (s *Server) serverHeader(h http.Handler) http.Handler {
-	v := s.o.ServerHeader
+// Site describes the website.
+type Site struct {
+	// Source is a directory or the URL of a website; empty = built-in page.
+	Source string
+	// ErrorPage is an HTML file shown for every error ({{status}} is replaced).
+	ErrorPage string
+	// ServerHeader is sent as "Server:" (default "nginx", "-" = none).
+	ServerHeader string
+	// Name is used in log lines.
+	Name string
+}
+
+// WithHeader adds the Server header to h.
+func (s *Site) WithHeader(h http.Handler) http.Handler {
+	v := s.ServerHeader
 	if v == "" {
 		v = "nginx"
 	}
@@ -31,9 +46,9 @@ func (s *Server) serverHeader(h http.Handler) http.Handler {
 	})
 }
 
-// masquerade builds what everyone without a login gets.
-func (s *Server) masquerade() http.Handler {
-	m := strings.TrimSpace(s.o.Masquerade)
+// Handler builds what everyone without a login gets.
+func (s *Site) Handler() http.Handler {
+	m := strings.TrimSpace(s.Source)
 	if strings.HasPrefix(m, "http://") || strings.HasPrefix(m, "https://") {
 		if u, err := url.Parse(m); err == nil && u.Host != "" {
 			// a real website: its own headers, pages and errors pass through
@@ -49,14 +64,14 @@ func (s *Server) masquerade() http.Handler {
 				},
 			}
 		}
-		slog.Warn("http3 access: masquerade URL invalid – using the built-in page", "masquerade", m)
+		slog.Warn(s.Name+": masquerade URL invalid – using the built-in page", "masquerade", m)
 	} else if m != "" {
 		if st, err := os.Stat(m); err == nil && st.IsDir() {
-			return s.serverHeader(s.staticDir(m))
+			return s.WithHeader(s.staticDir(m))
 		}
-		slog.Warn("http3 access: masquerade directory not found – using the built-in page", "masquerade", m)
+		slog.Warn(s.Name+": masquerade directory not found – using the built-in page", "masquerade", m)
 	}
-	return s.serverHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.WithHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			s.errorPage(w, http.StatusMethodNotAllowed)
 			return
@@ -75,7 +90,7 @@ func (s *Server) masquerade() http.Handler {
 }
 
 // staticDir serves files, never a directory listing; errors get the error page.
-func (s *Server) staticDir(dir string) http.Handler {
+func (s *Site) staticDir(dir string) http.Handler {
 	fs := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -100,7 +115,7 @@ func (s *Server) staticDir(dir string) http.Handler {
 // "404 page not found" would identify the software).
 type errorCatcher struct {
 	http.ResponseWriter
-	s       *Server
+	s       *Site
 	swallow bool
 }
 
@@ -122,10 +137,10 @@ func (e *errorCatcher) Write(b []byte) (int, error) {
 }
 
 // errorPage writes the operator's page or an nginx-style one.
-func (s *Server) errorPage(w http.ResponseWriter, code int) {
+func (s *Site) errorPage(w http.ResponseWriter, code int) {
 	var body []byte
-	if s.o.ErrorPage != "" {
-		if b, err := os.ReadFile(s.o.ErrorPage); err == nil {
+	if s.ErrorPage != "" {
+		if b, err := os.ReadFile(s.ErrorPage); err == nil {
 			body = bytes.ReplaceAll(b, []byte("{{status}}"), []byte(strconv.Itoa(code)))
 		}
 	}

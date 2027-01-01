@@ -19,7 +19,8 @@ VERSION="${1:?usage: openwrt/build-feed.sh VERSION OUTDIR}" OUT="${2:?usage: ope
 VERSION="${VERSION#v}"
 : "${OPENWRT_FEED_KEY:?}"
 ARCHS="${ARCHS:-x86_64 aarch64_cortex-a53 aarch64_cortex-a72 aarch64_cortex-a76 aarch64_generic}"
-APK_IMAGE="${APK_IMAGE:-alpine:3.25}" OPKG_IMAGE="${OPKG_IMAGE:-openwrt/rootfs:x86-64-24.10.6}"
+# Pinned by content: these images handle the signing key and the packages.
+APK_IMAGE="${APK_IMAGE:-alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e}" OPKG_IMAGE="${OPKG_IMAGE:-openwrt/rootfs:x86-64-24.10.6@sha256:fd76f3afb9c390ef2915618b6e3d7187698c03ecc6c23d3a13f12b62d9c6209e}"
 [ ! -e "$OUT" ] || [ -z "$(ls -A "$OUT")" ] || { echo "$OUT is not empty" >&2; exit 1; }
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)

@@ -70,7 +70,7 @@ Additional Key Exchanges für Child-SAs (PFS mit `ke1_…` in `esp_proposals`) u
 | Feld | AdGuard VPN (Konto → Router konfigurieren → Protokoll IPsec/IKEv2) |
 |---|---|
 | Server (IP-Adresse oder Name) | „IP-Adresse“ |
-| ID des Servers (Remote-ID) | „ID des externen Servers“ (z. B. `…-de-fra-….adguard.io`) – wird mit dem Zertifikat abgeglichen |
+| ID des Servers (Remote-ID) | „ID des externen Servers“ (z. B. `…-de-fra-….adguard.io`) – wird mit dem Zertifikat abgeglichen. Fehlen ID und CA-Zertifikat, muss das Zertifikat auf die Server-Adresse ausgestellt sein (sonst könnte sich jeder mit irgendeinem öffentlichen Zertifikat als Server ausgeben) |
 | Anmeldung | Benutzername + Passwort (EAP-MSCHAPv2) |
 | Benutzername / Passwort | „Benutzername“ / „Passwort“ |
 | CA-Zertifikat des Anbieters | die Datei „Zertifikat“ (`comodo.crt`; PEM oder DER). Leer = System-Zertifikate |

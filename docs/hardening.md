@@ -15,6 +15,7 @@ Clients im LAN sollen ihre DNS-Anfragen nicht am MPVPN-Resolver vorbei schicken.
 - **tls-crypt-v2** (Client-Key mit WKc, Opcode `HARD_RESET_CLIENT_V3`).
 - **Proxys für TCP-Profile:** `http-proxy` (CONNECT, optional Basic-Auth über `<http-proxy-user-pass>`) und `socks-proxy` (SOCKS5).
 - Interop-Tests gegen OpenVPN 2.6.19: CBC+SHA512+tls-auth inkl. Renegotiation alle 6 s, tls-crypt-v2, TCP über HTTP-Proxy mit Auth, TCP über SOCKS5.
+- Server-Zertifikat: Das Zertifikat eines anderen Kunden desselben Anbieters (nur „Client“) wird immer abgelehnt. Mit `remote-cert-tls server` oder `remote-cert-eku` muss ausdrücklich „Server“ darin stehen.
 
 ### Kompatibilitätstest gegen eigenen Server (2026-11-08)
 Test-VM mit Alpine 3.24, **OpenVPN 2.7.7**, OpenSSL 3.5 auf einem KVM-Host; Client: MPVPN auf einer zweiten VM.
@@ -40,6 +41,7 @@ Build mit `make build TAGS=obfs`. Ein Uplink bekommt einen `[Obfuscation]`-Absch
 - `Mode = auto`: zuerst normales UDP. Bleibt ein Handshake 15 s ohne Antwort (oder schlägt das Senden fehl), wechselt der Uplink auf HTTPS; alle 30 s wird UDP erneut probiert, die erste UDP-Antwort schaltet zurück. Der aktuelle Transport steht im Status (`transport: udp|https`).
 - Der Server erzeugt ein dauerhaftes selbstsigniertes Zertifikat (`/var/lib/mpvpn/obfs/`) und loggt dessen **Pin**, der im Client als `Pin =` eingetragen wird.
 - Test über zwei Maschinen (Server :443, Client): UDP lokal gesperrt → sofortiger Wechsel; UDP still verworfen → Wechsel nach 15 s, Seite nach 16 s geladen. Testskript: `go test -tags obfs -run TestObfuscationRemote ./internal/uplink` mit `OBFS_SERVE`/`OBFS_SERVER`/`OBFS_PIN`.
+- Wer den Server ohne Token abfragt, bekommt auf jedem Pfad dieselben Seiten wie von einem nginx, auch Fehlerseiten; Ordner werden nicht aufgelistet. Im Modus `tls` schließt der Server die Verbindung ohne Antwort, das fällt bei gezielter Prüfung eher auf: im Zweifel `websocket` nehmen.
 
 ## Webinterface
 - **2FA:** TOTP (QR-Code) und WebAuthn/Passkeys (WebAuthn braucht HTTPS und einen Hostnamen).
