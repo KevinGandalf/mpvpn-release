@@ -1,5 +1,7 @@
 # MPVPN – Multi-Path VPN Gateway
 
+[![Discord](https://img.shields.io/badge/Discord-MPVPN_Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/AWUYujqysC)
+
 MPVPN is a VPN gateway for a whole network: it keeps several VPN connections
 (WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5, Tailscale) open at the same time,
 balances traffic over them, fails over in seconds and never lets anything leave
@@ -10,6 +12,12 @@ appliance booted from USB, ISO, KVM or PXE.
 Every feature is included – there are no editions, no license keys and no
 license server. Releases (binaries and boot images) are on the
 [releases page](https://github.com/KevinGandalf/mpvpn-release/releases).
+
+## Community
+
+Questions, help and news: **[MPVPN on Discord](https://discord.gg/AWUYujqysC)**.
+
+[<img src="docs/discord-qr.png" alt="QR code: MPVPN on Discord" width="180">](https://discord.gg/AWUYujqysC)
 
 ## Documentation
 
