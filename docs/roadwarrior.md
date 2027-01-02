@@ -199,6 +199,10 @@ Was bleibt: Wer sehr genau hinsieht, kann am TLS- und QUIC-Verhalten erkennen, d
 
 Grenzen: Netze, die UDP/QUIC ganz sperren, lassen nur noch TCP 443 durch – dort gibt es bisher nur die Webseite, keinen Tunnel (Ausweichweg über TCP ist ein offener Roadmap-Punkt). Für Laptops gibt es zusätzlich `mpvpn-obfs` ([obfuscation-mac.md](obfuscation-mac.md)).
 
+## Telegram über diesen Zugang
+
+Die Box kann im Tunnel einen Proxy nur für Telegram anbieten, auf Wunsch mit einem Geräteprofil, das sonst nichts umleitet, und hinter der Tarn-Webseite einen Zugang für Telegram ohne VPN-App: [telegram-proxy.md](telegram-proxy.md).
+
 ## Tests
 
 - `internal/mgmtwg`: Gerätedatei (PSK, MTU, DNS, `0.0.0.0/0, ::/0`, Keepalive), PSK nur im verschlüsselten Speicher, getrennt von den Management-Geräten. Ende zu Ende mit echter TUN-Schnittstelle: Gerät mit PSK erreicht die Box über `mpvpn-rw` (MTU 1280), dasselbe Gerät **ohne** PSK bekommt keinen Handshake; Ausschalten entfernt die Schnittstelle.

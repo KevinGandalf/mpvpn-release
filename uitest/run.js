@@ -147,6 +147,12 @@ function load(file, url, routes, lang = 'de') {
       'GET /api/certificates': () => [200, { certificates: ceCerts, admin_port: '8443', admin_tls: true, h3: { on: true, domain: '' }, obfs: { on: false, domain: '', built_in: true } }],
       'POST /api/certificates': (b) => b.domains[0] === 'nas.lan' ? [400, { error: 'certificate: "nas.lan" is a local name – Let\'s Encrypt needs a public domain' }] : [200, { certificate: b, notes: (b.use || []).includes('h3') ? ['rw_h3_domain=vpn.example.org'] : [] }],
       'POST /api/certificates/renew': () => [200, { status: 'ordered' }], 'DELETE /api/certificates': () => [200, { status: 'removed' }],
+      'GET /api/telegram': () => [200, { settings: { tg_mode: 'both', tg_port: '1080', tg_lan: 'no', tg_vpn_uplinks: 'all', tg_vpn_ordered: 'no', tg_vpn_fallback: 'no', tg_web_uplinks: 'all', tg_web_ordered: 'no', tg_web_fallback: 'no' },
+        status: { socks: { running: true, port: 1080, active: 2 }, web_problem: 'cert', web_access: null }, access: [{ name: '<b>Anna</b>', created: '2027-01-02T10:00:00Z', expired: false }], uplinks: ['de-fra', 'nl-ams', 'se-sto'], rw: true, address: '10.255.78.1', socks_link: 'tg://socks?server=10.255.78.1&port=1080', socks_qr: '' }],
+      'PUT /api/telegram': () => [200, { status: 'saved' }],
+      'POST /api/telegram/access': b => [200, { name: b.name, link: 'tg://webproxy?server=x%2Fy&secret=z', qr: '' }],
+      'DELETE /api/telegram/access': () => [200, { status: 'removed' }],
+      'POST /api/telegram/device': b => [200, { device: { name: b.name }, config: '[Peer]\nAllowedIPs = 10.255.78.1/32\n', qr: '' }],
       'GET /api/proxy': () => [200, { settings: { proxy: 'yes', proxy_port: '3128', proxy_dhcp: 'yes', proxy_networks: 'lan', proxy_cache_mb: '64', proxy_ports: '80,443,1024-65535' },
         status: { running: true, port: 3128, active: 2, requests: 120, tunnels: 100, refused: 3, bytes: 5242880, cache_hits: 7, cache_bytes: 1048576, cache_size: 2097152, cache_max: 67108864, clients: [{ ip: '192.168.1.40', network: 'lan', requests: 120, refused: 3, active: 2, seen: '2026-12-29T10:00:00Z' }] },
         networks: [{ id: 'lan', name: 'LAN (eth0)', serve: true, proxy: '192.168.1.36:3128', pac: 'http://192.168.1.36:3128/proxy.pac', dhcp: 'announced' }, { id: '10', name: 'IoT (VLAN 10)', serve: false, proxy: '10.10.0.1:3128', pac: 'http://10.10.0.1:3128/proxy.pac', dhcp: '' }], hosts: { '192.168.1.40': '<b>X</b>' } }],
@@ -255,7 +261,7 @@ function load(file, url, routes, lang = 'de') {
       ok(miss.length === 0, 'english: no missing translations ' + JSON.stringify(miss));
       const german = /[äöüÄÖÜß]|\b(und|nicht|oder|Einstellungen|Gerät|Schlüssel|Verbindung|aktivieren|speichern|Übernehmen|Abbrechen|löschen|Neustart|Lebenszeichen|erneut)\b/;
       const found = [];
-      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'certs', 'backup', 'settings', 'audit']) {
+      for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'telegram', 'certs', 'backup', 'settings', 'audit']) {
         en.w.showTab(tab); await tick(250);
         en.d.querySelectorAll('details').forEach(x => { x.open = true; });
         const txt = en.d.getElementById('app').textContent + ' ' + en.d.querySelector('nav').textContent;
@@ -265,7 +271,7 @@ function load(file, url, routes, lang = 'de') {
       en.w.close(); }
     const { w, d, sent, errors } = load('spa.html', 'https://h:8443/', routes);
     await tick(150);
-    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'certs', 'backup', 'settings', 'audit']) {
+    for (const tab of ['dashboard', 'uplinks', 'providers', 'rules', 'lists', 'sinkhole', 'network', 'dhcp', 'proxy', 'telegram', 'certs', 'backup', 'settings', 'audit']) {
       w.showTab(tab); await tick(150);
       ok(d.querySelector('#app h2'), 'spa: tab ' + tab + ' renders');
     }
@@ -553,6 +559,21 @@ function load(file, url, routes, lang = 'de') {
       await w.ceReal('bb22'); await tick(100); ok(last().id === 'bb22' && last().staging === false && last().token === '', 'certificates: test turned into the real certificate, token kept');
       w.ceEdit('aa11'); ok(g('ce-dom').value === 'box.example.org, *.example.org' && !g('ce-test') && /leer lassen/.test(g('ce-tok').placeholder), 'certificates: edit fills the form');
       await w.ceRenew('aa11'); ok(sent.some(s => s.p === '/api/certificates/renew' && s.body.id === 'aa11'), 'certificates: renew now'); }
+    { w.showTab('telegram'); await tick(200); const g = i => d.getElementById(i), last = () => sent.filter(x => x.p === '/api/telegram' && x.m === 'PUT').pop().body;
+      ok(d.querySelector('[name=tg-mode]:checked').value === 'both' && /läuft/.test(g('tg-sstate').textContent) && /nicht bereit/.test(g('tg-wstate').textContent) && /echten Zertifikat/.test(g('tg-werr').textContent), 'telegram: mode, state and what is missing');
+      ok(/<b>Anna<\/b>/.test(g('tg-acc').textContent) && !g('tg-acc').querySelector('b'), 'telegram: accesses listed, names escaped');
+      ok(/^tg:\/\/socks\?server=10\.255\.78\.1&port=1080$/.test(d.querySelector('#app textarea').value), 'telegram: link for the proxy in the tunnel');
+      g('tg-vpn-ordered').checked = true; w.tgChips('vpn'); const chips = () => [...d.querySelectorAll('#tg-vpn-ups label')];
+      chips().find(x => /se-sto/.test(x.textContent)).querySelector('input').click(); chips().find(x => /de-fra/.test(x.textContent)).querySelector('input').click();
+      ok(chips().map(x => x.textContent).join() === '1. se-sto,2. de-fra,nl-ams', 'telegram: fixed order follows the clicks');
+      await w.tgSave({ preventDefault() {} }, 'vpn'); ok(last().tg_vpn_uplinks === 'se-sto,de-fra' && last().tg_vpn_ordered === 'yes' && last().tg_port === '1080' && !('tg_web_uplinks' in last()), 'telegram: save sends the tunnels of this way');
+      await tick(700); await w.tgSave({ preventDefault() {} }, 'web'); ok(last().tg_web_uplinks === 'all', 'telegram: nothing chosen = all tunnels'); await tick(700);
+      g('tg-aname').value = 'Ben'; g('tg-days').value = '30'; await w.tgAdd(); await tick();
+      ok(sent.some(x => x.p === '/api/telegram/access' && x.body && x.body.name === 'Ben' && x.body.days === 30) && /tg:\/\/webproxy/.test(d.querySelector('#tg-new textarea').value) && /nur jetzt/.test(g('tg-new').textContent), 'telegram: new access shows its link once');
+      d.querySelector('.tg-del').click(); const n = sent.length; ok(/endgültig/.test(d.querySelector('.tg-del').textContent), 'telegram: blocking asks first'); d.querySelector('.tg-del').click(); await tick();
+      ok(sent.slice(n).some(x => x.m === 'DELETE' && x.p === '/api/telegram/access'), 'telegram: second click blocks the access');
+      g('tg-dname').value = 'Handy'; await w.tgDevAdd(); await tick(); ok(/AllowedIPs = 10\.255\.78\.1\/32/.test(d.querySelector('#tg-dnew textarea').value), 'telegram: profile for Telegram only');
+      await w.tgSetMode('vpn'); ok(last().tg_mode === 'vpn', 'telegram: mode is saved'); await tick(700); }
     { w.showTab('proxy'); await tick(200); const g = i => d.getElementById(i);
       ok(g('px-on').checked && /läuft/.test(g('px-state').textContent) && /192\.168\.1\.36:3128\/proxy\.pac/.test(g('px-nets').textContent) && /wird verteilt/.test(g('px-nets').textContent) && /nicht freigegeben/.test(g('px-nets').textContent), 'proxy: state, PAC address and DHCP per network');
       ok(/<b>X<\/b>/.test(g('px-dev').textContent) && !g('px-dev').querySelector('b'), 'proxy: devices listed, names escaped');

@@ -153,30 +153,41 @@ func guardRW(g *stack.InputGuard, c *config.Config) {
 	}
 }
 
-// runRWCLI: mpvpn-pro -rw-add NAME | -rw-list | -rw-remove NAME | -rw-link NAME
-func runRWCLI(cfgPath, add, remove, link string, list bool) int {
+// openAdminDB opens config and admin database for a shell command, with the
+// stored settings applied. db is nil on an error, which has been printed.
+func openAdminDB(cfgPath string) (cfg *config.Config, db *store.Store, code int) {
 	cfg, err := config.LoadWithPassword(cfgPath, config.PasswordFromEnv(cfgPath))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)
-		return 1
+		return nil, nil, 1
 	}
 	dbPath := adminDBPath(cfgPath, "")
 	if dbPath == "" {
 		dbPath = cfg.Admin.DBPath
 	}
-	db, err := store.Open(dbPath)
+	db, err = store.Open(dbPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "admin database:", err)
-		return 1
+		return nil, nil, 1
 	}
-	defer db.Close()
 	key, err := mpvcrypto.LoadOrCreateMasterKey(cfg.Admin.MasterKey)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "master key:", err)
-		return 1
+		db.Close()
+		return nil, nil, 1
 	}
 	db.SetMasterKey(key)
 	applyStoredSettings(db, cfg)
+	return cfg, db, 0
+}
+
+// runRWCLI: mpvpn-pro -rw-add NAME | -rw-list | -rw-remove NAME | -rw-link NAME
+func runRWCLI(cfgPath, add, remove, link string, list bool) int {
+	cfg, db, code := openAdminDB(cfgPath)
+	if db == nil {
+		return code
+	}
+	defer db.Close()
 	certMgr = certs.New(db)
 	rc, err := rwConfig(cfg, db)
 	if err != nil {

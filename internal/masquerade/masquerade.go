@@ -137,6 +137,9 @@ func (e *errorCatcher) Write(b []byte) (int, error) {
 }
 
 // errorPage writes the operator's page or an nginx-style one.
+// Error answers with the site's error page.
+func (s *Site) Error(w http.ResponseWriter, code int) { s.errorPage(w, code) }
+
 func (s *Site) errorPage(w http.ResponseWriter, code int) {
 	var body []byte
 	if s.ErrorPage != "" {

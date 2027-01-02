@@ -220,3 +220,72 @@ func observe(src netip.Addr, up string) {
 		(*f)(src, up)
 	}
 }
+
+// Pool restricts a service of the box itself to some uplinks.
+type Pool struct {
+	Uplinks  []string // names, empty = all VPN uplinks
+	Ordered  bool     // the first healthy one of the list instead of balancing
+	Fallback bool     // all of them down: any other VPN uplink
+}
+
+// DialPool connects to dst through an uplink of the pool and never past the
+// VPN: rules are not asked, "direct" is not a member even when it is named,
+// and without a healthy uplink the connect fails. src (may be invalid) only
+// keeps a client on its uplink and names it in the client list.
+func (i *Ingress) DialPool(src netip.Addr, dst netip.AddrPort, p Pool) (net.Conn, func(), error) {
+	flow := uplink.FlowKey{Src: src, Dst: dst.Addr(), DstPort: dst.Port(), Proto: 6}
+	next := func(tried map[string]bool) uplink.Uplink {
+		var rest []uplink.Uplink
+		for _, u := range poolMembers(i.uplinks.Snapshot(), p) {
+			if !tried[u.Name()] {
+				rest = append(rest, u)
+			}
+		}
+		if len(rest) == 0 {
+			return nil
+		}
+		rest = preferTrusted(rest)
+		if p.Ordered && len(p.Uplinks) > 0 {
+			return rest[0]
+		}
+		return i.balancer.Pick(rest, flow)
+	}
+	c, up, err := dialFailover(next(nil), next, func(tried map[string]bool) bool {
+		for _, u := range poolMembers(i.uplinks.Snapshot(), p) {
+			if !tried[u.Name()] {
+				return true
+			}
+		}
+		return false
+	}, dst.String(), i.acquire, i.release)
+	if err != nil {
+		return nil, nil, err
+	}
+	observe(src, up.Name())
+	return c, func() { i.release(up.Name()) }, nil
+}
+
+// poolMembers are the healthy VPN uplinks of the pool, in its order.
+func poolMembers(all []uplink.Uplink, p Pool) []uplink.Uplink {
+	var vpn []uplink.Uplink
+	for _, u := range all {
+		if u.Name() != uplink.DirectName && u.Healthy() {
+			vpn = append(vpn, u)
+		}
+	}
+	if len(p.Uplinks) == 0 {
+		return vpn
+	}
+	var out []uplink.Uplink
+	for _, n := range p.Uplinks {
+		for _, u := range vpn {
+			if u.Name() == n {
+				out = append(out, u)
+			}
+		}
+	}
+	if len(out) == 0 && p.Fallback {
+		return vpn
+	}
+	return out
+}

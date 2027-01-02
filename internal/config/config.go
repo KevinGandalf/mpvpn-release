@@ -62,6 +62,8 @@ type Config struct {
 	// Proxy: web proxy for the devices of the LAN and the VLANs
 	// (docs/proxy.md).
 	Proxy ProxyConfig `yaml:"proxy,omitempty"`
+	// Telegram is the built-in Telegram proxy (docs/telegram-proxy.md).
+	Telegram TelegramConfig `yaml:"telegram,omitempty"`
 	// Tailscale: the box as exit node / subnet router of a Headscale or
 	// Tailscale tailnet (docs/tailscale.md).
 	Tailscale TailscaleConfig `yaml:"tailscale,omitempty"`
@@ -1118,6 +1120,9 @@ func (c *Config) validate() error {
 		return fmt.Errorf("updates.os: %w", err)
 	}
 	if err := c.Proxy.Validate(); err != nil {
+		return err
+	}
+	if err := c.Telegram.Validate(); err != nil {
 		return err
 	}
 	if err := ValidateVLANs(c.VLANs, c.TUN.Address); err != nil {

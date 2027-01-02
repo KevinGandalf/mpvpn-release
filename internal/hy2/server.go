@@ -52,6 +52,9 @@ type Options struct {
 	// page), a directory of static files, or an http(s) URL that is
 	// reverse-proxied (the most convincing: a real website).
 	Masquerade string
+	// Front, if set, is put in front of the masquerade website; notFound
+	// answers with the site's own 404 page.
+	Front func(site http.Handler, notFound http.HandlerFunc) http.Handler
 	// Auth checks a password and returns the device name.
 	Auth func(password string) (device string, ok bool)
 	// AllowLAN lets devices connect to private addresses (the LAN);
@@ -120,6 +123,10 @@ func Start(o Options) (*Server, error) {
 	s := &Server{o: o, devices: map[string]*DeviceStatus{}, conns: map[*quic.Conn]struct{}{}, stop: make(chan struct{})}
 	site := &masquerade.Site{Source: o.Masquerade, ErrorPage: o.ErrorPage, ServerHeader: o.ServerHeader, Name: "http3 access"}
 	s.mask = site.Handler()
+	if o.Front != nil {
+		nf := site.WithHeader(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { site.Error(w, http.StatusNotFound) }))
+		s.mask = o.Front(s.mask, nf.ServeHTTP)
+	}
 	var err error
 	if s.certs, err = newCertSource(o); err != nil {
 		return nil, err

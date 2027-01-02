@@ -116,6 +116,7 @@ type AdminServer struct {
 	updater  *updater.Updater
 	osUpdate OSUpdate
 	webProxy WebProxy
+	telegram TelegramProxy
 	certs    *certs.Manager
 }
 
@@ -192,6 +193,8 @@ type AdminConfig struct {
 	OSUpdate OSUpdate
 	// Proxy is the web proxy (nil: not available).
 	Proxy WebProxy
+	// Telegram is the Telegram proxy (nil: not available).
+	Telegram TelegramProxy
 	// Certs manages the Let's Encrypt certificates (nil: not available).
 	Certs *certs.Manager
 }
@@ -239,6 +242,7 @@ func NewAdmin(cfg AdminConfig) *AdminServer {
 		updater:        cfg.Updater,
 		osUpdate:       cfg.OSUpdate,
 		webProxy:       cfg.Proxy,
+		telegram:       cfg.Telegram,
 	}
 	if cfg.BackupDir != "" {
 		a.backups = backup.NewScheduler(cfg.BackupDir, a.makeBackup)
@@ -316,6 +320,9 @@ func (s *AdminServer) Start(addr string) error {
 	mux.HandleFunc("/api/backup/keypair", s.handleBackupKeypair)
 	mux.HandleFunc("/api/dhcp", s.handleDHCP)
 	mux.HandleFunc("/api/proxy", s.handleProxy)
+	mux.HandleFunc("/api/telegram", s.handleTelegram)
+	mux.HandleFunc("/api/telegram/access", s.handleTelegramAccess)
+	mux.HandleFunc("/api/telegram/device", s.handleTelegramDevice)
 	mux.HandleFunc("/api/proxy/cache", s.handleProxyCache)
 	mux.HandleFunc("/api/certificates", s.handleCerts)
 	mux.HandleFunc("/api/certificates/renew", s.handleCertRenew)

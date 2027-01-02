@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -72,6 +73,12 @@ type InputGuard struct {
 	// RoadWarriorPSK: address and TCP port of the preshared-key service on
 	// that interface (invalid: off).
 	RoadWarriorPSK netip.AddrPort
+	// Telegram is the TCP port of the Telegram proxy (0: off). It is open
+	// only on TelegramAddr inside the road-warrior tunnel, and with
+	// TelegramLAN for the local networks.
+	Telegram     int
+	TelegramAddr netip.Addr
+	TelegramLAN  bool
 	// InboundUDP are the UDP ports of the box's own WireGuard servers
 	// (management, road warrior). Packets to them are marked on the way in so
 	// a strict rp_filter in capture mode does not drop handshakes that come
@@ -232,11 +239,17 @@ func guardRulesetTS(tunName string, g InputGuard, ts TailnetFirewall) string {
 		fmt.Fprintf(&b, "\t\tiifname %s icmp type echo-request accept\n", iso)
 		fmt.Fprintf(&b, "\t\tiifname %s drop comment \"isolated VLAN: no other host service\"\n", iso)
 	}
+	if g.Telegram > 0 && !g.TelegramLAN {
+		fmt.Fprintf(&b, "\t\tiifname != %q tcp dport %d drop comment \"Telegram proxy: only through the road-warrior tunnel\"\n", cmp.Or(g.RoadWarrior, "none"), g.Telegram)
+	}
 	b.WriteString(tailnetGuard(ts))
 	if rw := g.RoadWarrior; rw != "" {
 		if p := g.RoadWarriorPSK; p.IsValid() {
 			fmt.Fprintf(&b, "\t\tiifname != %q ip daddr %s tcp dport %d drop comment \"PSK service: only through the road-warrior tunnel\"\n", rw, p.Addr(), p.Port())
 			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s tcp dport %d accept comment \"road warrior: PSK service\"\n", rw, p.Addr(), p.Port())
+		}
+		if a := g.TelegramAddr; g.Telegram > 0 && a.IsValid() {
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s tcp dport %d accept comment \"road warrior: Telegram proxy\"\n", rw, a, g.Telegram)
 		}
 		fmt.Fprintf(&b, "\t\tiifname %q ct state established,related accept\n", rw)
 		fmt.Fprintf(&b, "\t\tiifname %q udp dport 53 accept comment \"road warrior: DNS\"\n", rw)

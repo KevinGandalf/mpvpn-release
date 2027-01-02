@@ -86,6 +86,10 @@ func main() {
 	tsKey := flag.String("tailscale-key", "", "Tailscale/Headscale exit node: store its pre-auth key encrypted (KEY, - reads it from stdin, none removes it) – docs/tailscale.md")
 	clientRun := flag.String("client-run", "", "client uplink: run a command in the namespace of the running provider client of uplink NAME, e.g. -client-run adguard-de -- adguardvpn-cli login (docs/fremd-client.md)")
 	tsStatus := flag.Bool("tailscale-status", false, "Tailscale/Headscale: status of the exit node and the Tailscale uplinks")
+	tgAdd := flag.String("tg-add", "", "Telegram proxy from outside: add an access for a person and print its tg:// link")
+	tgDays := flag.Int("tg-days", 0, "with -tg-add: days until the access ends (0 = no end)")
+	tgRemove := flag.String("tg-remove", "", "Telegram proxy from outside: remove an access")
+	tgList := flag.Bool("tg-list", false, "Telegram proxy: show settings and accesses")
 	rwAdd := flag.String("rw-add", "", "road-warrior access: add a device (phone, laptop) and print its WireGuard file")
 	rwRemove := flag.String("rw-remove", "", "road-warrior access: remove a device")
 	rwList := flag.Bool("rw-list", false, "road-warrior access: show the server and its devices")
@@ -154,6 +158,9 @@ func main() {
 	}
 	if *tsKey != "" || *tsStatus {
 		os.Exit(runTailscaleCLI(*cfgPath, *tsKey, *tsStatus))
+	}
+	if *tgAdd != "" || *tgRemove != "" || *tgList {
+		os.Exit(runTelegramCLI(*cfgPath, *tgAdd, *tgRemove, *tgDays))
 	}
 	if *rwAdd != "" || *rwRemove != "" || *rwLink != "" || *rwList {
 		os.Exit(runRWCLI(*cfgPath, *rwAdd, *rwRemove, *rwLink, *rwList))
@@ -530,6 +537,9 @@ func main() {
 	run := *cfg // applyProxy marks a proxy that could not start as off
 	applyProxy(webPx, &run)
 	defer webPx.Close()
+	tgPx := newTelegramProxy(ing)
+	tgPx.apply(&run, db)
+	defer tgPx.Close()
 	netRT.Apply(&run)
 	defer netRT.Close()
 
@@ -545,7 +555,7 @@ func main() {
 		applyMgmt(mgmt, cfg, db)
 		rw = mgmtwg.NewOn(mgmtwg.RWInterface)
 		h3 = &h3Access{}
-		applyRemote(rw, h3, cfg, db, dnsCfg.Local)
+		applyRemote(rw, h3, &run, db, dnsCfg.Local)
 		defer h3.Close()
 		defer mgmt.Close()
 		defer rw.Close()
@@ -712,6 +722,7 @@ func main() {
 			Updater:      upd,
 			OSUpdate:     osUpd,
 			Proxy:        webPx,
+			Telegram:     tgPx,
 			Certs:        certMgr,
 			Deadman:      dm,
 			Paranoid:     guard,
@@ -787,6 +798,7 @@ func main() {
 				tsRT.Apply(&live, db)
 				applyProxy(webPx, &live)
 				netRT.Apply(&live)
+				tgPx.apply(&live, db)
 				applyRemote(rw, h3, &live, db, dnsCfg.Local)
 				slog.Info("admin: live-apply complete", "uplinks", upSet.Len(), "rules", ruleEngine.Count())
 			},
@@ -844,12 +856,13 @@ func main() {
 		// VLANs and client settings of the file (the admin database's
 		// "vlans" setting, when set, still wins)
 		if fc, err := config.LoadWithPassword(*cfgPath, pass); err == nil {
-			fileCfg.VLANs, fileCfg.Clients, fileCfg.Proxy = fc.VLANs, fc.Clients, fc.Proxy
+			fileCfg.VLANs, fileCfg.Clients, fileCfg.Proxy, fileCfg.Telegram = fc.VLANs, fc.Clients, fc.Proxy, fc.Telegram
 			if db == nil {
 				live := *cfg
-				live.VLANs, live.Clients, live.Proxy = fc.VLANs, fc.Clients, fc.Proxy
+				live.VLANs, live.Clients, live.Proxy, live.Telegram = fc.VLANs, fc.Clients, fc.Proxy, fc.Telegram
 				applyProxy(webPx, &live)
 				netRT.Apply(&live)
+				tgPx.apply(&live, nil)
 				setGuard(&live, dnsCfg.Local)
 			}
 		} else {
@@ -871,6 +884,7 @@ func main() {
 			direct.SetDNS(live.DNS.DirectServers)
 			applyProxy(webPx, &live)
 			netRT.Apply(&live)
+			tgPx.apply(&live, db)
 			setGuard(&live, dnsCfg.Local)
 		} else {
 			ruleEngine.ReloadAll(newRules, newLists)
@@ -1057,6 +1071,9 @@ func runPanicOnly(cfg *config.Config, ctrl *control.Controller) error {
 	stack.MarkPanicked() // first: nothing may start tunnels from now on
 	if p := webProxy.Load(); p != nil {
 		p.Close() // no more tunnels, cache emptied
+	}
+	if t := tgProxy.Load(); t != nil {
+		t.Close()
 	}
 	ctrl.Lockdown() // waits for a running uplink sync, closes everything
 	err := stack.PanicLockdown(statedir.Dir(), cfg.TUN.Name)
@@ -1313,6 +1330,7 @@ func inputGuard(c *config.Config, dnsLocal string) stack.InputGuard {
 	vlanGuard(&g, c)
 	guardProxy(&g, c)
 	guardRW(&g, c)
+	guardTelegram(&g, c)
 	return g
 }
 

@@ -195,6 +195,7 @@ Vollständig kommentiert in `config.example.yaml`. Die wichtigsten:
 | `uplinks`, `rules`, `split_dns` | Startbestand, danach im Webinterface gepflegt (Menü **Verbindung** legt Uplinks an: WireGuard, OpenVPN, IPsec/IKEv2, AmneziaWG, SOCKS5). Eine AmneziaWG-Datei (`Jc`/`Jmin`/`Jmax`/`S1`–`S4`/`H1`–`H4`/`I1`–`I5` im `[Interface]`) wird als `conf` genauso eingetragen – [docs/amneziawg.md](../amneziawg.md); `[Transport]` für Shadowsocks/SOCKS5/HTTPS-Fallback – [docs/transport-fallback.md](../transport-fallback.md); SOCKS5-Uplink als `[SOCKS5]` mit `Server`, `Via`, `User`, `Password`, `UDP` – [docs/mullvad-spezifisch.md](../mullvad-spezifisch.md) |
 | `vlans`, `clients` | VLANs mit Uplinks, Admin-Zugang, Isolation, DHCP; Geräteerkennung – Kapitel 10b |
 | `proxy` | Web-Proxy für LAN und VLANs: `enabled`, `port` (3128), `dhcp` (PAC-Adresse per Option 252), `networks` (`lan`, VLAN-IDs; leer = alle), `cache_mb`, `ports`; Shell `-set proxy=yes`, `proxy_port`, `proxy_dhcp`, `proxy_networks`, `proxy_cache_mb`, `proxy_ports` – [docs/proxy.md](../proxy.md) |
+| `telegram` | Telegram-Proxy: `mode` (`off`, `vpn`, `web`, `both`), `port` (1080), `lan`, `vpn`/`web` mit `uplinks`, `ordered`, `fallback`; Shell `-set tg_mode=…`, `tg_port`, `tg_lan`, `tg_vpn_uplinks`, `tg_vpn_ordered`, `tg_vpn_fallback`, `tg_web_…` – [docs/telegram-proxy.md](../telegram-proxy.md) |
 
 ## 5. Netzbetrieb: Gateway, Kill-Switch, DNS, IPv6
 
@@ -477,6 +478,7 @@ Fragt zweimal nach dem neuen Passwort (ohne Anzeige) und meldet alle Sitzungen a
 | `-tailscale-key KEY\|-\|none`, `-tailscale-status` | Tailscale/Headscale: Pre-Auth-Key des Exit-Nodes verschlüsselt speichern; Status von Exit-Node und Tailscale-Uplinks – [docs/tailscale.md](../tailscale.md) |
 | `-mgmt-add NAME`, `-mgmt-list`, `-mgmt-remove NAME` | Management-WireGuard: Gerät anlegen (gibt die WireGuard-Datei aus), auflisten, entfernen – [docs/management-wireguard.md](../management-wireguard.md) |
 | `-rw-add NAME`, `-rw-list`, `-rw-remove NAME`, `-rw-link NAME` | Zugang für unterwegs: Gerät anlegen (gibt die WireGuard-Datei mit PSK aus), auflisten, entfernen; neuer HTTP/3-Link (hysteria2://) für die Tarnung als HTTPS; `-rw-list` zeigt auch das Zertifikat (Let's Encrypt, Ablauf). Zertifikat per `-set rw_h3_acme=…`, DNS-Token per `-set rw_h3_dns_token=…` (verschlüsselt) – [docs/roadwarrior.md](../roadwarrior.md) |
+| `-tg-add NAME` (mit `-tg-days N`), `-tg-list`, `-tg-remove NAME` | Telegram-Proxy von außen: Zugang für eine Person anlegen (gibt den Link einmal aus, auf Wunsch befristet), auflisten, sperren – [docs/telegram-proxy.md](../telegram-proxy.md) |
 | `-cert-list`, `-cert-add 'domains=NAME[,NAME] dns=ANBIETER use=admin,h3,obfs'`, `-cert-renew ID`, `-cert-remove ID` | Zertifikate von Let's Encrypt: anzeigen, ausstellen (API-Token auf stdin), sofort erneuern, löschen – [docs/zertifikate.md](../zertifikate.md) |
 | `-set vlans='[{"id":10,"address":"10.10.0.1/24","uplinks":["nord-de"]}]'` | VLANs setzen (JSON, ersetzt die Liste der Datei; leer = Datei) – [docs/vlan.md](../vlan.md) |
 | `-set clients_log=no` | Verlauf der Geräteerkennung aus (`clients_discovery`, `clients_scan` ebenso) |

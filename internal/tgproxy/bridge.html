@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title></title></head><body>
+<script nonce="{{nonce}}">
+(() => {
+'use strict';
+const API = '{{base}}/api/v1/', BOOT = '{{boot}}';
+const MAX_BODY = 1 << 20, MAX_FRAMES = 4096, MAX_QUEUE = 32 << 20, GIVE_UP = 90000;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let app = null;      // {post(value), whole: accepts batches, done()}
+let token = '', started = false, closed = false, state = '';
+let queue = [], queued = 0, wakeUp = null;
+const aborts = new Set();
+
+const control = v => { if (app) app.post(v, false); };
+const status = s => { if (!closed && s !== state) { state = s; control({t: 'status', state: s}); } };
+
+// The protocol's frame header is type u8, stream u24, length u32.
+function frames(buf) {
+  const v = new DataView(buf), out = [];
+  for (let at = 0; at < buf.byteLength;) {
+    if (buf.byteLength - at < 8) throw new Error('frame');
+    const end = at + 8 + v.getUint32(at + 4);
+    if (end > buf.byteLength) throw new Error('frame');
+    out.push([at, end]);
+    at = end;
+  }
+  return out;
+}
+
+function deliver(buf) {
+  const list = frames(buf);
+  if (app.whole) { app.post(buf, true); return; }
+  for (const [a, b] of list) app.post(buf.slice(a, b), true);
+}
+
+async function request(path, method, bearer, headers, body, timeout) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), timeout);
+  aborts.add(c);
+  try {
+    const r = await fetch(API + path, {
+      method, body, signal: c.signal, mode: 'same-origin', credentials: 'omit', cache: 'no-store',
+      redirect: 'error', referrerPolicy: 'no-referrer',
+      headers: Object.assign({'Authorization': 'Bearer ' + bearer, 'Content-Type': 'application/octet-stream'}, headers),
+    });
+    return {status: r.status, headers: r.headers, body: await r.arrayBuffer()};
+  } finally { clearTimeout(t); aborts.delete(c); }
+}
+
+// Repeats the identical request until it is answered; the server recognises
+// repetitions by the sequence number or cursor.
+async function insist(path, method, bearer, headers, body, timeout) {
+  const begin = Date.now();
+  for (let wait = 250; !closed; wait = Math.min(wait * 2, 5000)) {
+    try {
+      const r = await request(path, method, bearer, headers, body, timeout);
+      if (r.status !== 503) return r;
+      wait = 1000;
+    } catch (e) {
+      if (closed) break;
+      status('reconnecting');
+    }
+    if (Date.now() - begin > GIVE_UP) throw new Error('timeout');
+    await sleep(wait);
+  }
+  throw new Error('closed');
+}
+
+function finish(failed) {
+  if (closed) return;
+  if (failed) { status('failed'); control({t: 'close'}); }
+  closed = true;
+  for (const c of aborts) c.abort();
+  if (token) {
+    fetch(API + 'session', {method: 'DELETE', keepalive: true, mode: 'same-origin', credentials: 'omit', cache: 'no-store',
+      redirect: 'error', referrerPolicy: 'no-referrer', headers: {'Authorization': 'Bearer ' + token}}).catch(() => {});
+  }
+  queue = [];
+  if (wakeUp) wakeUp();
+  if (app) app.done();
+}
+
+async function runUp() {
+  for (let seq = 1; !closed; seq++) {
+    while (!queue.length && !closed) await new Promise(r => { wakeUp = r; });
+    wakeUp = null;
+    if (closed) return;
+    const parts = [];
+    let size = 0, count = 0;
+    while (queue.length && (!parts.length || size + queue[0].data.byteLength <= MAX_BODY && count + queue[0].count <= MAX_FRAMES)) {
+      const q = queue.shift();
+      parts.push(q.data); size += q.data.byteLength; count += q.count;
+    }
+    queued -= size;
+    const body = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) { body.set(new Uint8Array(p), at); at += p.byteLength; }
+    const r = await insist('up', 'POST', token, {'X-Up-Seq': String(seq)}, body, 60000);
+    if (r.status !== 204 || r.headers.get('X-Up-Ack') !== String(seq)) throw new Error('up');
+  }
+}
+
+async function runDown() {
+  for (let cursor = 0; !closed;) {
+    const r = await insist('down', 'POST', token, {'X-Down-Cursor': String(cursor)}, undefined, 60000);
+    if (closed) return;
+    if (r.status === 200) {
+      if (r.headers.get('X-Down-Cursor') !== String(cursor + 1)) throw new Error('down');
+      cursor++;
+      deliver(r.body);
+    } else if (r.status !== 204) throw new Error('down');
+    status('connected');
+  }
+}
+
+async function start(hello) {
+  const r = await insist('session', 'POST', BOOT, {}, hello, 30000);
+  token = r.headers.get('X-Session-Token') || '';
+  if (r.status !== 200 || !token || r.headers.get('X-Carrier-Mode') !== 'https') throw new Error('session');
+  if (closed) { closed = false; finish(false); return; }
+  deliver(r.body);
+  status('connected');
+  await Promise.all([runUp(), runDown()]);
+}
+
+function fromApp(data) {
+  if (closed) return;
+  if (ArrayBuffer.isView(data)) data = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  if (data instanceof ArrayBuffer) {
+    if (!started) {
+      started = true;
+      start(data).catch(() => finish(true));
+      return;
+    }
+    let count;
+    try { count = frames(data).length; } catch (e) { finish(true); return; }
+    queue.push({data, count});
+    queued += data.byteLength;
+    if (queued > MAX_QUEUE) { finish(true); return; }
+    if (wakeUp) wakeUp();
+    return;
+  }
+  if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+  if (data && data.t === 'close') finish(false);
+}
+
+const nonce = new URLSearchParams(location.hash.slice(1)).get('android');
+history.replaceState(null, '', location.pathname);
+const native = window.TelegramWebProxy;
+if (nonce && native) {
+  // Looked up at each call: the app may replace the function later.
+  app = {
+    whole: false,
+    post: (v, binary) => native.postMessage(binary ? v : JSON.stringify(v)),
+    done: () => { native.onmessage = null; },
+  };
+  native.onmessage = e => fromApp(e.data);
+  native.postMessage(JSON.stringify({t: 'tproxy-android-init', v: 1, nonce}));
+  status('connecting');
+} else if (window.parent !== window) {
+  const init = e => {
+    const d = e.data;
+    if (e.source !== window.parent || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(e.origin) || e.ports.length !== 1 ||
+      !d || d.t !== 'tproxy-init' || d.v !== 1 || Object.keys(d).length !== 2) return;
+    window.removeEventListener('message', init);
+    const port = e.ports[0];
+    app = {whole: true, post: (v, binary) => binary ? port.postMessage(v, [v]) : port.postMessage(v), done: () => port.close()};
+    port.onmessage = m => fromApp(m.data);
+    status('connecting');
+  };
+  window.addEventListener('message', init);
+}
+window.addEventListener('pagehide', () => finish(false));
+})();
+</script>
+</body></html>

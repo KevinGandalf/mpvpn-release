@@ -116,7 +116,7 @@ func rwHost(c *config.Config) string {
 // h3Key changes whenever the server has to be restarted (the DNS token only
 // as a hash).
 func h3Key(o hy2.Options) string {
-	o.Auth = nil
+	o.Auth, o.Front = nil, nil
 	managed := o.Cert.Managed != nil
 	o.Cert.Managed = nil
 	o.Cert.DNS.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(o.Cert.DNS.Token)))
@@ -149,6 +149,9 @@ func (h *h3Access) apply(c *config.Config, db *store.Store) {
 		return
 	}
 	o.Auth = h.auth
+	if t := tgProxy.Load(); t != nil {
+		o.Front = t.web.Handler
+	}
 	srv, err := hy2.Start(o)
 	if err != nil {
 		h.err = err.Error()

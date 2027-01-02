@@ -81,6 +81,14 @@ func RWAddPeer(db Store, c Config, name string) (Peer, string, error) {
 	return rwSpace.addPeer(db, c, name, RWClientConfig)
 }
 
+// RWAddTelegramPeer is RWAddPeer for a device that uses the tunnel for the
+// Telegram proxy on the box and nothing else.
+func RWAddTelegramPeer(db Store, c Config, name string) (Peer, string, error) {
+	return rwSpace.addPeer(db, c, name, func(c Config, p Peer, priv string) string {
+		return rwFile(c, p, priv, c.Address.Addr().String()+"/32")
+	})
+}
+
 // RWRemovePeer deletes a road-warrior device; it is locked out at the next apply.
 func RWRemovePeer(db Store, name string) error {
 	if err := rwSpace.removePeer(db, name); err != nil {
@@ -94,6 +102,11 @@ func RWRemovePeer(db Store, name string) error {
 // MPVPN has no IPv6 – the box drops it, so the device cannot leak IPv6 past
 // the tunnel on a mobile network that offers it.
 func RWClientConfig(c Config, p Peer, priv string) string {
+	return rwFile(c, p, priv, "")
+}
+
+// rwFile: only limits the file to some addresses, without the DNS server.
+func rwFile(c Config, p Peer, priv, only string) string {
 	srvPub, _ := PublicKey(c.PrivateKey)
 	ep := c.Endpoint
 	if ep == "" {
@@ -107,16 +120,20 @@ func RWClientConfig(c Config, p Peer, priv string) string {
 		dns = c.Address.Addr().String()
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# MPVPN road-warrior access – %s\n# All traffic of this device goes through the MPVPN box and its uplinks.\n", p.Name)
+	about, dnsLine, allowed := "All traffic of this device goes through the MPVPN box and its uplinks.", "DNS = "+dns+"\n", "0.0.0.0/0, ::/0"
+	if only != "" {
+		about, dnsLine, allowed = "Only for the Telegram proxy of the MPVPN box: everything else bypasses this tunnel.", "", only
+	}
+	fmt.Fprintf(&b, "# MPVPN road-warrior access – %s\n# %s\n", p.Name, about)
 	if l := c.pskLine(); l != "" && p.PSK != "" {
 		fmt.Fprintf(&b, "# MPVPN and MPVPN Lite fetch a fresh preshared key here every hour; other apps ignore this line:\n%s\n", l)
 	}
-	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s/32\nDNS = %s\nMTU = %d\n\n", priv, p.IP, dns, c.mtu())
+	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s/32\n%sMTU = %d\n\n", priv, p.IP, dnsLine, c.mtu())
 	fmt.Fprintf(&b, "[Peer]\nPublicKey = %s\n", srvPub)
 	if p.PSK != "" {
 		fmt.Fprintf(&b, "PresharedKey = %s\n", p.PSK)
 	}
-	fmt.Fprintf(&b, "AllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = %s\n", ep)
+	fmt.Fprintf(&b, "AllowedIPs = %s\nEndpoint = %s\n", allowed, ep)
 	if c.Keepalive > 0 {
 		fmt.Fprintf(&b, "PersistentKeepalive = %d\n", c.Keepalive)
 	}

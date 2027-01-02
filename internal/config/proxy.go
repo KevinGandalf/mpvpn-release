@@ -89,7 +89,15 @@ func (p ProxyConfig) WPADPort(network string) int {
 // set to, "" if there is none. The proxy starts before most of them and would
 // otherwise lock the admin out after a reboot.
 func (c *Config) ProxyPortUsedBy() string {
-	want := c.Proxy.WithDefaults().Port
+	port := c.Proxy.WithDefaults().Port
+	if t := c.Telegram.WithDefaults(); t.SOCKS() && t.Port == port {
+		return "the Telegram proxy"
+	}
+	return c.tcpPortUsedBy(port)
+}
+
+// tcpPortUsedBy names the service of this host on a TCP port.
+func (c *Config) tcpPortUsedBy(want int) string {
 	at := func(addr string) int {
 		_, p, err := net.SplitHostPort(addr)
 		if err != nil {

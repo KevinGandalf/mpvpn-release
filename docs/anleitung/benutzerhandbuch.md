@@ -18,6 +18,7 @@
 7a. [Netzwerk: Geräte und VLANs](#7a-netzwerk-geräte-und-vlans)
 7b. [Proxy](#7b-proxy)
 7c. [Zertifikate](#7c-zertifikate)
+7d. [Telegram](#7d-telegram)
 8. [Backup](#8-backup)
 9. [Einstellungen](#9-einstellungen)
 10. [Notfall](#10-notfall)
@@ -389,6 +390,24 @@ Im Menü **Zertifikate** holt sich die Box echte Zertifikate von Let's Encrypt u
 4. Der Name muss im Heimnetz auf die LAN-Adresse der Box zeigen. Danach das Webinterface über den Namen öffnen, z. B. `https://meinebox.dedyn.io:8443`. Über die IP-Adresse warnt der Browser weiterhin.
 
 Schlägt etwas fehl, steht der Grund beim Zertifikat, und die Box versucht es später noch einmal. Mit **Nur testen** kannst du die Einrichtung ausprobieren. Einzelheiten: [docs/zertifikate.md](../zertifikate.md).
+
+## 7d. Telegram
+
+Im Menü **Telegram** betreibst du einen eigenen Telegram-Proxy. Er erreicht nur Telegram und geht immer durch deine VPN-Tunnel. Ab Werk ist er aus.
+
+| Betriebsart | Für wen |
+|---|---|
+| **Nur über VPN** | deine eigenen Geräte mit WireGuard-Profil dieser Box. Aus dem Internet ist nichts sichtbar. |
+| **Von außen** | Personen ohne VPN-App, mit einem persönlichen Link. Nötig sind eine eigene Domain und der HTTP/3-Zugang auf Port 443. |
+| **Beides** | beide Wege zugleich |
+
+**Nur über VPN:** WireGuard auf dem Gerät verbinden, dann den QR-Code unter **Proxy in Telegram eintragen** scannen. Unter **Gerät nur für Telegram** bekommst du ein Profil, durch das nur Telegram läuft.
+
+**Von außen:** Unter **Zugänge** einen Namen eintragen, auf Wunsch eine Gültigkeit wählen und **Zugang erstellen**. Link und QR-Code erscheinen nur einmal. **Sperren** beendet den Zugang dieser Person sofort, alle anderen bleiben verbunden.
+
+**Tunnel:** Für jeden Weg wählst du die Tunnel getrennt. Ohne Auswahl benutzt er alle. Fallen die gewählten aus, hält der Proxy an, außer du erlaubst andere VPN-Tunnel. Direkt ins Internet geht er nie.
+
+Anrufe laufen über Telegram-Proxys nicht verlässlich. Dafür das normale WireGuard-Profil benutzen. Einzelheiten: [docs/telegram-proxy.md](../telegram-proxy.md).
 
 ## 8. Backup
 

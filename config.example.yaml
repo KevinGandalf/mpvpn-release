@@ -255,6 +255,16 @@ proxy:
   cache_mb: 64                   # 0 = off; always off with logging.no_log
   ports: "80,443,1024-65535"     # destination ports devices may reach
 
+# Telegram proxy (docs/telegram-proxy.md). vpn: SOCKS5 only for devices in the
+# road-warrior tunnel; web: from outside, behind the HTTPS camouflage (needs
+# roadwarrior.http3 on 443 with a domain); both. Never goes out directly.
+telegram:
+  mode: "off"
+  port: 1080
+  lan: false                     # SOCKS5 for the local networks as well
+  # vpn: {uplinks: [wg-de], ordered: false, fallback: false}   # empty = all VPN uplinks
+  # web: {uplinks: [wg-de]}
+
 rules:
   - match:
       domain: "api.netflix.com"
